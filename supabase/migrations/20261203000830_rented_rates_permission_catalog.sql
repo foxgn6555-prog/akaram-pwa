@@ -405,6 +405,60 @@ insert into public.permission_write_bindings (fn, unit_key, action) values
   ('rented_sync_station_range', 'ops-room.rented-attendance', 'edit');
 -- <<bindings/>>
 
+-- ── 830-B2: تسجيل الجدولين الجديدين في كتالوج الاحتفاظ بالبيانات ─────────────
+-- عقد data-retention-catalog-test (A1) يفرض أن **كل** جدول في public مسجَّل.
+-- leased_shipment_rates و rented_vehicle_rate_overrides مرجعان ماليان: تغييرهما يغيّر
+-- حساب المستحقات، فلا يُحذفان زمنياً (نفس منطق الجداول الست في 20261203000500).
+-- نُعيد بناء الدالة مباشرةً بدل التفويض، لتبقى القراءة في الاختبار متينة.
+create or replace function app.data_retention_catalog_rented_only() returns table(
+  data_key text, portal_key text, label text, description text, table_name text,
+  time_column text, keep_where text, safety_lock text, deletable boolean,
+  default_months integer, default_export_required boolean
+)
+language sql immutable as $$
+  select 'rented_attendance_days', 'ops',
+    'أيام حضور الآليات المؤجرة',
+    'صف لكل سائق × آلية × يوم: حاضر/غائب، عدد الانطلاقات، الطن المفّرغ، وتعديل يدوي بسبب.',
+    'rented_attendance_days', null::text, null::text,
+    'سجل حضور ومالي محمي — يُخصم على أساسه من الرواتب، ولا يُحذف زمنياً', false, 0, false
+  union all select 'rented_vehicle_discharge_settings', 'ops',
+    'إعدادات تفريغ الآليات المؤجرة',
+    'طن التفريغة والطن المطلوب شهرياً لكل آلية مؤجرة (أساس حساب عدد الذهاب).',
+    'rented_vehicle_discharge_settings', null::text, null::text,
+    'إعدادات مرجعية محمية — تغييرها يغيّر حساب المستحقات', false, 0, false
+  union all select 'rented_vehicle_taxes', 'finance',
+    'ضريبة الآليات المؤجرة (لكل آلية)',
+    'مبلغ ثابت أو نسبة يقرّها معاون المدير المفوض لكل آلية، مع السبب.',
+    'rented_vehicle_taxes', null::text, null::text,
+    'قرار مالي محمي — يُخصم من مستحق السائق', false, 0, false
+  union all select 'rented_driver_salaries', 'finance',
+    'رواتب سائقي الآليات المؤجرة',
+    'أجر شهري أو يومي أو بالشحنة أو بالوردية لكل سائق × آلية × شهر، ومن حدّده ومتى.',
+    'rented_driver_salaries', null::text, null::text,
+    'سجل مالي محمي — أساس الصرف', false, 0, false
+  union all select 'rented_attendance_months', 'finance',
+    'حالة اعتماد شهري الآليات المؤجرة',
+    'مراحل الشهر: مسودة ← اعتماد المعاون ← دفع المالية، ومن قرّر ومتى وبأي ملاحظة.',
+    'rented_attendance_months', null::text, null::text,
+    'سجل قرارات مالي محمي — لا يُعاد فتح شهر مدفوع', false, 0, false
+  union all select 'rented_attendance_audit', 'finance',
+    'تدقيق حضوريات الآليات المؤجرة',
+    'كل تعديل على يوم أو ضريبة أو إعداد تفريغ أو راتب: القيمة قبل وبعد والسبب والمُعدِّل.',
+    'rented_attendance_audit', null::text, null::text,
+    'سجل تدقيق محمي — لا يُحذف ولا يُعدَّل', false, 0, false
+  union all select 'rented_shipment_rates', 'finance',
+    'أسعار الشحنة والوردية للآليات المؤجرة',
+    'سعر الشحنة والوردية والإضافية والمجاني والأرضية، بتاريخ سريان — تغييره يغيّر مستحقات كل شهر لاحق.',
+    'rented_shipment_rates', null::text, null::text,
+    'مرجع مالي محمي — تعديله بأثر رجعي يغيّر رواتب شهرية كاملة', false, 0, false
+  union all select 'rented_vehicle_rate_overrides', 'finance',
+    'استثناءات سعر الآليات المؤجرة',
+    'سعر خاص لآلية واحدة يتقدّم على السعر العام؛ الحقل الفارغ يعني اتباع السعر العام.',
+    'rented_vehicle_rate_overrides', null::text, null::text,
+    'مرجع مالي محمي — يغيّر مستحق آلية بعينها', false, 0, false
+$$;
+revoke all on function app.data_retention_catalog_rented_only() from public, anon, authenticated;
+
 -- ── 830-D: فحص ذاتي ─────────────────────────────────────────────────────────
 do $check$ declare v_n int; v_bad text;
 begin
@@ -427,6 +481,17 @@ begin
     join public.permission_units u on u.key = b.unit_key
    where not (b.action = any(u.actions));
   if v_bad is not null then raise exception 'RENTED_RATES_GUARD: ربط بإجراء غير متاح: %', v_bad; end if;
+
+  -- كتالوج الاحتفاظ: الجدولان الجديدان مسجَّلان ومحميان
+  select count(*) into v_n from app.data_retention_catalog_rented_only()
+   where table_name in ('rented_shipment_rates', 'rented_vehicle_rate_overrides');
+  if v_n <> 2 then
+    raise exception 'RENTED_RATES_GUARD: جداول الأسعار يجب أن تكون مسجَّلة في كتالوج الاحتفاظ (وُجد %)', v_n;
+  end if;
+  select count(*) into v_n from app.data_retention_catalog_rented_only() where deletable;
+  if v_n <> 0 then
+    raise exception 'RENTED_RATES_GUARD: % عنصر مسجَّل قابلاً للحذف الزمني — يجب أن تكون كلها محمية', v_n;
+  end if;
 end $check$;
 
 commit;

@@ -167,8 +167,19 @@ export const useReleaseRentedDayUnits = () =>
     'روعي الحساب الآلي من المحطة',
   )
 
-export const useSyncRentedStation = () =>
-  useAction<{ from: string; to: string }>(
-    (v) => rentedAttendance.syncStationRange(v).then(() => undefined),
-    'أُعيد احتساب الشحنات من المحطة',
-  )
+/** يعيد عدد الصفوف المحدَّثة؛ الرسالة تُظهر النتيجة للمستخدم مباشرةً */
+export const useSyncRentedStation = () => {
+  const qc = useQueryClient()
+  const toast = useUiStore((s) => s.addToast)
+  return useMutation({
+    mutationFn: (v: { from: string; to: string }) => rentedAttendance.syncStationRange(v),
+    onSuccess: (n) => {
+      void qc.invalidateQueries({ queryKey: rentedKeys.all })
+      toast({ type: 'success', message: `أُعيد احتساب ${Number(n ?? 0)} يوماً من المحطة` })
+    },
+    onError: (e) => {
+      handleAppError(e, { scope: 'rented-vehicles' })
+      toast({ type: 'error', message: rentedErrorMessage(e) })
+    },
+  })
+}
