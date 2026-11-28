@@ -330,15 +330,18 @@ export async function downloadRentedPayrollExcel(data: RentedPayroll) {
     { width: 22 },
     { width: 7 },
     { width: 7 },
+    { width: 10 },
+    { width: 10 },
     { width: 13 },
     { width: 12 },
     { width: 12 },
     { width: 12 },
-    { width: 11 },
     { width: 12 },
+    { width: 11 },
+    { width: 14 },
   ]
 
-  ws.mergeCells(1, 1, 1, 11)
+  ws.mergeCells(1, 1, 1, 14)
   const t = ws.getCell(1, 1)
   t.value = `مستحقات سائقي الآليات المؤجرة — ${monthLabel(data.month)}`
   t.font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FFFFFFFF' } }
@@ -346,7 +349,7 @@ export async function downloadRentedPayrollExcel(data: RentedPayroll) {
   t.alignment = { horizontal: 'center', vertical: 'middle' }
   ws.getRow(1).height = 30
 
-  ws.mergeCells(2, 1, 2, 11)
+  ws.mergeCells(2, 1, 2, 14)
   const s = ws.getCell(2, 1)
   s.value = `الإجمالي المستحق: ${fmtMoney(data.totals.net)} · الأساسي: ${fmtMoney(data.totals.base)} · خصم الغياب: ${fmtMoney(data.totals.absence)} · الضريبة: ${fmtMoney(data.totals.tax)}`
   s.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF0F172A' } }
@@ -360,7 +363,10 @@ export async function downloadRentedPayrollExcel(data: RentedPayroll) {
     'الآلية',
     'حاضر',
     'غائب',
+    'شحنات',
+    'ورديات',
     'نوع الأجر',
+    'السعر',
     'الأساسي',
     'خصم الغياب',
     'الضريبة',
@@ -378,6 +384,17 @@ export async function downloadRentedPayrollExcel(data: RentedPayroll) {
   })
   hr.height = 26
 
+  const modeLabel = (m: string | null) =>
+    m === 'monthly'
+      ? 'شهري'
+      : m === 'daily'
+        ? 'يومي'
+        : m === 'per_shipment'
+          ? 'بالشحنة'
+          : m === 'per_shift'
+            ? 'بالوردية'
+            : '— بلا راتب'
+
   data.rows.forEach((r, i) => {
     const rr = ws.getRow(5 + i)
     rr.getCell(1).value = r.driver_name
@@ -385,18 +402,26 @@ export async function downloadRentedPayrollExcel(data: RentedPayroll) {
     rr.getCell(3).value = `${r.db_number} — ${r.vehicle_name}`
     rr.getCell(4).value = r.present_days
     rr.getCell(5).value = r.absent_days
-    rr.getCell(6).value =
-      r.salary_mode === 'monthly' ? 'شهري' : r.salary_mode === 'daily' ? 'يومي' : '— بلا راتب'
-    rr.getCell(7).value = money(r.base_amount)
-    rr.getCell(8).value = money(r.absence_deduction)
-    rr.getCell(9).value = money(r.tax_amount)
-    rr.getCell(10).value = money(r.net_amount)
-    rr.getCell(11).value = r.has_salary ? '' : 'بانتظار تحديد المالية'
+    rr.getCell(6).value = money(r.shipments_counted)
+    rr.getCell(7).value = money(r.shifts_counted)
+    rr.getCell(8).value = modeLabel(r.salary_mode)
+    rr.getCell(9).value =
+      r.salary_mode === 'per_shipment'
+        ? money(r.shipment_price)
+        : r.salary_mode === 'per_shift'
+          ? money(r.shift_price)
+          : null
+    rr.getCell(10).value = money(r.base_amount)
+    rr.getCell(11).value = money(r.absence_deduction)
+    rr.getCell(12).value = money(r.tax_amount)
+    rr.getCell(13).value = money(r.net_amount)
+    rr.getCell(14).value = r.has_salary ? '' : 'بانتظار تحديد المالية'
     rr.eachCell((c, ci) => {
       c.font = { name: 'Arial', size: 10 }
       c.alignment = { horizontal: ci <= 3 ? 'right' : 'center', vertical: 'middle' }
       c.border = thin()
-      if (ci >= 7 && ci <= 10) c.numFmt = '#,##0.00'
+      if (ci === 6 || ci === 7) c.numFmt = '#,##0.00'
+      if (ci >= 9 && ci <= 13) c.numFmt = '#,##0.00'
     })
     if (!r.has_salary)
       rr.eachCell((c) => {
@@ -409,16 +434,19 @@ export async function downloadRentedPayrollExcel(data: RentedPayroll) {
   tr.getCell(1).value = 'المجموع'
   tr.getCell(4).value = data.rows.reduce((a, r) => a + r.present_days, 0)
   tr.getCell(5).value = data.rows.reduce((a, r) => a + r.absent_days, 0)
-  tr.getCell(7).value = money(data.totals.base)
-  tr.getCell(8).value = money(data.totals.absence)
-  tr.getCell(9).value = money(data.totals.tax)
-  tr.getCell(10).value = money(data.totals.net)
+  tr.getCell(6).value = data.rows.reduce((a, r) => a + Number(r.shipments_counted ?? 0), 0)
+  tr.getCell(7).value = data.rows.reduce((a, r) => a + Number(r.shifts_counted ?? 0), 0)
+  tr.getCell(10).value = money(data.totals.base)
+  tr.getCell(11).value = money(data.totals.absence)
+  tr.getCell(12).value = money(data.totals.tax)
+  tr.getCell(13).value = money(data.totals.net)
   tr.eachCell((c, ci) => {
     c.font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FFFFFFFF' } }
     c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF334155' } }
     c.alignment = { horizontal: ci <= 3 ? 'right' : 'center', vertical: 'middle' }
     c.border = thin()
-    if (ci >= 7 && ci <= 10) c.numFmt = '#,##0.00'
+    if (ci === 6 || ci === 7) c.numFmt = '#,##0.00'
+    if (ci >= 10 && ci <= 13) c.numFmt = '#,##0.00'
   })
   tr.height = 22
 

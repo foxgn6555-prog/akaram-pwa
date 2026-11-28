@@ -359,6 +359,13 @@ export const WRITE_BINDINGS: Readonly<Record<string, readonly [unit: string, act
   rented_month_decide_deputy: ['deputy.rented-vehicles', 'decide'],
   rented_salary_save:         ['finance.rented-salaries', 'edit'],
   rented_month_pay:           ['finance.rented-salaries', 'execute'],
+  // 20261203000820: أسعار الشحنة/الوردية + تعديل عدد الوحدات ليوم بعينه
+  rented_rates_save:          ['finance.rented-salaries', 'edit'],
+  rented_vehicle_rate_save:   ['finance.rented-salaries', 'edit'],
+  rented_vehicle_rate_clear:  ['finance.rented-salaries', 'edit'],
+  rented_day_units_set:       ['ops-room.rented-attendance', 'edit'],
+  rented_day_units_release:   ['ops-room.rented-attendance', 'edit'],
+  rented_sync_station_range:  ['ops-room.rented-attendance', 'edit'],
 }
 
 /** دوال محمية غير مربوطة بوحدة واحدة — السبب موثّق (تبقى على فحوصات الدور/السلسلة الأصلية) */

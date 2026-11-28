@@ -11,7 +11,7 @@
  * المصدر: الانطلاق في الكراج. لا إدخال يدوي إلا استثناءً موثّقاً.
  */
 import { useMemo, useState } from 'react'
-import { Download, Send, Settings2, Timer } from 'lucide-react'
+import { Download, RefreshCw, Send, Settings2, Timer, Unlock } from 'lucide-react'
 import { ExecPageHeader } from '@components/executive/ExecPageHeader'
 import { LoadingSpinner } from '@components/feedback/LoadingSpinner'
 import { EmptyState } from '@components/feedback/EmptyState'
@@ -21,7 +21,10 @@ import {
   useRentedGarages,
   useRentedMonth,
   useSaveDischarge,
+  useReleaseRentedDayUnits,
   useSetRentedDay,
+  useSetRentedDayUnits,
+  useSyncRentedStation,
   useSubmitRentedMonth,
 } from '@features/rented-vehicles/hooks'
 import { downloadRentedAttendanceExcel } from '@features/rented-vehicles/excel'
@@ -67,10 +70,18 @@ export default function OpsRentedAttendancePage() {
   const [reason, setReason] = useState('')
   const [status, setStatus] = useState<'present' | 'absent'>('present')
   const setDay = useSetRentedDay()
+  const setUnits = useSetRentedDayUnits()
+  const releaseUnits = useReleaseRentedDayUnits()
+  const syncStation = useSyncRentedStation()
+  // عدد الشحنات المعدَّل يدوياً في اللوحة ('' = بلا تعديل)
+  const [shipments, setShipments] = useState('')
 
   // 00350-D: تعطيل أزرار الكتابة حسب الصلاحية قبل النقر
   const canSubmit = useCanCall('rented_month_submit')
   const canSetDay = useCanCall('rented_attendance_set_day')
+  const canSetUnits = useCanCall('rented_day_units_set')
+  const canReleaseUnits = useCanCall('rented_day_units_release')
+  const canSync = useCanCall('rented_sync_station_range')
 
   const data = q.data
   const rows = useMemo(() => data?.rows ?? [], [data])
@@ -100,6 +111,11 @@ export default function OpsRentedAttendancePage() {
       return
     }
     const d = `${month}-${String(editing.day).padStart(2, '0')}`
+    const units = shipments.trim() === '' ? null : Number(shipments)
+    if (units !== null && (!Number.isFinite(units) || units < 0)) {
+      window.alert('عدد الشحنات لا يكون سالباً')
+      return
+    }
     try {
       await setDay.mutateAsync({
         driverId: editing.row.driver_external_id,
@@ -108,8 +124,20 @@ export default function OpsRentedAttendancePage() {
         status,
         reason: reason.trim(),
       })
+      // عدد الشحنات المحتسبة استثناء موثّق: يُثبَّت فلا تطمسه مزامنة المحطة لاحقاً
+      if (units !== null) {
+        await setUnits.mutateAsync({
+          driverId: editing.row.driver_external_id,
+          vehicleId: editing.row.vehicle_id,
+          day: d,
+          shipments: units,
+          shifts: 0,
+          reason: reason.trim(),
+        })
+      }
       setEditing(null)
       setReason('')
+      setShipments('')
     } catch {
       /* الرسالة تظهر في التوست */
     }
@@ -192,6 +220,22 @@ export default function OpsRentedAttendancePage() {
               onClick={() => data && void downloadRentedAttendanceExcel(data, garageLabel)}
             >
               <Download size={14} /> تصدير Excel (ورقة لكل سائق)
+            </button>
+            <button
+              type="button"
+              className={btnLight}
+              data-testid="ra-sync-station"
+              disabled={!month || syncStation.isPending || !canSync.allowed}
+              title={canSync.title}
+              onClick={() =>
+                month &&
+                void syncStation.mutateAsync({
+                  from: `${month}-01`,
+                  to: `${month}-${String(new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate()).padStart(2, '0')}`,
+                })
+              }
+            >
+              <RefreshCw size={14} /> مزامنة الشحنات من المحطة
             </button>
             <button
               type="button"
@@ -278,6 +322,7 @@ export default function OpsRentedAttendancePage() {
                                 setEditing({ row: r, day: d })
                                 setStatus(s === 'present' ? 'absent' : 'present')
                                 setReason('')
+                                setShipments('')
                               }}
                               className={`h-7 w-7 text-[10px] font-black ${
                                 s === 'present'
@@ -323,6 +368,18 @@ export default function OpsRentedAttendancePage() {
                   <option value="present">حاضر</option>
                   <option value="absent">غائب</option>
                 </select>
+                <label className="text-[11px] font-bold text-slate-600">
+                  عدد الشحنات (اتركه فارغاً = آلي من المحطة)
+                  <input
+                    aria-label="عدد الشحنات"
+                    className={`${input} max-w-32`}
+                    inputMode="numeric"
+                    placeholder="آلي"
+                    value={shipments}
+                    onChange={(e) => setShipments(e.target.value)}
+                    data-testid="ra-edit-shipments"
+                  />
+                </label>
                 <input
                   aria-label="السبب"
                   className={`${input} max-w-md`}
@@ -333,8 +390,10 @@ export default function OpsRentedAttendancePage() {
                 />
                 <Button
                   onClick={saveDay}
-                  disabled={setDay.isPending || !canSetDay.allowed}
-                  title={canSetDay.title}
+                  disabled={
+                    setDay.isPending || setUnits.isPending || !canSetDay.allowed || !canSetUnits.allowed
+                  }
+                  title={canSetDay.allowed ? canSetUnits.title : canSetDay.title}
                   data-testid="ra-edit-save"
                 >
                   حفظ
@@ -342,9 +401,33 @@ export default function OpsRentedAttendancePage() {
                 <button
                   type="button"
                   className={btnLight}
+                  data-testid="ra-edit-release"
+                  disabled={!editing || releaseUnits.isPending || !canReleaseUnits.allowed}
+                  title={canReleaseUnits.title}
+                  onClick={() => {
+                    if (!editing) return
+                    if (reason.trim().length < 3) {
+                      window.alert('اكتب السبب أولاً (٣ أحرف على الأقل)')
+                      return
+                    }
+                    void releaseUnits.mutateAsync({
+                      driverId: editing.row.driver_external_id,
+                      vehicleId: editing.row.vehicle_id,
+                      day: `${month}-${String(editing.day).padStart(2, '0')}`,
+                      reason: reason.trim(),
+                    })
+                    setShipments('')
+                  }}
+                >
+                  <Unlock size={12} /> إرجاع للاحتساب الآلي
+                </button>
+                <button
+                  type="button"
+                  className={btnLight}
                   onClick={() => {
                     setEditing(null)
                     setReason('')
+                    setShipments('')
                   }}
                 >
                   إلغاء

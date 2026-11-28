@@ -4,6 +4,7 @@ import {
   rentedAttendance,
   rentedErrorMessage,
   type RentedDayState,
+  type RentedRatesInput,
   type RentedSalaryMode,
   type RentedTaxMode,
 } from '@sdk/rented-vehicles.sdk'
@@ -17,6 +18,8 @@ export const rentedKeys = {
   discharge: () => [...rentedKeys.all, 'discharge'] as const,
   tax: () => [...rentedKeys.all, 'tax'] as const,
   payroll: (m: string | null) => [...rentedKeys.all, 'payroll', m] as const,
+  rates: () => [...rentedKeys.all, 'rates'] as const,
+  vehicleRates: () => [...rentedKeys.all, 'vehicle-rates'] as const,
   audit: () => [...rentedKeys.all, 'audit'] as const,
 }
 
@@ -59,6 +62,18 @@ export const useRentedTaxes = () =>
   useQuery({
     queryKey: rentedKeys.tax(),
     queryFn: () => rentedAttendance.taxList(),
+    staleTime: 30_000,
+  })
+export const useRentedRates = () =>
+  useQuery({
+    queryKey: rentedKeys.rates(),
+    queryFn: () => rentedAttendance.ratesList(),
+    staleTime: 30_000,
+  })
+export const useRentedVehicleRates = () =>
+  useQuery({
+    queryKey: rentedKeys.vehicleRates(),
+    queryFn: () => rentedAttendance.vehicleRatesList(),
     staleTime: 30_000,
   })
 export const useRentedPayroll = (month: string | null) =>
@@ -119,3 +134,52 @@ export const useSaveRentedSalary = () =>
 
 export const usePayRentedMonth = () =>
   useAction<{ month: string; note: string | null }>(rentedAttendance.payMonth, 'صُرف الشهر وأُغلق')
+
+// ── أسعار الشحنة/الوردية (20261203000800–000820) ──
+export const useSaveRentedRates = () =>
+  useAction<RentedRatesInput>(rentedAttendance.ratesSave, 'حُفظت أسعار الشحنات')
+
+export const useSaveRentedVehicleRate = () =>
+  useAction<{ vehicleId: string } & Partial<RentedRatesInput>>(
+    rentedAttendance.vehicleRateSave,
+    'حُفظ سعر الآلية',
+  )
+
+export const useClearRentedVehicleRate = () =>
+  useAction<{ vehicleId: string; reason: string }>(
+    rentedAttendance.vehicleRateClear,
+    'أُلغي تجاوز سعر الآلية',
+  )
+
+export const useSetRentedDayUnits = () =>
+  useAction<{
+    driverId: string
+    vehicleId: string
+    day: string
+    shipments: number
+    shifts: number
+    reason: string
+  }>(rentedAttendance.dayUnitsSet, 'حُفظ عدد الشحنات لليوم')
+
+export const useReleaseRentedDayUnits = () =>
+  useAction<{ driverId: string; vehicleId: string; day: string; reason: string }>(
+    rentedAttendance.dayUnitsRelease,
+    'روعي الحساب الآلي من المحطة',
+  )
+
+/** يعيد عدد الصفوف المحدَّثة؛ الرسالة تُظهر النتيجة للمستخدم مباشرةً */
+export const useSyncRentedStation = () => {
+  const qc = useQueryClient()
+  const toast = useUiStore((s) => s.addToast)
+  return useMutation({
+    mutationFn: (v: { from: string; to: string }) => rentedAttendance.syncStationRange(v),
+    onSuccess: (n) => {
+      void qc.invalidateQueries({ queryKey: rentedKeys.all })
+      toast({ type: 'success', message: `أُعيد احتساب ${Number(n ?? 0)} يوماً من المحطة` })
+    },
+    onError: (e) => {
+      handleAppError(e, { scope: 'rented-vehicles' })
+      toast({ type: 'error', message: rentedErrorMessage(e) })
+    },
+  })
+}
