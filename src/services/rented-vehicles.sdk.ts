@@ -104,7 +104,7 @@ export interface RentedTaxRow {
 }
 
 export type RentedMonthStatus = 'draft' | 'deputy_approved' | 'finance_paid' | 'rejected'
-export type RentedSalaryMode = 'monthly' | 'daily'
+export type RentedSalaryMode = 'monthly' | 'daily' | 'per_shipment' | 'per_shift'
 
 export interface RentedSettlementRow {
   driver_external_id: string
@@ -133,6 +133,47 @@ export interface RentedSettlementRow {
   trips_required: number | null
   has_salary: boolean
   tax_set: boolean
+  // 20261203000810: الأجر بالوحدة
+  shipments_counted: number
+  shifts_counted: number
+  shipment_price: number
+  shift_price: number
+  shipment_amount: number
+  shift_amount: number
+  piece_amount: number
+}
+
+/** سطر سعر فعّال (بوابة المالية) — لا سعر مكتوب في الكود */
+export interface RentedRateRow {
+  effective_from: string
+  shipment_price: number
+  extra_shipment_price: number | null
+  free_shipments: number
+  shipment_minimum: number
+  shift_price: number
+  extra_shift_price: number | null
+  free_shifts: number
+  shift_minimum: number
+  note: string | null
+  set_at: string
+}
+
+/** تجاوز سعر لآلية واحدة — الحقول الفارغة تعني «اتبع السعر العام» */
+export interface RentedVehicleRateRow {
+  vehicle_id: string
+  db_number: string
+  vehicle_name: string
+  vehicle_category: string | null
+  shipment_price: number | null
+  extra_shipment_price: number | null
+  free_shipments: number | null
+  shipment_minimum: number | null
+  shift_price: number | null
+  extra_shift_price: number | null
+  free_shifts: number | null
+  shift_minimum: number | null
+  note: string | null
+  is_overridden: boolean
 }
 
 export interface RentedPayroll {
@@ -167,6 +208,19 @@ export interface RentedAuditRow {
   reason: string | null
   actor_name: string | null
   created_at: string
+}
+
+export interface RentedRatesInput {
+  effectiveFrom: string
+  shipmentPrice: number
+  extraShipmentPrice: number | null
+  freeShipments: number
+  shipmentMinimum: number
+  shiftPrice: number
+  extraShiftPrice: number | null
+  freeShifts: number
+  shiftMinimum: number
+  note: string | null
 }
 
 export const rentedAttendance = {
@@ -240,6 +294,63 @@ export const rentedAttendance = {
       p_amount: v.amount,
       p_note: v.note,
     }),
+  // ── أسعار الشحنة/الوردية (20261203000800–000820) ──
+  ratesList: () => rpc<RentedRateRow[]>('rented_rates_list'),
+  vehicleRatesList: () => rpc<RentedVehicleRateRow[]>('rented_vehicle_rates_list'),
+  ratesSave: (v: RentedRatesInput) =>
+    rpc<void>('rented_rates_save', {
+      p_effective_from: asMonthStart(v.effectiveFrom),
+      p_shipment_price: v.shipmentPrice,
+      p_extra_shipment_price: v.extraShipmentPrice,
+      p_free_shipments: v.freeShipments,
+      p_shipment_minimum: v.shipmentMinimum,
+      p_shift_price: v.shiftPrice,
+      p_extra_shift_price: v.extraShiftPrice,
+      p_free_shifts: v.freeShifts,
+      p_shift_minimum: v.shiftMinimum,
+      p_note: v.note,
+    }),
+  vehicleRateSave: (v: { vehicleId: string } & Partial<RentedRatesInput>) =>
+    rpc<void>('rented_vehicle_rate_save', {
+      p_vehicle_id: v.vehicleId,
+      p_shipment_price: v.shipmentPrice ?? null,
+      p_extra_shipment_price: v.extraShipmentPrice ?? null,
+      p_free_shipments: v.freeShipments ?? null,
+      p_shipment_minimum: v.shipmentMinimum ?? null,
+      p_shift_price: v.shiftPrice ?? null,
+      p_extra_shift_price: v.extraShiftPrice ?? null,
+      p_free_shifts: v.freeShifts ?? null,
+      p_shift_minimum: v.shiftMinimum ?? null,
+      p_note: v.note ?? null,
+    }),
+  vehicleRateClear: (v: { vehicleId: string; reason: string }) =>
+    rpc<void>('rented_vehicle_rate_clear', { p_vehicle_id: v.vehicleId, p_reason: v.reason }),
+  // ── تعديل عدد الشحنات/الورديات ليوم بعينه (محميّ من المزامنة) ──
+  dayUnitsSet: (v: {
+    driverId: string
+    vehicleId: string
+    day: string
+    shipments: number
+    shifts: number
+    reason: string
+  }) =>
+    rpc<void>('rented_day_units_set', {
+      p_driver_external_id: v.driverId,
+      p_vehicle_id: v.vehicleId,
+      p_day: asDay(v.day),
+      p_shipments: v.shipments,
+      p_shifts: v.shifts,
+      p_reason: v.reason,
+    }),
+  dayUnitsRelease: (v: { driverId: string; vehicleId: string; day: string; reason: string }) =>
+    rpc<void>('rented_day_units_release', {
+      p_driver_external_id: v.driverId,
+      p_vehicle_id: v.vehicleId,
+      p_day: asDay(v.day),
+      p_reason: v.reason,
+    }),
+  syncStationRange: (v: { from: string; to: string }) =>
+    rpc<number>('rented_sync_station_range', { p_from: asDay(v.from), p_to: asDay(v.to) }),
   payMonth: (v: { month: string; note: string | null }) =>
     rpc<void>('rented_month_pay', { p_month: asMonthStart(v.month), p_note: v.note }),
   audit: (limit = 200) => rpc<RentedAuditRow[]>('rented_attendance_audit_list', { p_limit: limit }),
@@ -256,7 +367,16 @@ const MESSAGES: Record<string, string> = {
   RENTED_MONTH_NOT_APPROVED: 'لا دفع قبل اعتماد معاون المدير المفوض',
   RENTED_MONTH_LOCKED: 'الشهر مدفوع — لا تعديل بعده',
   RENTED_SALARY_MISSING: 'سائقون لهم حضور بلا راتب محدَّد — المالية تحدد رواتبهم أولاً',
-  RENTED_SALARY_AMOUNT_INVALID: 'المبلغ يجب أن يكون أكبر من صفر',
+  RENTED_SALARY_AMOUNT_INVALID: 'المبلغ غير صالح — للشهري واليومي يجب أن يكون أكبر من صفر',
+  RENTED_SALARY_MODE_INVALID: 'نوع الأجر غير معروف',
+  RENTED_RATES_FORBIDDEN: 'أسعار الشحنات يقّرها المالية فقط',
+  RENTED_RATES_AMOUNT_INVALID: 'السعر لا يكون سالباً',
+  RENTED_RATES_DATE_REQUIRED: 'تاريخ سريان السعر إلزامي',
+  RENTED_RATES_REASON_REQUIRED: 'سبب إلغاء التجاوز إلزامي (٣ أحرف على الأقل)',
+  RENTED_UNITS_INVALID: 'عدد الشحنات/الورديات لا يكون سالباً',
+  RENTED_DRIVER_NOT_FOUND: 'السائق غير موجود',
+  RENTED_ATT_RANGE_INVALID: 'نطاق المزامنة غير صالح',
+  RENTED_ATT_RANGE_TOO_LONG: 'نطاق المزامنة أطول من المسموح (٩٢ يوماً)',
   RENTED_TAX_REASON_REQUIRED: 'سبب الضريبة إلزامي (٣ أحرف على الأقل)',
   RENTED_ATT_REASON_REQUIRED: 'سبب التعديل إلزامي (٣ أحرف على الأقل)',
   RENTED_VEHICLE_NOT_FOUND: 'الآلية غير موجودة أو ليست مؤجرة',
