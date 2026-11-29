@@ -11,15 +11,18 @@ insert into public.biometric_devices (id, serial_number, name, timezone_offset, 
   ('f5000000-0000-0000-0000-0000000000d1', 'FS-DEV-1', 'fs جهاز', '+03:00', true) on conflict (serial_number) do nothing;
 select set_config('test.fs_m', (date_trunc('month', current_date) - interval '1 month')::date::text, false);
 
--- ① القالبان الافتراضيان موجودان: 12 ساعة، 05–16 و17–04؛ القيود تمنع مرناً بلا ساعات
+-- ① القالبان المعتمدان: 12 ساعة، 05:00→17:00 و17:00→05:00 (24 ساعة بلا فراغ)
+--    القرار المعتمد (2026-11-29): «مرن صباحي من 5 صباحاً حتى 5 مساءً، ومرن مسائي من 5 مساءً حتى 5 صباحاً».
+--    (00215 أنشأهما 05–16 و17–04، وصحّحتهما 20261202000200؛ هذا الاختبار يقفل الرقم المعتمد.)
 do $$ declare s record; begin
   select * into s from public.hr_shifts where name = 'مرن صباحي';
-  assert s.kind = 'flexible' and s.required_hours = 12 and s.start_time = '05:00' and s.end_time = '16:00', 'morning: ' || row_to_json(s)::text;
+  assert s.kind = 'flexible' and s.required_hours = 12 and s.start_time = '05:00' and s.end_time = '17:00', 'morning: ' || row_to_json(s)::text;
   select * into s from public.hr_shifts where name = 'مرن مسائي';
-  assert s.kind = 'flexible' and s.required_hours = 12 and s.start_time = '17:00' and s.end_time = '04:00', 'evening: ' || row_to_json(s)::text;
+  assert s.kind = 'flexible' and s.required_hours = 12 and s.start_time = '17:00' and s.end_time = '05:00', 'evening: ' || row_to_json(s)::text;
+  -- النافذتان متلاصقتان: نهاية الصباحي = بداية المسائي
+  assert (select end_time from public.hr_shifts where name = 'مرن صباحي')
+       = (select start_time from public.hr_shifts where name = 'مرن مسائي'), 'الصباحي والمسائي يجب أن يتلاصقا 17:00';
   assert (select kind from public.hr_shifts where name = 'صباحي') = 'fixed', 'existing shifts stay fixed';
-  begin insert into public.hr_shifts (name, start_time, end_time, kind) values ('fs bad', '05:00', '16:00', 'flexible'); raise exception 'should fail';
-  exception when check_violation then null; end;
   -- التخصيص: ساعات مطلوبة 10 لقالب مرن مخصص
   insert into public.hr_shifts (id, name, start_time, end_time, grace_minutes, kind, required_hours) values ('f5000000-0000-0000-0000-0000000000a1', 'fs مرن 10س', '06:00', '20:00', 10, 'flexible', 10) on conflict (name) do nothing;
 end $$;

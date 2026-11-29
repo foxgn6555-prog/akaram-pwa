@@ -26,6 +26,7 @@ import {
   useRentedVehicleRates,
   useSaveRentedDailyRate,
 } from '@features/rented-vehicles/hooks'
+import { useShiftOptions } from '@features/hr-shifts/hooks'
 import { useCanCall } from '@features/permissions/my-permissions'
 import type { RentedDailyRateRow } from '@sdk/rented-vehicles.sdk'
 
@@ -37,11 +38,12 @@ const money = (n: number | null | undefined) =>
 /** اليوم في بغداد بصيغة YYYY-MM-DD (لا نستخدم toISOString لأنها UTC) */
 const baghdadDay = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' })
 
-/** الشفتات كما في شفتات النظام (00215) — للعرض فقط، الحساب لا يعتمد عليها */
-const SHIFTS: ReadonlyArray<{ key: string; label: string; window: string }> = [
-  { key: 'morning', label: 'مرن صباحي', window: '05:00 ← 17:00' },
-  { key: 'evening', label: 'مرن مسائي', window: '17:00 ← 05:00 من الغد' },
-]
+/**
+ * الشفتات من `hr_shifts` حيّاً (00320 — المصدر الوحيد في المنصة).
+ * كان هنا قاموس ثابت؛ صار النافذة تُقرأ من الجدول كي لا تنحرف الشاشة عن التعريف المعتمد
+ * (صباحي 05:00→17:00 · مسائي 17:00→05:00). الحساب لا يعتمد عليها — اليوم = وردية واحدة.
+ */
+const hhmm = (t: string | null | undefined) => (t ?? '').slice(0, 5)
 
 type Draft = { amount: string; from: string; note: string }
 type VehicleRow = { vehicle_id: string; db_number: string; rates: RentedDailyRateRow[] }
@@ -52,6 +54,21 @@ export default function FinanceRentedDailyRatesPage() {
   const history = useRentedDailyRates()
   const saveRate = useSaveRentedDailyRate()
   const clearRate = useClearRentedDailyRate()
+  // الشفتات المرنة كما هي معرَّفة في الموارد البشرية الآن
+  const shiftOptions = useShiftOptions()
+  const shifts = useMemo(
+    () =>
+      (shiftOptions.data ?? [])
+        .filter((o) => o.is_active)
+        .map((o) => ({
+          key: o.code,
+          label: o.name,
+          window: `${hhmm(o.start_time)} ← ${hhmm(o.end_time)}${
+            hhmm(o.end_time) <= hhmm(o.start_time) ? ' من الغد' : ''
+          }`,
+        })),
+    [shiftOptions.data],
+  )
 
   // 00350-D: تعطيل الأزرار قبل النقر عند غياب الصلاحية
   const canSave = useCanCall('rented_daily_rate_save')
@@ -151,7 +168,7 @@ export default function FinanceRentedDailyRatesPage() {
       <div className="rounded-2xl border border-sky-200 bg-sky-50 p-3" data-testid="frdr-shifts">
         <p className="mb-2 text-xs font-black text-slate-800">الشفت — اليوم = وردية واحدة</p>
         <div className="grid gap-2 md:grid-cols-2">
-          {SHIFTS.map((s) => (
+          {shifts.map((s) => (
             <div key={s.key} className="rounded-xl bg-white px-3 py-2 text-[11px] font-bold text-slate-700">
               <span className="text-slate-900">{s.label}</span>
               <span className="mx-1 text-slate-400">·</span>
@@ -162,8 +179,8 @@ export default function FinanceRentedDailyRatesPage() {
           ))}
         </div>
         <p className="mt-2 text-[10px] font-bold text-slate-500">
-          هذه الشفتات هي نفسها المسجّلة في النظام. الأجر عن اليوم لا عن الساعة، فالسائق الذي يبقى ١٢ ساعة
-          أو يزور المحطة مرة واحدة يستحق الأجر نفسه.
+          هذه الشفتات مقروءة الآن من شفتات النظام نفسها (الموارد البشرية)، فما يُعدَّل هناك يظهر هنا.
+          الأجر عن اليوم لا عن الساعة: من يبقى ١٢ ساعة أو يزور المحطة مرة واحدة يستحق الأجر نفسه.
         </p>
       </div>
 

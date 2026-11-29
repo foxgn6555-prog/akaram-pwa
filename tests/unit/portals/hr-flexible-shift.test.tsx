@@ -9,7 +9,7 @@ vi.mock('@features/departments', () => ({ useDepartments: () => ({ data: [] }) }
 vi.mock('@features/hr/hooks/useHr', () => ({
   useHrShifts: () => ({ data: [
     { id: 's1', name: 'صباحي', start_time: '08:00:00', end_time: '16:00:00', grace_minutes: 10, work_days: [0, 1, 2, 3, 4, 5, 6], is_active: true, kind: 'fixed', required_hours: null },
-    { id: 's2', name: 'مرن صباحي', start_time: '05:00:00', end_time: '16:00:00', grace_minutes: 10, work_days: [0, 1, 2, 3, 4, 5, 6], is_active: true, kind: 'flexible', required_hours: 12 },
+    { id: 's2', name: 'مرن صباحي', start_time: '05:00:00', end_time: '17:00:00', grace_minutes: 10, work_days: [0, 1, 2, 3, 4, 5, 6], is_active: true, kind: 'flexible', required_hours: 12 },
   ] }),
   useHrEmployees: () => ({ data: [], isLoading: false }),
   useCreateEmployee: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -34,18 +34,18 @@ describe('الشفت المرن (00215)', () => {
     expect(screen.queryByTestId('shift-flex-صباحي')).toBeNull()
     expect(screen.getByTestId('shift-card-مرن صباحي')).toHaveTextContent('نافذة الدخول — بلا تأخير')
   })
-  it('«+ شفت مرن» يفتح النموذج بنوع مرن و05:00–16:00 و12 ساعة قابلة للتعديل، والحفظ يحمل kind/required_hours', async () => {
+  it('«+ شفت مرن» يفتح النموذج بنوع مرن و05:00–17:00 و12 ساعة قابلة للتعديل، والحفظ يحمل kind/required_hours', async () => {
     openShifts()
     fireEvent.click(screen.getByTestId('shift-new-flex'))
     expect(screen.getByTestId('s-kind')).toHaveValue('flexible')
     expect(screen.getByTestId('s-start')).toHaveValue('05:00')
-    expect(screen.getByTestId('s-end')).toHaveValue('16:00')
+    expect(screen.getByTestId('s-end')).toHaveValue('17:00')
     expect(screen.getByTestId('s-hours')).toHaveValue(12)
     fireEvent.change(screen.getByTestId('s-name'), { target: { value: 'مرن 10 ساعات' } })
     fireEvent.change(screen.getByTestId('s-hours'), { target: { value: '10' } })
     fireEvent.click(screen.getByTestId('s-save'))
     await waitFor(() => expect(h.save).toHaveBeenCalledTimes(1))
-    expect(h.save.mock.calls[0]?.[0]).toMatchObject({ name: 'مرن 10 ساعات', kind: 'flexible', required_hours: 10, start_time: '05:00', end_time: '16:00' })
+    expect(h.save.mock.calls[0]?.[0]).toMatchObject({ name: 'مرن 10 ساعات', kind: 'flexible', required_hours: 10, start_time: '05:00', end_time: '17:00' })
   })
   it('الشفت الثابت يُحفظ بـ kind=fixed بلا ساعات مطلوبة، وتبديل النوع إلى مرن يُظهر حقل الساعات', async () => {
     openShifts()
