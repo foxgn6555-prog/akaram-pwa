@@ -62,6 +62,7 @@ begin
   v_day   := (v_month + interval '4 days')::date;
 
   -- ── D12: بلا صلاحية مالية ────────────────────────────────────────────────
+  perform set_config('request.jwt.claims', json_build_object('sub', u_none, 'role', 'authenticated')::text, true);
   perform set_config('auth.user_id', u_none::text, true);
   begin
     perform public.rented_daily_rate_save(v_a, 100000, v_month, 'اختبار');
@@ -75,6 +76,7 @@ begin
   end;
 
   -- المالية الآن
+  perform set_config('request.jwt.claims', json_build_object('sub', u_fin, 'role', 'authenticated')::text, true);
   perform set_config('auth.user_id', u_fin::text, true);
   perform public.rented_daily_rate_save(v_a, 100000, v_month, 'أجر كابسة');
   perform public.rented_daily_rate_save(v_b,  70000, v_month, 'أجر شفل');
