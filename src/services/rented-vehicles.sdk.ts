@@ -141,6 +141,10 @@ export interface RentedSettlementRow {
   shipment_amount: number
   shift_amount: number
   piece_amount: number
+  // 20261203000840/843: الأجر اليومي لكل آلية (يتقدّم على الوضع) بتاريخ سريانه الفعّال
+  daily_rate: number | null
+  day_rate_from: string | null
+  present_days_for_day_rate: number
 }
 
 /** سطر سعر فعّال (بوابة المالية) — لا سعر مكتوب في الكود */
@@ -174,6 +178,21 @@ export interface RentedVehicleRateRow {
   shift_minimum: number | null
   note: string | null
   is_overridden: boolean
+}
+
+/**
+ * صف سجل الأجر اليومي (20261203000843) — صف لكل (آلية، تاريخ سريان).
+ * وجود عدة أسطر للآلية نفسها هو التاريخ نفسه، لا تكرار: رفع الأجر اليوم لا يمحو أجر الشهر الماضي.
+ */
+export interface RentedDailyRateRow {
+  vehicle_id: string
+  db_number: string
+  vehicle_name: string
+  vehicle_category: string | null
+  effective_from: string
+  daily_rate: number
+  note: string | null
+  set_at: string
 }
 
 export interface RentedPayroll {
@@ -325,6 +344,23 @@ export const rentedAttendance = {
     }),
   vehicleRateClear: (v: { vehicleId: string; reason: string }) =>
     rpc<void>('rented_vehicle_rate_clear', { p_vehicle_id: v.vehicleId, p_reason: v.reason }),
+  // ── الأجر اليومي لكل آلية (20261203000840) ──
+  dailyRateSave: (v: { vehicleId: string; dailyRate: number; effectiveFrom: string; note?: string | null }) =>
+    rpc<void>('rented_daily_rate_save', {
+      p_vehicle_id: v.vehicleId,
+      p_daily_rate: v.dailyRate,
+      p_effective_from: asDay(v.effectiveFrom),
+      p_note: v.note ?? null,
+    }),
+  // 20261203000843: الإلغاء بتاريخ محدد يمسّ ذلك السعر فقط؛ تركه فارغاً يلغي السجل كله
+  dailyRateClear: (v: { vehicleId: string; reason: string; effectiveFrom?: string | null }) =>
+    rpc<void>('rented_daily_rate_clear', {
+      p_vehicle_id: v.vehicleId,
+      p_reason: v.reason,
+      // مُطبَّع عبر asDay دائماً: ترك التاريخ فارغاً = إلغاء السجل كله
+      p_effective_from: asDay(v.effectiveFrom ?? null),
+    }),
+  dailyRatesList: () => rpc<RentedDailyRateRow[]>('rented_daily_rates_list'),
   // ── تعديل عدد الشحنات/الورديات ليوم بعينه (محميّ من المزامنة) ──
   dayUnitsSet: (v: {
     driverId: string
