@@ -326,7 +326,8 @@ function ShiftsPanel() {
         <p className="text-xs text-slate-500">القوالب تُسند للموظفين؛ ويمكن تجاوز الأوقات/السماحية لكل موظف على حدة. بلا عطل افتراضية — كل الأيام عمل ما لم تُزل هنا. <b>الشفت المرن:</b> دخول بأي وقت داخل النافذة بلا تأخير، والخروج المتوقع = الدخول + الساعات المطلوبة؛ النقص يُعامل كخروج مبكر.</p>
         <div className="flex gap-2">
           <Button size="sm" onClick={() => setEditing({ name: '', start_time: '08:00', end_time: '16:00', grace_minutes: 10, work_days: [0, 1, 2, 3, 4, 5, 6], is_active: true, kind: 'fixed', required_hours: null })} data-testid="shift-new">+ شفت ثابت</Button>
-          <Button size="sm" variant="ghost" onClick={() => setEditing({ name: '', start_time: '05:00', end_time: '16:00', grace_minutes: 10, work_days: [0, 1, 2, 3, 4, 5, 6], is_active: true, kind: 'flexible', required_hours: 12 })} data-testid="shift-new-flex">+ شفت مرن</Button>
+          {/* المرن المعتمد: صباحي 05:00→17:00، ومسائي 17:00→05:00 (من الغد) — 12 ساعة لكلٍّ بلا فراغ */}
+          <Button size="sm" variant="ghost" onClick={() => setEditing({ name: '', start_time: '05:00', end_time: '17:00', grace_minutes: 10, work_days: [0, 1, 2, 3, 4, 5, 6], is_active: true, kind: 'flexible', required_hours: 12 })} data-testid="shift-new-flex">+ شفت مرن</Button>
         </div>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

@@ -20,6 +20,7 @@ export const rentedKeys = {
   payroll: (m: string | null) => [...rentedKeys.all, 'payroll', m] as const,
   rates: () => [...rentedKeys.all, 'rates'] as const,
   vehicleRates: () => [...rentedKeys.all, 'vehicle-rates'] as const,
+  dailyRates: () => [...rentedKeys.all, 'daily-rates'] as const,
   audit: () => [...rentedKeys.all, 'audit'] as const,
 }
 
@@ -74,6 +75,13 @@ export const useRentedVehicleRates = () =>
   useQuery({
     queryKey: rentedKeys.vehicleRates(),
     queryFn: () => rentedAttendance.vehicleRatesList(),
+    staleTime: 30_000,
+  })
+// 20261203000843: سجل الأجر اليومي (صف لكل آلية وتاريخ سريان)
+export const useRentedDailyRates = () =>
+  useQuery({
+    queryKey: rentedKeys.dailyRates(),
+    queryFn: () => rentedAttendance.dailyRatesList(),
     staleTime: 30_000,
   })
 export const useRentedPayroll = (month: string | null) =>
@@ -149,6 +157,19 @@ export const useClearRentedVehicleRate = () =>
   useAction<{ vehicleId: string; reason: string }>(
     rentedAttendance.vehicleRateClear,
     'أُلغي تجاوز سعر الآلية',
+  )
+
+// 20261203000840: الأجر اليومي لكل آلية
+export const useSaveRentedDailyRate = () =>
+  useAction<{ vehicleId: string; dailyRate: number; effectiveFrom: string; note?: string | null }>(
+    rentedAttendance.dailyRateSave,
+    'حُفظ الأجر اليومي للآلية',
+  )
+
+export const useClearRentedDailyRate = () =>
+  useAction<{ vehicleId: string; reason: string; effectiveFrom?: string | null }>(
+    rentedAttendance.dailyRateClear,
+    'أُلغي الأجر اليومي للآلية',
   )
 
 export const useSetRentedDayUnits = () =>

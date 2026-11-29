@@ -202,6 +202,7 @@ const BASE_PORTAL_UNITS: Record<PortalId, readonly SidebarUnit[]> = {
     { path: '/finance/payroll', labelKey: 'nav.payroll', icon: 'wallet' },
     { path: '/finance/contractor-wages', labelKey: 'nav.contractor_wages', icon: 'users' },
     { path: '/finance/rented-salaries', labelKey: 'nav.finance_rented_salaries', icon: 'coins' },   // 20261203000400
+    { path: '/finance/rented-rates', labelKey: 'nav.finance_rented_daily_rates', icon: 'coins' },   // 20261203000840: الأجر اليومي لكل آلية
     { path: '/finance/disbursements', labelKey: 'nav.finance_disbursements', icon: 'wallet' },   // مسار الصرف: أوامر الصرف المعتمدة من المدير المفوض
     { path: '/finance/advances', labelKey: 'nav.finance_advances', icon: 'wallet' },
     { path: '/finance/settlements', labelKey: 'nav.finance_settlements', icon: 'user-x' },   // 00355

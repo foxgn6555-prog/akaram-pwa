@@ -13,6 +13,8 @@
  * الحساب:
  *   شهري  ⇒ الأساسي = الراتب × (أيام الحضور ÷ أيام الشهر)
  *   يومي  ⇒ الأساسي = الأجر اليومي × أيام الحضور
+ *   ومتى حُدّد للآلية أجر يومي في قسم «الأجر اليومي للآليات» (20261203000840) فهو الأساس
+ *   مهما كان الوضع، ويُحسب بأيام الحضور فقط — عدد زيارات المحطة لا يزيده ولا ينقصه.
  *   شحنة  ⇒ الأساسي = calc(عدد الشحنات، سعر الشحنة، سعر الإضافية، المجاني، الأرضية)
  *   وردية ⇒ الأساسي = calc(عدد الورديات، سعر الوردية، …)
  *   calc: تُطرح الشحنات المجانية، الأولى بالسعر الأساسي، وما زاد بسعر الإضافية، ثم الأرضية.
@@ -515,10 +517,10 @@ export default function FinanceRentedSalariesPage() {
             50,000. «شحنات مجانية = 2» يعني أن أول شحنتين بلا أجر.
           </p>
 
-          {/* تجاوز لآلية واحدة — استثناء لا أصل */}
+          {/* أسعار الوحدة لآلية واحدة — الشحنة/الوردية. الأجر اليومي انتقل لقسمه المستقل. */}
           <div className="mt-3 border-t border-amber-200 pt-2">
             <p className="mb-1 text-[11px] font-black text-slate-700">
-              استثناء سعر لآلية واحدة (اختياري)
+              سعر الشحنة/الوردية لآلية واحدة (اختياري)
             </p>
             {(vehicleRates.data ?? []).length === 0 ? (
               <p className="text-[10px] font-bold text-slate-500">
@@ -586,7 +588,7 @@ export default function FinanceRentedSalariesPage() {
               disabled={saveVehicleRate.isPending || !canSaveVehicleRate.allowed}
               title={canSaveVehicleRate.title}
             >
-              <Save size={14} /> حفظ الاستثناء
+              <Save size={14} /> حفظ السعر
             </Button>
             <button
               type="button"
@@ -596,7 +598,7 @@ export default function FinanceRentedSalariesPage() {
               title={canClearVehicleRate.title}
               onClick={() => void clearOverride()}
             >
-              إلغاء الاستثناء (رجوع للسعر العام)
+              إلغاء السعر الخاص (رجوع للسعر العام)
             </button>
             <button type="button" className={btnLight} onClick={() => setOverride(null)}>
               إغلاق
@@ -742,6 +744,15 @@ export default function FinanceRentedSalariesPage() {
             <span className="mr-2 text-[10px] font-bold text-slate-500">
               (شحنات الشهر: {money(editing.shipments_counted)} · ورديات: {money(editing.shifts_counted)})
             </span>
+            {editing.daily_rate !== null && editing.daily_rate !== undefined && (
+              <span
+                className="mr-2 rounded-lg bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700"
+                data-testid="frs-daily-rate-note"
+              >
+                الأجر اليومي المحتسب {money(editing.daily_rate)} · من {editing.day_rate_from ?? '—'} ·{' '}
+                {money(editing.present_days_for_day_rate)} يوم حضور — الزيارات لا تزيده ولا تنقصه
+              </span>
+            )}
           </p>
           <div className="flex flex-wrap items-end gap-2">
             <select

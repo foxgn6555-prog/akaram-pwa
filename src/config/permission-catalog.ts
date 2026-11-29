@@ -83,6 +83,7 @@ export const UNIT_ACTIONS: Readonly<Record<string, readonly PermissionAction[]>>
   'finance.payroll': ['edit', 'decide', 'execute', 'export'],
   'finance.contractor-wages': ['edit', 'decide', 'export'],
   'finance.rented-salaries': ['edit', 'decide', 'execute', 'export'],   // 20261203000400: رواتب الآليات المؤجرة
+  'finance.rented-rates': ['edit'],   // 20261203000840: الأجر اليومي لكل آلية والمحطة
   'finance.disbursements': ['create', 'execute'],   // مسار الصرف: إعادة الإرسال بعد الرفض + صرف المالية من القاصة
   'finance.advances': ['execute', 'export'],
   'finance.settlements': ['decide', 'execute', 'export'],
@@ -363,6 +364,8 @@ export const WRITE_BINDINGS: Readonly<Record<string, readonly [unit: string, act
   rented_rates_save:          ['finance.rented-salaries', 'edit'],
   rented_vehicle_rate_save:   ['finance.rented-salaries', 'edit'],
   rented_vehicle_rate_clear:  ['finance.rented-salaries', 'edit'],
+  rented_daily_rate_save:     ['finance.rented-rates', 'edit'],
+  rented_daily_rate_clear:    ['finance.rented-rates', 'edit'],
   rented_day_units_set:       ['ops-room.rented-attendance', 'edit'],
   rented_day_units_release:   ['ops-room.rented-attendance', 'edit'],
   rented_sync_station_range:  ['ops-room.rented-attendance', 'edit'],

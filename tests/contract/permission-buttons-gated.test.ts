@@ -69,6 +69,9 @@ export const UI_SITES: Readonly<Record<string, readonly string[]>> = {
   rented_day_units_set: [P + 'ops-room/pages/RentedAttendance/OpsRentedAttendancePage.tsx'],
   rented_day_units_release: [P + 'ops-room/pages/RentedAttendance/OpsRentedAttendancePage.tsx'],
   rented_sync_station_range: [P + 'ops-room/pages/RentedAttendance/OpsRentedAttendancePage.tsx'],
+  // 20261203000840: الأجر اليومي لكل آلية — قسم مستقل في بوابة المالية
+  rented_daily_rate_save: [P + 'finance/pages/RentedDailyRates/FinanceRentedDailyRatesPage.tsx'],
+  rented_daily_rate_clear: [P + 'finance/pages/RentedDailyRates/FinanceRentedDailyRatesPage.tsx'],
 }
 /** دوال مربوطة بلا زر مباشر في الواجهة (استعلام تلقائي أو غير مستخدمة من أي صفحة) — الخادم وحده يحكم */
 export const NO_UI_BUTTON: Readonly<Record<string, string>> = {
