@@ -19,6 +19,9 @@ import { LoadingSpinner } from '@components/feedback/LoadingSpinner'
 import { EmptyState } from '@components/feedback/EmptyState'
 import clsx from 'clsx'
 import { ExecPageHeader } from '@components/executive/ExecPageHeader'
+import { ExportButton } from '../../components/ExportButton'
+import { buildEmployeePunchesWorkbook } from '@features/integrations/lib/employeePunchExcel'
+import { downloadWorkbook } from '@features/hr/lib/hrExcel'
 
 const field = 'h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm'
 const DIRECTION_LABEL = { in: 'دخول', out: 'خروج', unknown: 'غير محدد' } as const
@@ -33,6 +36,7 @@ export default function BiometricLedger() {
   const [deviceId, setDeviceId] = useState('')
   const [unmatchedOnly, setUnmatchedOnly] = useState(false)
   const [deriveDate, setDeriveDate] = useState(today())
+  const [exportError, setExportError] = useState('')
 
   const filters = useMemo(() => ({ from, to, pin: pin || null, deviceId: deviceId || null, unmatchedOnly, limit: 500 }), [from, to, pin, deviceId, unmatchedOnly])
   const { data: punches, isLoading } = useBiometricPunches(filters)
@@ -104,6 +108,33 @@ export default function BiometricLedger() {
           <input type="checkbox" checked={unmatchedOnly} onChange={(e) => setUnmatchedOnly(e.target.checked)} data-testid="ledger-unmatched-only" />
           غير المطابَقين فقط
         </label>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-end gap-2" data-testid="ledger-export-bar">
+        {exportError && <p role="alert" className="text-xs font-bold text-red-700">{exportError}</p>}
+        <ExportButton
+          label="تصدير Excel (بصمات الموظف · دخول وخروج)"
+          testId="ledger-export"
+          disabled={!punches?.length || from > to}
+          onExport={async () => {
+            setExportError('')
+            try {
+              const first = punches?.find((p) => p.employee_id)
+              const label = first?.employee_name ?? (pin ? `PIN ${pin}` : 'كل الموظفين')
+              const device = devices?.find((d) => d.id === deviceId)
+              await downloadWorkbook(
+                await buildEmployeePunchesWorkbook(punches ?? [], {
+                  employeeLabel: label,
+                  employeeNumber: first?.employee_number ?? null,
+                  pin: pin || null,
+                  from, to,
+                  deviceLabel: device ? `${device.name} (${device.serial_number})` : undefined,
+                }),
+                `بصمات-${label.replace(/[\\/:*?"<>|]/g, '-')}-${from}_${to}.xlsx`,
+              )
+            } catch (e) { setExportError(e instanceof Error ? e.message : 'تعذر تصدير بصمات الموظف.') }
+          }}
+        />
       </div>
 
       {isLoading && <LoadingSpinner label="جارٍ جلب البصمات…" />}
