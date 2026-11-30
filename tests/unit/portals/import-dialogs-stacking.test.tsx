@@ -4,7 +4,7 @@ import { render } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 
 vi.mock('@features/gbs/hooks', () => ({ useGbsImport: () => ({ mutate: vi.fn(), isPending: false }), useGbsExport: () => ({ mutate: vi.fn(), isPending: false }) }))
-vi.mock('@features/central-garage/hooks', () => ({ useFleetImport: () => ({ mutate: vi.fn(), isPending: false }), useFleetExport: () => ({ mutate: vi.fn(), isPending: false }) }))
+vi.mock('@features/central-garage/hooks', () => ({ useFleetImport: () => ({ mutate: vi.fn(), isPending: false }), useFleetExport: () => ({ mutate: vi.fn(), isPending: false }), useGarageAreas: () => ({ data: [], isLoading: false }) }))
 import { GbsImportDialog } from '@portals/ops-room/pages/Gbs/GbsImportDialog'
 import { FleetImportDialog } from '@portals/central-garage/components/FleetImportDialog'
 

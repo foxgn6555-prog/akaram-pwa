@@ -146,24 +146,41 @@ export function useFleetImport() {
   const qc = useQueryClient()
   const onError = useGarageMutationError('fleetImport')
   return useMutation({
-    mutationFn: (x: { rows: FleetImportRow[]; dryRun: boolean; updateExisting: boolean }) => centralGarage.fleetImport(x.rows, x.dryRun, x.updateExisting),
+    mutationFn: (x: { rows: FleetImportRow[]; dryRun: boolean; updateExisting: boolean; partialUpdate?: boolean }) => centralGarage.fleetImport(x.rows, x.dryRun, x.updateExisting, x.partialUpdate ?? true),
     onSuccess: (_r, x) => { if (!x.dryRun) { void qc.invalidateQueries({ queryKey: centralGarageKeys.vehicles() }); void qc.invalidateQueries({ queryKey: centralGarageKeys.dashboard() }) } },
     onError,
   })
 }
-/** 00182: تصدير قاعدة بيانات الآليات إلى Excel (الملف نفسه قالب الاستيراد) */
+/** التصنيفات المعتمدة (قوائم القالب) — من جدول vehicle_categories */
+export function useFleetCategories() {
+  return useQuery({
+    queryKey: ['central-garage', 'fleet-categories'],
+    queryFn: () => centralGarage.fleetCategories(),
+    staleTime: API.STALE_TIME.REFERENCE,
+  })
+}
+/** 00182/20261204000100: تصدير قاعدة بيانات الآليات إلى Excel (القالب يُبنى من قاعدة البيانات) */
 export function useFleetExport() {
   const addToast = useUiStore((state) => state.addToast)
   const onError = useGarageMutationError('fleetExport')
+  const areasQ = useGarageAreas()
+  const catsQ = useFleetCategories()
   return useMutation({
     mutationFn: async (template: boolean) => {
       const rows = template ? [] : await centralGarage.fleetExport()
       const shifts = await hrShifts.options(true).catch(() => null)
-      const wb = await buildFleetWorkbook(rows, { template, shifts })
+      const wb = await buildFleetWorkbook(rows, {
+        template, shifts,
+        refs: {
+          areas: (areasQ.data ?? []).map((a) => ({ id: a.id, name: a.name, parentSector: a.parentSector })),
+          categories: catsQ.data ?? undefined,
+          shifts: shifts ?? undefined,
+        },
+      })
       await downloadWorkbook(wb, template ? 'قالب-قاعدة-بيانات-الآليات.xlsx' : `قاعدة-بيانات-الآليات-${new Date().toISOString().slice(0, 10)}.xlsx`)
       return rows.length
     },
-    onSuccess: (n, template) => addToast({ type: 'success', message: template ? 'نُزّل قالب الاستيراد' : `صُدّرت ${n} آلية` }),
+    onSuccess: (n, template) => addToast({ type: 'success', message: template ? 'نُزّل قالب الاستيراد (ورقة لكل منطقة)' : `صُدّرت ${n} آلية` }),
     onError,
   })
 }

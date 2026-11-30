@@ -225,9 +225,16 @@ export const centralGarage = {
 
   /** 00182: كل الآليات للتصدير (غرفة العمليات) */
   async fleetExport(): Promise<FleetExportRow[]> { return ((await sdkGuard(supabase.rpc('fleet_vehicles_export' as never))) ?? []) as unknown as FleetExportRow[] },
-  /** 00182: استرداد/استيراد من Excel — dryRun للمعاينة */
-  async fleetImport(rows: FleetImportRow[], dryRun: boolean, updateExisting: boolean): Promise<FleetImportResult> {
-    return (await sdkGuard(supabase.rpc('fleet_vehicles_import' as never, { p_rows: rows, p_dry_run: dryRun, p_update_existing: updateExisting } as never))) as unknown as FleetImportResult
+  /** 00182/20261204000100: استرداد/استيراد من Excel — dryRun للمعاينة، partialUpdate يحمي ما ليس في الملف */
+  async fleetImport(rows: FleetImportRow[], dryRun: boolean, updateExisting: boolean, partialUpdate = true): Promise<FleetImportResult> {
+    return (await sdkGuard(supabase.rpc('fleet_vehicles_import' as never, { p_rows: rows, p_dry_run: dryRun, p_update_existing: updateExisting, p_partial_update: partialUpdate } as never))) as unknown as FleetImportResult
+  },
+  /** التصنيفات المعتمدة من جدول vehicle_categories (مصدر القوائم المنسدلة والتحقق) */
+  async fleetCategories(): Promise<Array<{ code: string; label: string }>> {
+    const rows = await sdkGuard(supabase.rpc('vehicle_categories_list' as never, { p_include_inactive: false } as never))
+    return ((rows ?? []) as unknown as Array<{ code: string; label: string; active?: boolean }>)
+      .filter((r) => r.active !== false)
+      .map((r) => ({ code: r.code, label: r.label }))
   },
   async vehicles(filter: GarageVehicleFilter = {}): Promise<GarageVehiclePage> {
     const pageSize = Math.min(100, Math.max(12, Math.trunc(filter.pageSize ?? 48)))
