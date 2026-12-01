@@ -645,3 +645,24 @@ dataUrlCache.set(key, job) // سطر 195 — لا حذف أبداً
 | `tsc --noEmit` | ✅ |
 | `vitest run tests/unit` | ✅ **3291 اختباراً / 393 ملفاً** |
 | `npm run build` | ✅ + تحقق من `dist`: `black-translucent` ×2 · `portal-status-strip` · أيقونة `colorType=2` |
+
+### ١٢-ز. النشر (✅ منفَّذ)
+
+| البند | القيمة |
+|---|---|
+| PR | **#51** → مدموج في `port-00134` (merge `437cf23d`) |
+| بوابات CI | `quality` ✅ 9m44s · `playwright` ✅ 4m08s |
+| النشر | `deploy.yml` run `46720898941` ✅ نجح |
+| **`deploy` @** | **`31c7a1bb`** |
+
+**تحقق فعلي من الحزمة المنشورة** (لا افتراض):
+- `index.html` ⇒ `content="black-translucent"` (×2)
+- `icons/apple-touch-icon.png` ⇒ 23,426 بايت · `colorType=2` (بلا شفافية) · 180×180
+- CSS ⇒ `portal-status-strip` موجود · `LoginPage-*.css` يحوي `ak-fixed-screen` و`touch-action:pan-y`
+- JS ⇒ `akaramSwipeGuard` موجود في `assets/index-ByuR7a5e.js`
+
+**فشل أُصلح أثناء الجولة:** بوابة `quality` سقطت أول مرة على اختبارين في `tests/security`
+(`portal-layout-contract` · `pre-release-fixes-contract`) كانا يُثبّتان **التنفيذ القديم**
+(`pt-[env(safe-area-inset-top)]` و`overflow-hidden` على صفحة الدخول). لم يكونا عطلاً حقيقياً بل عقداً
+يجب تحديثه — حُدِّثا ليُثبّتا السلوك الصحيح **وأصبحا أشدّ** (يفحصان `calc(base+env)` و`overflow: clip`
+و`ak-scroll-area`). الدرس: تشغيل `npx vitest run` كاملاً (يشمل `security` و`contract`) لا `tests/unit` وحدها.
