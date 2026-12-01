@@ -102,12 +102,26 @@ describe('شريط الحالة على iOS — شفاف بلون البوابة'
     expect(html).toContain('viewport-fit=cover')
   })
 
-  it('توجد طبقة بلون هوية البوابة تحت الساعة (لا خلفية فاتحة تُرى كبيضاء)', () => {
+  it('منطقة الساعة بيضاء كالهيدر (لا شريط بنفسجي/ملوّن بارز)', () => {
     const portals = read('src/styles/portals.css')
     expect(portals).toContain('.portal-status-strip')
-    expect(portals).toMatch(/\.portal-status-strip[\s\S]{0,400}background:\s*var\(--portal-color/)
+    // الجولة السادسة: اللون كان `var(--portal-color)` فظهر شريط بنفسجي في بوابة IT
+    // (‎--portal-color: #4f46e5) فوق الهيدر الأبيض. القرار: أبيض = أفضل تباين لساعة iOS.
+    // نستثني الشروح (تذكر اللون القديم لتفسير سبب تغييره)
+    const start = portals.indexOf('.portal-status-strip,')
+    const block = portals.slice(start, portals.indexOf('}', start) + 1)
+    expect(block).toContain('background: #ffffff')
+    expect(block).not.toContain('var(--portal-color')
     // ارتفاعها يحترم المنطقة الآمنة
     expect(portals).toMatch(/\.portal-status-strip[\s\S]{0,300}env\(safe-area-inset-top/)
+  })
+
+  it('هوية البوابة تبقى ظاهرة كخط رفيع أسفل الهيدر', () => {
+    const portals = read('src/styles/portals.css')
+    expect(portals).toContain('.portal-accent-line')
+    expect(portals).toMatch(/\.portal-accent-line[\s\S]{0,300}var\(--portal-color/)
+    const shell = read('src/components/layout/AppShell.tsx')
+    expect(shell).toContain('portal-accent-line')
   })
 
   it('الارتفاع بـ calc(base + env) لا env وحدها (الـinset قد تساوي 0)', () => {
@@ -195,5 +209,41 @@ describe('أيقونة Apple — لا شفافية (iOS يرسمها سوداء)
     const height = buf.readUInt32BE(20)
     expect(width).toBe(180)
     expect(height).toBe(180)
+  })
+})
+
+/* ══════════════════════════════════════════════════════════════════════════
+ *  الجولة السادسة — عطلان ظهرا في صور المستخدم على iPhone:
+ *   ① شريط بنفسجي بارز أعلى الشاشة (بوابة IT)
+ *   ② زر «الدعم الفني» العائم يغطي شريط التنقل السفلي
+ * ══════════════════════════════════════════════════════════════════════════ */
+
+describe('زر الدعم الفني العائم — لا يغطي شريط التنقل', () => {
+  const fab = () => read('src/components/layout/SupportFab.tsx')
+  const nav = () => read('src/components/layout/MobileBottomNav.tsx')
+
+  it('المسافة السفلية ≥ ارتفاع الشريط (56px) + المنطقة الآمنة', () => {
+    // 4rem = 64px > 56px (min-h-14) ⇒ لا تداخل
+    expect(fab()).toContain("calc(4rem + 0.5rem + env(safe-area-inset-bottom))")
+    // والشريط نفسه ارتفاعه 56px
+    expect(nav()).toContain('min-h-14')
+  })
+
+  it('لا يعود الرقم القديم المشكِل (4.9rem كان 78px ويغطي صفّين)', () => {
+    // نستثني الشروح: التعليق يذكر الرقم القديم ليشرح سبب الخطأ
+    const code = fab().replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+    expect(code).not.toContain('4.9rem')
+  })
+
+  it('يختفي أثناء التمرير للأسفل فلا يحجب بطاقات المحتوى', () => {
+    const src = fab()
+    expect(src).toContain("addEventListener('scroll'")
+    expect(src).toContain('setHidden')
+    // ويعود تلقائياً بعد توقف التمرير
+    expect(src).toContain('setTimeout(() => setHidden(false)')
+  })
+
+  it('يستمع لتمرير #app-main-content لا window وحده (هو الممرِّر الفعلي)', () => {
+    expect(fab()).toContain("getElementById('app-main-content')")
   })
 })
