@@ -347,7 +347,15 @@ export default function DesignReportView({
     ro.observe(wrap)
     ro.observe(pages)
     measure()
-    return () => ro.disconnect()
+    // iPhone: ResizeObserver لا يكفي وحده — عند تدوير الشاشة أو تغيّر شريط العنوان
+    // يحتاج المقياس إعادة حساب. بدون ذلك تبقى الورقة بمقياس الدوران السابق.
+    window.addEventListener('orientationchange', measure)
+    window.addEventListener('resize', measure)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('orientationchange', measure)
+      window.removeEventListener('resize', measure)
+    }
   }, [])
 
   const [sheetTexts, setSheetTexts] = useState<Record<string, string>>(() => {
@@ -503,7 +511,10 @@ export default function DesignReportView({
         @media (min-width: 1024px) {
           .rp-panel { width: 290px; flex-shrink: 0; position: sticky; top: 8px; }
         }
-        .rp-fit { min-width: 0; flex: 1; overflow: hidden; }
+        /* overflow-x:auto بدل hidden: الورقة A4 أوسع من أي هاتف (718px)، وكانت تُقصّ
+           فلا يصل المستخدم لبقية العرض ولا لبقية الصفحات. الآن يمكن السحب أفقياً،
+           ومع ذلك تبقى الورقة مصغَّرة لتناسب العرض (transform) فلا حاجة للسحب عادةً. */
+        .rp-fit { min-width: 0; flex: 1; overflow-x: auto; overflow-y: visible; -webkit-overflow-scrolling: touch; }
         .rp-pages { width: 190mm; margin: 0 auto; transform-origin: top right; }
         .rp-fit[data-scaled='true'] .rp-pages { margin: 0; margin-inline-start: auto; }
         .rp-page {

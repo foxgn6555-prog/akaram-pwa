@@ -13,6 +13,7 @@
  */
 import { buildPptx, type SlidePart } from '@lib/pptx/complaintPptx'
 import type { WordReportData } from './design-word'
+import { saveBlob } from '@lib/export/download'
 
 export type DesignExportFormat = 'docx' | 'html' | 'pdf' | 'pptx'
 
@@ -39,8 +40,15 @@ export function a4PortraitBox(slide = SLIDE_EMU) {
 }
 
 /** اسم ملف آمن: يحافظ على العربية ويزيل الرموز الممنوعة في ويندوز/لينكس */
-export function designFileName(title: string, format: DesignExportFormat, date = new Date()): string {
-  const clean = (title || 'تقرير-مصور').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, '-').slice(0, 80)
+export function designFileName(
+  title: string,
+  format: DesignExportFormat,
+  date = new Date(),
+): string {
+  const clean = (title || 'تقرير-مصور')
+    .replace(/[\\/:*?"<>|]+/g, ' ')
+    .replace(/\s+/g, '-')
+    .slice(0, 80)
   const stamp = date.toISOString().slice(0, 10)
   return `${clean}-${stamp}.${DESIGN_EXPORT_EXT[format]}`
 }
@@ -51,7 +59,11 @@ export interface CapturedPage {
 }
 
 /** مستند HTML مستقل من الصفحات الملتقطة — يُطبع ورقة/صفحة بلا رؤوس متصفح */
-export function buildStandaloneHtml(title: string, pages: CapturedPage[], fontFamily = "Cairo, Tajawal, 'Segoe UI', Tahoma, Arial, sans-serif"): string {
+export function buildStandaloneHtml(
+  title: string,
+  pages: CapturedPage[],
+  fontFamily = "Cairo, Tajawal, 'Segoe UI', Tahoma, Arial, sans-serif",
+): string {
   const body = pages.map((p) => `<section class="xp-page">${p.html}</section>`).join('\n')
   return `<!doctype html>
 <html lang="ar" dir="rtl">
@@ -78,7 +90,10 @@ ${body}
 }
 
 export function escapeHtml(v: unknown): string {
-  return String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
+  return String(v).replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string,
+  )
 }
 
 /** شريحة PowerPoint = صورة الورقة A4 موسَّطة بكامل ارتفاع الشريحة */
@@ -102,15 +117,89 @@ export function pageSlide(index: number, pngName: string): SlidePart {
 /* ───────────────────────── الجزء المعتمد على المتصفح ───────────────────────── */
 
 const STYLE_PROPS = [
-  'display', 'position', 'top', 'right', 'bottom', 'left', 'inset', 'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height',
-  'margin', 'padding', 'border', 'border-radius', 'border-collapse', 'border-spacing', 'box-sizing', 'box-shadow', 'outline',
-  'background', 'background-color', 'background-image', 'background-size', 'background-position', 'background-repeat', 'background-clip',
-  'color', 'opacity', 'font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'text-align', 'text-decoration',
-  'text-transform', 'text-shadow', 'writing-mode', 'text-orientation', 'white-space', 'word-break', 'overflow-wrap', 'direction', 'unicode-bidi', 'vertical-align',
-  'flex', 'flex-direction', 'flex-wrap', 'flex-grow', 'flex-shrink', 'flex-basis', 'justify-content', 'justify-items', 'align-items', 'align-content', 'align-self', 'gap', 'row-gap', 'column-gap',
-  'grid-template-columns', 'grid-template-rows', 'grid-template-areas', 'grid-column', 'grid-row', 'grid-auto-flow', 'place-items', 'place-content',
-  'object-fit', 'object-position', 'overflow', 'z-index', 'transform', 'transform-origin', 'aspect-ratio', 'table-layout', 'visibility', 'cursor',
-  '-webkit-background-clip', '-webkit-text-fill-color',
+  'display',
+  'position',
+  'top',
+  'right',
+  'bottom',
+  'left',
+  'inset',
+  'width',
+  'height',
+  'min-width',
+  'min-height',
+  'max-width',
+  'max-height',
+  'margin',
+  'padding',
+  'border',
+  'border-radius',
+  'border-collapse',
+  'border-spacing',
+  'box-sizing',
+  'box-shadow',
+  'outline',
+  'background',
+  'background-color',
+  'background-image',
+  'background-size',
+  'background-position',
+  'background-repeat',
+  'background-clip',
+  'color',
+  'opacity',
+  'font-family',
+  'font-size',
+  'font-weight',
+  'font-style',
+  'line-height',
+  'letter-spacing',
+  'text-align',
+  'text-decoration',
+  'text-transform',
+  'text-shadow',
+  'writing-mode',
+  'text-orientation',
+  'white-space',
+  'word-break',
+  'overflow-wrap',
+  'direction',
+  'unicode-bidi',
+  'vertical-align',
+  'flex',
+  'flex-direction',
+  'flex-wrap',
+  'flex-grow',
+  'flex-shrink',
+  'flex-basis',
+  'justify-content',
+  'justify-items',
+  'align-items',
+  'align-content',
+  'align-self',
+  'gap',
+  'row-gap',
+  'column-gap',
+  'grid-template-columns',
+  'grid-template-rows',
+  'grid-template-areas',
+  'grid-column',
+  'grid-row',
+  'grid-auto-flow',
+  'place-items',
+  'place-content',
+  'object-fit',
+  'object-position',
+  'overflow',
+  'z-index',
+  'transform',
+  'transform-origin',
+  'aspect-ratio',
+  'table-layout',
+  'visibility',
+  'cursor',
+  '-webkit-background-clip',
+  '-webkit-text-fill-color',
 ]
 
 /** يُسقط العناصر الخاصة بالشاشة ويحوّل الأنماط المحسوبة إلى أنماط مضمّنة */
@@ -123,7 +212,12 @@ export async function flattenPage(page: HTMLElement): Promise<string> {
     const src = srcNodes[i]
     const dst = dstNodes[i]
     if (!src || !dst) continue
-    if (src.classList.contains('no-print') || src.tagName === 'STYLE' || src.tagName === 'SCRIPT' || src.tagName === 'INPUT') {
+    if (
+      src.classList.contains('no-print') ||
+      src.tagName === 'STYLE' ||
+      src.tagName === 'SCRIPT' ||
+      src.tagName === 'INPUT'
+    ) {
       removable.push(dst)
       continue
     }
@@ -131,21 +225,30 @@ export async function flattenPage(page: HTMLElement): Promise<string> {
     const decl: string[] = []
     for (const prop of STYLE_PROPS) {
       const v = cs.getPropertyValue(prop)
-      if (v && v !== 'normal' && v !== 'none' && v !== 'auto' && v !== '0px') decl.push(`${prop}:${v}`)
-      else if (v && (prop === 'display' || prop === 'position' || prop === 'width' || prop === 'height')) decl.push(`${prop}:${v}`)
+      if (v && v !== 'normal' && v !== 'none' && v !== 'auto' && v !== '0px')
+        decl.push(`${prop}:${v}`)
+      else if (
+        v &&
+        (prop === 'display' || prop === 'position' || prop === 'width' || prop === 'height')
+      )
+        decl.push(`${prop}:${v}`)
     }
     if (i === 0) decl.push('margin:0', 'box-shadow:none')
     dst.setAttribute('style', decl.join(';'))
     dst.removeAttribute('class')
     dst.removeAttribute('contenteditable')
     dst.removeAttribute('data-testid')
-    for (const a of Array.from(dst.attributes)) if (a.name.startsWith('on')) dst.removeAttribute(a.name)
+    for (const a of Array.from(dst.attributes))
+      if (a.name.startsWith('on')) dst.removeAttribute(a.name)
   }
   removable.forEach((n) => n.remove())
   // النصوص القابلة للتعديل تُرسم أزراراً على الشاشة — في الملف تصبح نصاً عادياً
   for (const btn of Array.from(clone.querySelectorAll('button'))) {
     const span = document.createElement('span')
-    span.setAttribute('style', `${btn.getAttribute('style') ?? ''};cursor:default;outline:none;appearance:none`)
+    span.setAttribute(
+      'style',
+      `${btn.getAttribute('style') ?? ''};cursor:default;outline:none;appearance:none`,
+    )
     while (btn.firstChild) span.appendChild(btn.firstChild)
     btn.replaceWith(span)
   }
@@ -167,14 +270,21 @@ export const IMAGE_FETCH_TIMEOUT_MS = 20_000
 /** أقصى ضلع للصور المضمّنة في الملف: الورقة تُرسم بدقة ×2 فلا حاجة لأكثر من ذلك */
 export const EMBED_MAX_EDGE = 1600
 
+/**
+ * تخزين مؤقت لنتائج جلب الصور. **محدود** عن قصد:
+ *  · الروابط الموقّعة تحمل `token` متغيّراً ⇒ كل محاولة مفتاح جديد ⇒ تضخّم لا نهائي.
+ *  · الفشل يجب ألّا يُحفظ للأبد: إعادة المحاولة قد تنجح بعد استعادة الشبكة.
+ * لذلك: حدّ أعلى للمدخلات، وحذف أقدمها عند التجاوز، وعدم تخزين النتائج الفاشلة.
+ */
 const dataUrlCache = new Map<string, Promise<string | null>>()
+const DATA_URL_CACHE_MAX = 60
 
 /** يجلب الصورة (بمهلة) ويصغّرها إلى EMBED_MAX_EDGE ويعيدها JPEG Base64 — مع تخزين مؤقت لكل رابط (الغلاف/الشعارات تتكرر في كل ورقة) */
 async function toDataUrl(url: string, maxEdge = EMBED_MAX_EDGE): Promise<string | null> {
   const key = `${maxEdge}|${url}`
   const hit = dataUrlCache.get(key)
   if (hit) return hit
-  const job = (async () => {
+  const job = (async (): Promise<string | null> => {
     try {
       const ctrl = new AbortController()
       const timer = window.setTimeout(() => ctrl.abort(), IMAGE_FETCH_TIMEOUT_MS)
@@ -192,13 +302,30 @@ async function toDataUrl(url: string, maxEdge = EMBED_MAX_EDGE): Promise<string 
       return null
     }
   })()
+  // لا نحفظ الفشل: حذف المدخل عند null يسمح بمحاولة جديدة في الورقة التالية
   dataUrlCache.set(key, job)
+  if (dataUrlCache.size > DATA_URL_CACHE_MAX) {
+    const oldest = dataUrlCache.keys().next().value
+    if (oldest !== undefined) dataUrlCache.delete(oldest)
+  }
+  void job.then(
+    (v) => {
+      if (v === null) dataUrlCache.delete(key)
+    },
+    () => dataUrlCache.delete(key),
+  )
   return job
 }
 
 /** يصغّر الصورة النقطية إلى ضلع أقصى ويعيدها JPEG؛ null إن لم يلزم أو تعذّر (نستخدم الأصل عندها) */
 async function shrinkBlob(blob: Blob, maxEdge: number): Promise<Blob | null> {
-  if (typeof createImageBitmap !== 'function' || !blob.type.startsWith('image/') || blob.type === 'image/svg+xml' || blob.type === 'image/gif') return null
+  if (
+    typeof createImageBitmap !== 'function' ||
+    !blob.type.startsWith('image/') ||
+    blob.type === 'image/svg+xml' ||
+    blob.type === 'image/gif'
+  )
+    return null
   let bmp: ImageBitmap | null = null
   try {
     bmp = await createImageBitmap(blob)
@@ -237,7 +364,16 @@ const nextFrame = () => new Promise<void>((r) => window.setTimeout(r, 0))
 function withTimeout<T>(p: Promise<T>, ms: number, tag: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const t = window.setTimeout(() => reject(new Error(tag)), ms)
-    p.then((v) => { window.clearTimeout(t); resolve(v) }, (e) => { window.clearTimeout(t); reject(e) })
+    p.then(
+      (v) => {
+        window.clearTimeout(t)
+        resolve(v)
+      },
+      (e) => {
+        window.clearTimeout(t)
+        reject(e)
+      },
+    )
   })
 }
 
@@ -245,19 +381,15 @@ export function reportPages(root: ParentNode = document): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>('#design-report .rp-page'))
 }
 
+/** تنزيل موحّد — نفس المسار المجرَّب على iPhone في src/lib/export/download.ts */
 export function downloadBlob(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 2000)
+  saveBlob(blob, name)
 }
 
 /** يرسم الورقة كصورة PNG بدقة عالية — عبر html-to-image (المتصفح نفسه يرسم، فتُدعم ألوان
  *  Tailwind v4 (oklch) والخطوط العربية المضمّنة)؛ الصور الموقّعة تُحوَّل Base64 مسبقاً حتى لا تُحجب. */
+const BLANK_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+
 export const PAGE_RENDER_TIMEOUT_MS = 45_000
 async function rasterizePage(page: HTMLElement, scale = 2): Promise<HTMLCanvasElement> {
   const { toCanvas } = await import('html-to-image')
@@ -272,29 +404,70 @@ async function rasterizePage(page: HTMLElement, scale = 2): Promise<HTMLCanvasEl
     // الورقة على الشاشة موسَّطة بـ margin:auto؛ القيمة المحسوبة (بالبكسل) تُنسخ إلى النسخة
     // الملتقطة فتنزاح الورقة وتُقص — نصفّر الهوامش والظل والتحويلات في اللقطة
     style: { margin: '0', boxShadow: 'none', transform: 'none', left: '0', top: '0' },
-    filter: (node: Node) => !(node instanceof Element && (node.classList.contains('no-print') || node.tagName === 'INPUT')),
+    filter: (node: Node) =>
+      !(
+        node instanceof Element &&
+        (node.classList.contains('no-print') || node.tagName === 'INPUT')
+      ),
   })
   try {
     try {
-      return await withTimeout(toCanvas(page, opts(scale, false)), PAGE_RENDER_TIMEOUT_MS, 'PAGE_RENDER_TIMEOUT')
+      return await withTimeout(
+        toCanvas(page, opts(scale, false)),
+        PAGE_RENDER_TIMEOUT_MS,
+        'PAGE_RENDER_TIMEOUT',
+      )
     } catch {
       // محاولة ثانية أخف: بلا تضمين خطوط وبدقة أقل — تنجح حيث تعلق الأولى على الأجهزة الضعيفة
-      return await withTimeout(toCanvas(page, opts(Math.min(scale, 1.5), true)), PAGE_RENDER_TIMEOUT_MS, 'PAGE_RENDER_TIMEOUT')
+      return await withTimeout(
+        toCanvas(page, opts(Math.min(scale, 1.5), true)),
+        PAGE_RENDER_TIMEOUT_MS,
+        'PAGE_RENDER_TIMEOUT',
+      )
     }
   } finally {
+    lastFailedImages = inlined.filter(({ img }) => img.getAttribute('src') === BLANK_PIXEL).length
     inlined.forEach(({ img, src }) => img.setAttribute('src', src))
   }
 }
 
-/** يستبدل مصادر الصور مؤقتاً بـ Base64 ويعيد ما يلزم لاستعادتها */
-async function inlineImages(page: HTMLElement): Promise<Array<{ img: HTMLImageElement; src: string }>> {
-  const imgs = Array.from(page.querySelectorAll('img')).filter((i) => i.src && !i.src.startsWith('data:'))
+/**
+ * يعيد الصور التي **فشل** تحميلها داخل الورقة إلى شفافية بدل تركها معلّقة.
+ *
+ * العطل الذي يعالجه (iPhone — مؤكَّد من سجلات الإنتاج):
+ *   الصورة الموقّعة تفشل في الجلب ⇒ html-to-image/dataurl.js يستبدلها بسلسلة **فارغة**
+ *   ⇒ embed-image-node يعيّن `clonedNode.src = ''` ⇒ Safari **لا يُطلق load ولا error**
+ *   على مصدر فارغ ⇒ الوعد لا يُحلّ ولا يُرفض ⇒ تتعلّق المهمة كاملة حتى مهلة 45 ثانية
+ *   ⇒ المستخدم يرى «تعذّر رسم الورقة».
+ *
+ * الحل: نستبدل كل صورة تعذّر تضمينها بـ **1×1 gif شفاف** (data URL صالح دائماً)،
+ * فيُرسم باقي التقرير ويظهر مكان الصورة فارغاً بدل أن يفشل التصدير كله.
+ * الصور المتاحة (الأغلبية) تُضمَّن كما هي بلا أي تغيير في الجودة.
+ */
+/** عدد الصور التي تعذّر تضمينها في آخر ورقة — للعرض للمستخدم في رسالة دقيقة */
+let lastFailedImages = 0
+export const failedImagesInLastPage = (): number => lastFailedImages
+
+/** يستبدل مصادر الصور مؤقتاً بـ Base64 ويعيد ما يلزم لاستعادتها.
+ *  الصورة التي **تعذّر** جلبها تُستبدل ببكسل شفاف (مع استعادتها لاحقاً كغيرها) كي لا
+ *  تعلّق المهمة على Safari — انظر شرح BLANK_PIXEL أعلاه. */
+async function inlineImages(
+  page: HTMLElement,
+): Promise<Array<{ img: HTMLImageElement; src: string }>> {
+  const imgs = Array.from(page.querySelectorAll('img')).filter(
+    (i) => i.getAttribute('src') && !i.src.startsWith('data:'),
+  )
   const restored: Array<{ img: HTMLImageElement; src: string }> = []
   await Promise.all(
     imgs.map(async (img) => {
       const src = img.getAttribute('src') ?? ''
       const data = await toDataUrl(src)
-      if (!data) return
+      if (!data) {
+        // فشل الجلب (شبكة/انتهاء صلاحية الرابط/سلوك WebKit): بديل شفاف يمنع التعليق.
+        restored.push({ img, src })
+        img.setAttribute('src', BLANK_PIXEL)
+        return
+      }
       restored.push({ img, src })
       img.setAttribute('src', data)
       await img.decode().catch(() => undefined)
@@ -303,19 +476,35 @@ async function inlineImages(page: HTMLElement): Promise<Array<{ img: HTMLImageEl
   return restored
 }
 
-function canvasToBytes(canvas: HTMLCanvasElement, type: 'image/png' | 'image/jpeg' = 'image/jpeg', quality = 0.92): Promise<Uint8Array> {
+function canvasToBytes(
+  canvas: HTMLCanvasElement,
+  type: 'image/png' | 'image/jpeg' = 'image/jpeg',
+  quality = 0.92,
+): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
-    canvas.toBlob(async (blob) => {
-      if (!blob) return reject(new Error('CANVAS_EMPTY'))
-      resolve(new Uint8Array(await blob.arrayBuffer()))
-    }, type, quality)
+    canvas.toBlob(
+      async (blob) => {
+        if (!blob) return reject(new Error('CANVAS_EMPTY'))
+        resolve(new Uint8Array(await blob.arrayBuffer()))
+      },
+      type,
+      quality,
+    )
   })
 }
 
 /** رسالة عربية واضحة عند فشل ورقة بعينها */
 function pageError(i: number, e: unknown): Error {
   const m = e instanceof Error ? e.message : String(e)
-  return new Error(m === 'PAGE_RENDER_TIMEOUT' ? `الورقة ${i + 1} استغرقت وقتاً طويلاً — صغّر الصور أو أعد المحاولة` : `تعذّر رسم الورقة ${i + 1}: ${m}`)
+  if (m === 'PAGE_RENDER_TIMEOUT')
+    return new Error(`الورقة ${i + 1} استغرقت وقتاً طويلاً — صغّر الصور أو أعد المحاولة`)
+  // فشل الذاكرة على iPhone: Canvas بلا أبعاد صالحة
+  if (/InvalidStateError|IndexSizeError|out of memory|Canvas.*(too large|memory)/i.test(m))
+    return new Error(
+      `الورقة ${i + 1} أكبر من قدرة ذاكرة الجهاز — قلّل عدد الصور في التصميم أو صدّر أوراقاً أقل`,
+    )
+  if (m === 'CANVAS_EMPTY') return new Error(`تعذّر تجهيز صورة الورقة ${i + 1} — أعد المحاولة`)
+  return new Error(`تعذّر رسم الورقة ${i + 1}: ${m}`)
 }
 
 export interface ExportProgress {
@@ -323,7 +512,12 @@ export interface ExportProgress {
 }
 
 /** نقطة الدخول الوحيدة من الواجهة */
-export async function exportDesign(format: DesignExportFormat, title: string, onProgress?: ExportProgress, wordData?: () => WordReportData | null): Promise<void> {
+export async function exportDesign(
+  format: DesignExportFormat,
+  title: string,
+  onProgress?: ExportProgress,
+  wordData?: () => WordReportData | null,
+): Promise<void> {
   const name = designFileName(title, format)
 
   if (format === 'docx') {
@@ -346,8 +540,13 @@ export async function exportDesign(format: DesignExportFormat, title: string, on
       captured.push({ html: await flattenPage(pages[i] as HTMLElement) })
       onProgress?.(i + 1, pages.length)
     }
-    const font = window.getComputedStyle(document.getElementById('design-report') ?? document.body).fontFamily
-    downloadBlob(new Blob([buildStandaloneHtml(title, captured, font)], { type: 'text/html;charset=utf-8' }), name)
+    const font = window.getComputedStyle(
+      document.getElementById('design-report') ?? document.body,
+    ).fontFamily
+    downloadBlob(
+      new Blob([buildStandaloneHtml(title, captured, font)], { type: 'text/html;charset=utf-8' }),
+      name,
+    )
     return
   }
 
@@ -357,10 +556,23 @@ export async function exportDesign(format: DesignExportFormat, title: string, on
     for (let i = 0; i < pages.length; i++) {
       await nextFrame()
       let canvas: HTMLCanvasElement
-      try { canvas = await rasterizePage(pages[i] as HTMLElement) } catch (e) { throw pageError(i, e) }
+      try {
+        canvas = await rasterizePage(pages[i] as HTMLElement)
+      } catch (e) {
+        throw pageError(i, e)
+      }
       if (i > 0) pdf.addPage('a4', 'portrait')
       // الورقة المعروضة 190×277مم داخل A4 بهامش 10مم — نضعها في موضعها الطبيعي
-      pdf.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', 10, 10, 190, 277, undefined, 'FAST')
+      pdf.addImage(
+        canvas.toDataURL('image/jpeg', 0.95),
+        'JPEG',
+        10,
+        10,
+        190,
+        277,
+        undefined,
+        'FAST',
+      )
       onProgress?.(i + 1, pages.length)
     }
     pdf.setProperties({ title, creator: 'شركة جزيرة الأكارم' })
@@ -374,7 +586,11 @@ export async function exportDesign(format: DesignExportFormat, title: string, on
   for (let i = 0; i < pages.length; i++) {
     await nextFrame()
     let canvas: HTMLCanvasElement
-    try { canvas = await rasterizePage(pages[i] as HTMLElement) } catch (e) { throw pageError(i, e) }
+    try {
+      canvas = await rasterizePage(pages[i] as HTMLElement)
+    } catch (e) {
+      throw pageError(i, e)
+    }
     const bytes = await canvasToBytes(canvas, 'image/jpeg', 0.92)
     const pngName = `page${i + 1}.jpg`
     const slide = pageSlide(i, pngName)
@@ -383,5 +599,10 @@ export async function exportDesign(format: DesignExportFormat, title: string, on
     onProgress?.(i + 1, pages.length)
   }
   const out = await buildPptx(slides, title, new JSZip())
-  downloadBlob(new Blob([out as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }), name)
+  downloadBlob(
+    new Blob([out as BlobPart], {
+      type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    }),
+    name,
+  )
 }

@@ -46,7 +46,10 @@ describe('عقود إصلاحات ما قبل النشر', () => {
     // التعامل مع لوحة المفاتيح يعتمد على dvh/overflow في صفحة الدخول، وهو مدعوم عبر المتصفحات.
     expect(read('index.html')).not.toContain('interactive-widget=')
     expect(read('src/portals/public/pages/Login/LoginPage.tsx')).toContain('overflow-y-auto')
-    expect(read('index.html')).toContain('user-scalable=no')
+    // 2026-11-24: أُلغي حجب التكبير (user-scalable=no) — كان يمنع ذوي النظر الضعيف من
+    // قراءة النصوص الصغيرة على الهاتف، والتكبير التلقائي عند الكتابة عولج في globals.css.
+    expect(read('index.html')).not.toContain('user-scalable=no')
+    expect(read('src/styles/globals.css')).toContain('font-size: 16px')
   })
   it('درج الموبايل فوق الهيدر ويقفل التمرير ويستعيد التركيز؛ صفحة الدخول قابلة للتمرير مع لوحة المفاتيح', () => {
     const sidebar = read('src/components/layout/Sidebar/Sidebar.tsx')

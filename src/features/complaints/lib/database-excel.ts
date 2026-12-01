@@ -6,6 +6,7 @@
  */
 import type { Borders } from 'exceljs'
 import type { ComplaintDatabaseRow } from '../types'
+import { saveBlob } from '@lib/export/download'
 
 export const DATABASE_COLUMNS: { header: string; key: keyof ComplaintDatabaseRow | 'ack'; width: number }[] = [
   { header: 'التاريخ', key: 'received_date', width: 12 },
@@ -98,7 +99,7 @@ export async function downloadComplaintDatabaseExcel(rows: ComplaintDatabaseRow[
   const wb = await buildComplaintDatabaseWorkbook(rows, meta)
   const buf = await wb.xlsx.writeBuffer()
   const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
-  const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = databaseFileName(meta.from, meta.to); a.click(); URL.revokeObjectURL(url)
+  saveBlob(blob, databaseFileName(meta.from, meta.to))
 }
 
 function thin(): Partial<Borders> { const s = { style: 'thin' as const, color: { argb: 'FF94A3B8' } }; return { top: s, bottom: s, left: s, right: s } }

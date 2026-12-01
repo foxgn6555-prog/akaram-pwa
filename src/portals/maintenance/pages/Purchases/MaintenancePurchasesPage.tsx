@@ -322,7 +322,8 @@ function PurchaseDetailDialog({ orderId, close }: { orderId: string; close: () =
             {first.order_number} · {first.supplier_name ?? 'بدون مورد'} · {dt(first.created_at)}
           </p>
         )}
-        <table className="mt-4 w-full text-sm">
+        <div className="overflow-x-auto">
+<table className="mt-4 w-full text-sm">
           <thead>
             <tr className="border-b bg-slate-900 text-right text-xs text-white">
               <th className="px-3 py-2 font-black">الصنف</th>
@@ -350,6 +351,7 @@ function PurchaseDetailDialog({ orderId, close }: { orderId: string; close: () =
             ))}
           </tbody>
         </table>
+</div>
         {first && (
           <div className="mt-4 flex justify-between rounded-2xl bg-emerald-900 p-4 text-white">
             <span className="text-xs font-bold">إجمالي الأمر</span>

@@ -170,6 +170,7 @@ function Lines({ d }: { d: SettlementDetail }) {
       {!L.has_profile && <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800" data-testid="st-noprofile">لا ملف راتب معرَّف — عرِّفه من «ملفات الرواتب» ثم أعد الاحتساب. لا يمكن الاعتماد قبل ذلك.</div>}
       {sal.source === 'paid_in_sheet' && <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-800" data-testid="st-paid-in-sheet">راتب شهر {L.salary_month?.slice(0, 7)} صُرف ضمن كشف الشهر المعتمد (إصدار {sal.export_version}) بصافي {fmtMoney(sal.sheet_net)} — لا يُكرَّر هنا.</div>}
       {(L.prior_months_unexported?.length ?? 0) > 0 && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800" data-testid="st-prior-months">أشهر سابقة لم يُصدَّر كشفها بعد: {L.prior_months_unexported!.join('، ')} — تُصرف من كشفها عند صدوره كالمعتاد.</div>}
+      <div className="overflow-x-auto">
       <table className="w-full text-xs" data-testid="st-lines-table">
         <tbody>
           <tr className="border-b border-slate-100">
@@ -200,6 +201,7 @@ function Lines({ d }: { d: SettlementDetail }) {
           </tr>
         </tbody>
       </table>
+      </div>
       <div className="text-[10px] text-slate-500">آخر احتساب: {fmtDT(L.computed_at)}{d.status !== 'pending' && ' · البنود مجمّدة منذ الاعتماد'}</div>
     </div>
   )

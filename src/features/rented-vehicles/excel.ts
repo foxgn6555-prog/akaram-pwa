@@ -15,6 +15,7 @@ import type {
   RentedAttendanceRow,
   RentedPayroll,
 } from '@sdk/rented-vehicles.sdk'
+import { saveBlob } from '@lib/export/download'
 
 const AR_MONTHS = [
   'كانون الثاني',
@@ -305,12 +306,7 @@ export async function downloadRentedAttendanceExcel(
   const blob = new Blob([buf], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `حضوريات الآليات المؤجرة ${data.month}.xlsx`
-  a.click()
-  URL.revokeObjectURL(url)
+  saveBlob(blob, `حضوريات الآليات المؤجرة ${data.month}.xlsx`)
 }
 
 /** ② كشف المستحقات (المالية) — ورقة واحدة */
@@ -454,10 +450,5 @@ export async function downloadRentedPayrollExcel(data: RentedPayroll) {
   const blob = new Blob([buf], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `مستحقات الآليات المؤجرة ${data.month}.xlsx`
-  a.click()
-  URL.revokeObjectURL(url)
+  saveBlob(blob, `مستحقات الآليات المؤجرة ${data.month}.xlsx`)
 }

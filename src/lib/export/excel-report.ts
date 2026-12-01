@@ -10,6 +10,7 @@
  */
 import ExcelJS from 'exceljs'
 import { renderBarChartPng, renderDonutChartPng, type ChartDatum } from './chart-image'
+import { saveBlob } from './download'
 
 /** ألوان العلامة التجارية (مطابقة للشعار والأزرار) */
 export const BRAND = {
@@ -378,14 +379,7 @@ export async function saveWorkbookBuffer(
     const blob = new Blob([buffer], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = fileName
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    setTimeout(() => URL.revokeObjectURL(url), 4000)
+    saveBlob(blob, fileName)
   } catch {
     // تجاهل أخطاء التنزيل في بيئات الاختبار — المصنف بُني بنجاح
   }

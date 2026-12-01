@@ -2,8 +2,9 @@
 <html lang="ar" dir="rtl">
   <head>
     <meta charset="UTF-8" />
-    <!-- عرض مقفول: لا تكبير/تصغير (متطلب التصميم الثابت) — إمكانية الوصول تُحفَظ عبر التصميم المتجاوب نفسه -->
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <!-- التكبير اليدوي متاح (إمكانية الوصول): حجبه كان يمنع المستخدم من قراءة النصوص الصغيرة
+         على الهاتف بلا أي مقابل — التصميم متجاوب، والتكبير التلقائي عند الكتابة عولج في globals.css -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#005f8d" />
     <meta name="description" content="جزيرة الأكارم — النظام الإلكتروني لإدارة شركة البلدية" />
 
@@ -33,6 +34,17 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="الأكارم" />
+    <!-- iOS: شاشات البدء — بدل الوميض الأبيض عند فتح التطبيق المثبَّت.
+         لون واحد من هوية الشركة (#005f8d) بنفس خلفية المانيفست، فلا تبدو الشاشة «عالقة».
+         المقاسات بالبكسل الفيزيائي (portrait) مع media queries للمطابقة الدقيقة. -->
+    <link rel="apple-touch-startup-image" href="/splash/iphone-14-pro-max.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)" />
+    <link rel="apple-touch-startup-image" href="/splash/iphone-14-pro.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)" />
+    <link rel="apple-touch-startup-image" href="/splash/iphone-12-13-pro-max.png" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3)" />
+    <link rel="apple-touch-startup-image" href="/splash/iphone-12-13-14.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)" />
+    <link rel="apple-touch-startup-image" href="/splash/iphone-xs-max-11pro-max.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3)" />
+    <link rel="apple-touch-startup-image" href="/splash/iphone-xr-11.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)" />
+    <link rel="apple-touch-startup-image" href="/splash/iphone-x-xs-11pro.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)" />
+    <link rel="apple-touch-startup-image" href="/splash/iphone-se-8.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)" />
     <title>جزيرة الأكارم — تسجيل الدخول</title>
   </head>
   <body>

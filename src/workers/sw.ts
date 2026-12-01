@@ -96,9 +96,26 @@ if (IS_DEV) {
     ),
   )
 
+  /**
+   * الصور: شبكة أولاً بمهلة أطول (١٠ث بدل ٥) — شبكات الهاتف بطيئة، والمهلة القصيرة
+   * كانت تُرجع صوراً قديمة أو تفشل، وهو أحد أسباب «تعذّر رسم الورقة» على iPhone.
+   *
+   * **مهم:** الروابط الموقّعة (`/storage/v1/object/sign/...`) تُستثنى هنا صراحةً:
+   * الرمز `?token=` يتغيّر كل مرة فيصير كل رابط مفتاحاً جديداً في الكاش (تضخّم بلا فائدة)،
+   * وانتهاء صلاحيته يجعل النسخة المخزّنة غير صالحة. تُخدم من الشبكة دوماً.
+   * ملاحظة: لا نُحوّل كل `/storage/v1` إلى NetworkOnly لأن كل صور التطبيق تأتي منه.
+   */
   registerRoute(
-    ({ request }) => request.destination === 'image',
-    new NetworkFirst({ cacheName: 'images', networkTimeoutSeconds: 5 }),
+    ({ request, url }) =>
+      request.destination === 'image' &&
+      !(url.pathname.startsWith('/storage/v1/object/sign/')),
+    new NetworkFirst({ cacheName: 'images', networkTimeoutSeconds: 10 }),
+  )
+
+  registerRoute(
+    ({ request, url }) =>
+      request.destination === 'image' && url.pathname.startsWith('/storage/v1/object/sign/'),
+    new NetworkOnly(),
   )
 
   // حزم التصدير الثقيلة (Excel/PDF/Word/تصوير الصفحة) مستبعدة من precache —
