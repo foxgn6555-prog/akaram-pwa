@@ -16,6 +16,8 @@ import { LoginGatewayError } from '@sdk/auth.sdk'
 import { AuthError } from '@lib/errors/AuthError'
 import { resolvePortal } from '@router/portal.router'
 import { toUserMessage } from '@lib/errors/error.handler'
+import { useStatusBar } from '@lib/ui/useStatusBar'
+import { STATUS_BAR_COLOR } from '@lib/ui/status-bar'
 import LoginBackground from './kyvzon-style/LoginBackground'
 import LoginForm from './kyvzon-style/LoginForm'
 import './kyvzon-style/login.css'
@@ -26,6 +28,10 @@ export default function LoginPage() {
 
   // V-25: عنوان التبويب يخصّ الصفحة (كان ثابتاً من index.html)
   useEffect(() => { document.title = 'جزيرة الأكارم — تسجيل الدخول' }, [])
+  // شريط الحالة كحلي = خلفية الشاشة الداكنة. بعد إزالة black-translucent صار
+  // النظام يأخذ اللون من theme-color، فلو تُرك أبيض لظهر شريط أبيض فوق شاشة داكنة
+  // وساعة سوداء عليه (قياس: الأبيض على rgb(114,126,144) = تباين 4.1:1 دون الحد).
+  useStatusBar(STATUS_BAR_COLOR.auth)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPass, setShowPass] = useState(false)
@@ -173,7 +179,7 @@ export default function LoginPage() {
         data-testid="login-scroll"
         className="ak-scroll-area relative z-10 h-full overflow-y-auto overflow-x-hidden touch-pan-y"
       >
-      <div className="flex min-h-full items-center justify-center p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] max-sm:items-start max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-sm:pt-[calc(1.5rem+env(safe-area-inset-top))]">
+      <div className="flex min-h-full items-center justify-center p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] max-sm:items-start max-sm:pb-[calc(1.5rem+max(env(safe-area-inset-bottom),1.5rem))] max-sm:pt-[calc(1.5rem+env(safe-area-inset-top))]">
       {/* البطاقة الزجاجية */}
       <div className="login-glass-card relative w-full max-w-md">
         <div className="relative bg-white/10 backdrop-blur-2xl rounded-3xl border border-white/20 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.5)] overflow-hidden">

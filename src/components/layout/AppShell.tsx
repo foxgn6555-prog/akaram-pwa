@@ -30,6 +30,8 @@ import { loadMyManualActivations } from '@features/attendance-manual/store'
 import { useAuth } from '@features/auth/hooks/useAuth'
 import { useRevokedSessionWatch } from '@features/auth/hooks/useRevokedSessionWatch'
 import { SessionTimeout } from '@components/auth/SessionTimeout'
+import { useStatusBar } from '@lib/ui/useStatusBar'
+import { STATUS_BAR_COLOR } from '@lib/ui/status-bar'
 
 export interface AppShellProps {
   portal: PortalId
@@ -86,13 +88,19 @@ export function AppShell({ portal }: AppShellProps) {
   // 00413: قفل الخمول (30 دقيقة) للبوابات الحساسة فقط — المالية و/admin
   const idleLock = portal === PORTALS.FINANCE || portal === PORTALS.ADMIN
 
+  // شريط الحالة: أبيض = خلفية الهيدر، فيذوب فيه على iOS وأندرويد.
+  // (placeStatusBarColor في src/lib/ui/status-bar.ts — لا لون سداسي في مكوّن آخر.)
+  useStatusBar(STATUS_BAR_COLOR.portal)
+
   if (!allowed) return <Navigate to="/403" replace />
 
   return (
-    <div className={clsx(theme.themeClass, 'portal-shell relative isolate flex h-full min-h-0 w-full gap-2 overflow-hidden pt-[calc(0.5rem+env(safe-area-inset-top))]')}>
-      {/* منطقة الحالة على iOS: بنفس خلفية الهيدر الأبيض فساعة النظام تذوب فيه
-          (لون هوية البوابة كان يظهر شريطاً بنفسجياً بارزاً) — انظر src/styles/portals.css.
-          calc(base + env) لأن الـinset قد تكون 0 (الوضع الأفقي). */}
+    <div className={clsx(theme.themeClass, 'portal-shell relative isolate flex h-full min-h-0 w-full gap-2 overflow-hidden pt-[env(safe-area-inset-top)]')}>
+      {/* منطقة الحالة: بعد إزالة `black-translucent` (iOS 26.1 يرسم ضباباً لا يُلغى)
+          صارت env(safe-area-inset-top) = 0 على iOS وأندرويد، وشريط النظام يأخذ لونه من
+          src/lib/ui/status-bar.ts. أزلنا الزيادة الثابتة (0.5rem) لأنها كانت تظهر شريطاً
+          أبيض منفصلاً فوق الهيدر على أندرويد (قِيس 24px = 8.7px منطقية).
+          الطبقة الباقية احتياط للأجهزة التي تُرجع env غير صفرية. تفاصيل: portals.css. */}
       <div aria-hidden="true" className="portal-status-strip" data-testid="portal-status-strip" />
       {/* 00413: قفل الخمول — لا يرسم شيئًا إلا في البوابتين الحسّاستين (المالية · /admin) */}
       <SessionTimeout enabled={idleLock} />

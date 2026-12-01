@@ -10,6 +10,8 @@
 import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent } from 'react'
 import { requestGeolocation } from '@lib/device-permissions'
 import { useSearchParams } from 'react-router'
+import { useStatusBar } from '@lib/ui/useStatusBar'
+import { STATUS_BAR_COLOR } from '@lib/ui/status-bar'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   BadgeCheck, Camera, CheckCircle2, ChevronRight, Clock, FileText, Headset, ImagePlus, Info, Landmark, ListChecks, Loader2, LocateFixed, LogOut, MapPin, MessageSquareText, Phone, Send, ShieldCheck, ShieldOff, Star, Trash2, UserRound, X,
@@ -38,6 +40,8 @@ export default function CitizenPortalPage() {
   const { session, save } = useCitizenSession()
   const { data: info } = useCitizenInfo()
   useEffect(() => { document.title = `${info?.org_name ?? 'شركة جزيرة الأكارم'} — خدمة المواطنين` }, [info?.org_name])
+  // شريط الحالة أبيض = رأس الصفحة الأبيض (كان أزرق #005f8d فوق رأس أبيض)
+  useStatusBar(STATUS_BAR_COLOR.citizen)
 
   const todayLabel = new Date().toLocaleDateString('ar-IQ-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
   const scrollRef = useRef<HTMLDivElement>(null)

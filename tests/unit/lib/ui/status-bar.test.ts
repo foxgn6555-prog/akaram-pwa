@@ -1,0 +1,75 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { STATUS_BAR_ATTR, STATUS_BAR_COLOR, applyStatusBarColor } from '@lib/ui/status-bar'
+
+/**
+ * الجولة الثامنة: لون شريط الحالة صار مسؤولية هذا الملف وحده.
+ * الاختبار يقيس **الوسم فعلياً** بعد التعديل، لا نص الملف — لأن عيب الجولة السابقة
+ * كان أن الاختبارات تفحص النصوص بينما الجهاز يرسم شيئاً آخر.
+ */
+const metaTags = () => Array.from(document.head.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'))
+
+describe('applyStatusBarColor', () => {
+  beforeEach(() => {
+    document.head.innerHTML = ''
+  })
+  afterEach(() => {
+    document.head.innerHTML = ''
+  })
+
+  it('يعدّل الوسم الموجود بدل إنشاء وسم ثانٍ', () => {
+    const original = document.createElement('meta')
+    original.name = 'theme-color'
+    original.content = '#f5f8fa'
+    document.head.appendChild(original)
+
+    applyStatusBarColor(STATUS_BAR_COLOR.auth)
+
+    expect(metaTags()).toHaveLength(1)
+    expect(metaTags()[0]?.content).toBe('#041936')
+    expect(metaTags()[0]).toHaveAttribute(STATUS_BAR_ATTR)
+  })
+
+  it('يحذف الوسوم المكرّرة (وسوم متعددة = لون غير متوقّع)', () => {
+    for (const color of ['#111111', '#222222', '#333333']) {
+      const m = document.createElement('meta')
+      m.name = 'theme-color'
+      m.content = color
+      document.head.appendChild(m)
+    }
+
+    applyStatusBarColor(STATUS_BAR_COLOR.portal)
+
+    expect(metaTags()).toHaveLength(1)
+    expect(metaTags()[0]?.content).toBe('#ffffff')
+  })
+
+  it('يُنشئ الوسم إن غاب، ويحذفه عند التراجع (لا يبقى أثر)', () => {
+    const undo = applyStatusBarColor(STATUS_BAR_COLOR.citizen)
+    expect(metaTags()[0]?.content).toBe('#ffffff')
+
+    undo()
+    expect(metaTags()).toHaveLength(0)
+  })
+
+  it('يستعيد اللون السابق عند التراجع (لا تسريب لون بين الشاشات)', () => {
+    const base = document.createElement('meta')
+    base.name = 'theme-color'
+    base.content = '#f5f8fa'
+    document.head.appendChild(base)
+
+    const undoLogin = applyStatusBarColor(STATUS_BAR_COLOR.auth)
+    expect(metaTags()[0]?.content).toBe('#041936')
+
+    undoLogin()
+    expect(metaTags()[0]?.content).toBe('#f5f8fa')
+    expect(metaTags()[0]).not.toHaveAttribute(STATUS_BAR_ATTR)
+  })
+
+  it('كل شاشة لها لون مطابق لما هو مرسوم فعلاً تحتها', () => {
+    // هيدر البوابة bg-white/95 · الدخول #041936 · المواطن رأس أبيض · bg-surface
+    expect(STATUS_BAR_COLOR.portal).toBe('#ffffff')
+    expect(STATUS_BAR_COLOR.auth).toBe('#041936')
+    expect(STATUS_BAR_COLOR.citizen).toBe('#ffffff')
+    expect(STATUS_BAR_COLOR.surface).toBe('#f5f8fa')
+  })
+})

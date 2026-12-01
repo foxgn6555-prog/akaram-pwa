@@ -13,9 +13,11 @@ const processing = read('src/portals/complaints/pages/Processing/ProcessingPage.
 describe('عقد التخطيط المتجاوب للبوابات', () => {
   it('يجعل الشريط والمحتوى عمودين في التدفق ويقصر التمرير على main', () => {
     expect(shell).toContain('isolate flex h-full min-h-0 w-full gap-2 overflow-hidden')
-    // المساحة العلوية = base + env: `env()` وحدها قد تكون 0 (الوضع الأفقي/بعض إصدارات iOS)
-    // فتحجز صفراً ولا يظهر شريط الحالة الشفاف. عقد الجولة الرابعة (شريط الحالة).
-    expect(shell).toContain('pt-[calc(0.5rem+env(safe-area-inset-top))]')
+    // المساحة العلوية = env فقط بلا زيادة ثابتة: بعد إزالة black-translucent صارت
+    // env(safe-area-inset-top) = 0، والزيادة الثابتة (0.5rem) كانت تظهر شريطاً أبيض
+    // منفصلاً فوق الهيدر على أندرويد. عقد الجولة الثامنة (شريط الحالة).
+    expect(shell).toContain('pt-[env(safe-area-inset-top)]')
+    expect(shell).not.toContain('pt-[calc(0.5rem+env(safe-area-inset-top))]')
     expect(shell).toContain('portal-status-strip')
     expect(shell).toContain('h-full flex-none max-lg:hidden')
     expect(shell).toContain('min-h-0 min-w-0 flex-1 flex-col overflow-hidden')

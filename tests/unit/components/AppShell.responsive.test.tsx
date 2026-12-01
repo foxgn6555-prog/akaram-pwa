@@ -142,9 +142,10 @@ describe('AppShell — فصل حالتي الطي والدرج', () => {
 
 /* ══════════════════════════════════════════════════════════════════════════
  *  شريط الحالة الشفاف (جولة الفحص الرابعة)
- *  بعد apple-mobile-web-app-status-bar-style=black-translucent تصير بكسلات أعلى
- *  الشاشة ملكاً لنا، فيجب أن ترسم القوقعة طبقة بلون البوابة خلف ساعة iOS —
- *  وإلا ظهرت الخلفية الفاتحة مرة أخرى وكأن الشريط الأبيض لم يُصلح.
+ *  منذ iOS 26.1 لم يعد black-translucent يعمل (النظام يرسم ضباباً لا يُلغى)، فحُذف
+ *  الوسم وصار شريط النظام يأخذ لون الصفحة عبر theme-color (src/lib/ui/status-bar.ts).
+ *  تبقى طبقة `.portal-status-strip` احتياطاً للأجهزة التي تُرجع env غير صفرية،
+ *  فيجب أن تكون زخرفية ولا تعترض اللمس، وأن تحجز القوقعة مساحتها.
  * ══════════════════════════════════════════════════════════════════════════ */
 describe('AppShell — طبقة شريط الحالة', () => {
   beforeEach(() => {
@@ -173,7 +174,7 @@ describe('AppShell — طبقة شريط الحالة', () => {
     const { container } = renderShell()
     const shell = container.querySelector('.portal-shell')
     expect(shell?.className).toContain('portal-employee')
-    // المساحة العلوية محجوزة بـ calc(base + env) لا env وحدها
-    expect(shell?.className).toMatch(/pt-\[calc\([^\]]*env\(safe-area-inset-top\)/)
+    // المساحة العلوية = env وحدها: لا زيادة ثابتة بعد إزالة الوسم
+    expect(shell?.className).toContain('pt-[env(safe-area-inset-top)]')
   })
 })
