@@ -24,7 +24,7 @@ export default function NotFoundPage({ inPortal = false }: { inPortal?: boolean 
       className={
         inPortal
           ? 'mx-auto flex max-w-2xl flex-col items-center justify-center gap-4 rounded-3xl border border-slate-200 bg-white p-10 text-center shadow-sm'
-          : 'flex min-h-screen flex-col items-center justify-center gap-4 bg-surface p-8 text-center'
+          : 'flex min-h-full flex-col items-center justify-center gap-4 bg-surface p-8 text-center'
       }
     >
       <p className="text-6xl font-black text-brand-600/20" aria-hidden>

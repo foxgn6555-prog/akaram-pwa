@@ -22,6 +22,13 @@
  * ملاحظة تصميمية: لا نستخدم `navigator.share` تلقائياً لأن بناء المصنف يسبقه `await`
  * طويل (exceljs/jsPDF) فيفقد تفعيل المستخدم ويُرفض النداء — والتجربة أثبتت أن
  * مسار التنزيل المباشر أدق وأهدأ للمستخدم.
+ *
+ * ── المسار البديل (00551) ──
+ * في بعض حالات iOS — خصوصاً التطبيق المثبَّت على الشاشة الرئيسية — لا يبدأ التنزيل
+ * إطلاقاً بلا أي خطأ. لذلك صار هناك `saveBlobWithFallback`: يحاول التنزيل أولاً،
+ * وإن كان النداء من داخل إيماءة مستخدم حقيقية (أي أن `navigator.share` مقبول) يعرض
+ * «ورقة المشاركة» كخيار ثانٍ صريح («حفظ في الملفات» / «إرسال إلى…»).
+ * **لا يُستدعى تلقائياً** كي لا تنبثق ورقة مشاركة فوق كل تصدير ناجح.
  */
 
 /** المدة قبل إبطال رابط الـblob — طويلة عمداً كي يبدأ WebKit التنزيل بلا تسابق. */
@@ -102,4 +109,73 @@ export function saveBlob(blob: Blob, fileName: string): boolean {
 export function saveText(text: string, fileName: string, mime: string, bom = false): boolean {
   const body = bom ? `\uFEFF${text}` : text
   return saveBlob(new Blob([body], { type: mime }), fileName)
+}
+
+/* ═════════════════════════ ═══ مسار المشاركة البديل ═══ ═════════════════════ */
+
+/**
+ * ملف قابل للمشاركة عبر `navigator.share`.
+ * `canShare` يقبل الملفات فقط على HTTPS وفي مستعرضات حديثة؛ على jsdom غير موجود.
+ */
+export function canShareFiles(file: File): boolean {
+  if (typeof navigator === 'undefined') return false
+  const nav = navigator as Navigator & {
+    canShare?: (data?: ShareData) => boolean
+    share?: (data?: ShareData) => Promise<void>
+  }
+  if (typeof nav.share !== 'function') return false
+  if (typeof nav.canShare === 'function') {
+    try {
+      return nav.canShare({ files: [file] })
+    } catch {
+      return false
+    }
+  }
+  return true
+}
+
+/** هل يبدو الجهاز iOS/iPadOS؟ (حيث يفشل <a download> أحياناً بصمت) */
+export function isIOSDevice(): boolean {
+  if (typeof navigator === 'undefined') return false
+  const ua = navigator.userAgent
+  if (/iP(hone|ad|od)/.test(ua)) return true
+  return /Macintosh/.test(ua) && (navigator.maxTouchPoints ?? 0) > 1
+}
+
+/**
+ * يعرض «ورقة المشاركة» لملف — مخرج مضمون على iOS («حفظ في الملفات»).
+ * يعيد true إن أُكملت المشاركة، وfalse إن أُلغيت السلة أو كانت غير مدعومة.
+ *
+ * تحذير: يجب أن يُستدعى **من داخل إيماءة المستخدم مباشرة** — أي قبل أي `await` طويل.
+ */
+export async function shareFile(file: File, title?: string): Promise<boolean> {
+  if (!canShareFiles(file)) return false
+  const nav = navigator as Navigator & { share?: (data?: ShareData) => Promise<void> }
+  try {
+    await nav.share?.({ files: [file], title, text: title })
+    return true
+  } catch (e) {
+    // AbortError = المستخدم أغلق الورقة — ليس فشلاً يحتاج رسالة
+    return !(e instanceof DOMException && e.name === 'AbortError')
+  }
+}
+
+/**
+ * ينزّل الملف، وإن كان الجهاز iOS وفشل البدء (أو تعذّر تماماً) يتيح المشاركة كبديل.
+ *
+ * لا يفرض ورقة المشاركة على أحد: يعيد `downloaded` كي تقرّر الواجهة هل تعرض
+ * زر «مشاركة/حفظ في الملفات» — انظر DesignExportMenu.
+ */
+export function saveBlobWithFallback(
+  blob: Blob,
+  fileName: string,
+): { downloaded: boolean; canShare: boolean; file: File } {
+  const file = typeof File === 'function' ? new File([blob], fileName, { type: blob.type }) : null
+  const downloaded = saveBlob(blob, fileName)
+  const canShare = file ? canShareFiles(file) : false
+  return {
+    downloaded,
+    canShare,
+    file: file ?? new File([blob], fileName, { type: blob.type }),
+  }
 }

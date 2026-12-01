@@ -32,7 +32,14 @@
     <!-- 00349 B: iOS — يفتح بشاشة كاملة بعد «إضافة إلى الشاشة الرئيسية» -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <!-- شريط الحالة الشفاف على iOS (شكوى: «الشريط أبيض»).
+         `black-translucent` لا تعني «شريط أسود» بل **إزالة** الشريط وتسليم بكسلاته للمحتوى،
+         وتُفعّل env(safe-area-inset-top) بقيمة حقيقية. بدونها ترسم iOS شريطاً معتماً دائماً
+         (أبيض في الوضع الفاتح) ولا يمرّ المحتوى تحته.
+         الشرط: viewport-fit=cover (موجود) + طبقة علوية بلون البوابة — انظر AppShell/portals.css.
+         ملاحظة: iOS يقرأ هذا الوسم **عند إقلاع التطبيق فقط**، فبعد النشر يجب إغلاق التطبيق
+         من مبدّل التطبيقات وفتحه من جديد. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="الأكارم" />
     <!-- iOS: شاشات البدء — بدل الوميض الأبيض عند فتح التطبيق المثبَّت.
          لون واحد من هوية الشركة (#005f8d) بنفس خلفية المانيفست، فلا تبدو الشاشة «عالقة».

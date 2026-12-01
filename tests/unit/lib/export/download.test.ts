@@ -129,3 +129,103 @@ describe('بيئة بلا DOM', () => {
     expect(saveBlob(new Blob(['x']), 'z.xlsx')).toBe(false)
   })
 })
+
+/* ══════════════════════════════════════════════════════════════════════════
+ *  00551 — مسار المشاركة البديل على iOS
+ *  التطبيق المثبَّت قد لا يبدأ التنزيل إطلاقاً بلا أي خطأ؛ «حفظ في الملفات»
+ *  عبر navigator.share هو المخرج. يجب ألّا ينبثق تلقائياً فوق كل تصدير ناجح.
+ * ══════════════════════════════════════════════════════════════════════════ */
+import {
+  canShareFiles,
+  isIOSDevice,
+  saveBlobWithFallback,
+  shareFile,
+} from '@lib/export/download'
+
+const withShare = async (
+  impl: { canShare?: (d?: ShareData) => boolean; share?: (d?: ShareData) => Promise<void> },
+  run: () => Promise<void>,
+) => {
+  const nav = navigator as Navigator & {
+    canShare?: (d?: ShareData) => boolean
+    share?: (d?: ShareData) => Promise<void>
+  }
+  const target = nav as unknown as Record<string, unknown>
+  const prevCan = target.canShare
+  const prevShare = target.share
+  target.canShare = impl.canShare
+  target.share = impl.share
+  try {
+    await run()
+  } finally {
+    target.canShare = prevCan
+    target.share = prevShare
+  }
+}
+
+describe('مشاركة الملف (بديل iOS)', () => {
+  it('بلا navigator.share ⇒ لا مشاركة (لا استثناء)', async () => {
+    await withShare({}, async () => {
+      expect(canShareFiles(new File(['x'], 'a.pdf', { type: 'application/pdf' }))).toBe(false)
+      await expect(shareFile(new File(['x'], 'a.pdf'))).resolves.toBe(false)
+    })
+  })
+
+  it('canShare يرفض الملف ⇒ لا نحاول (نتجنّب استثناء NotAllowedError)', async () => {
+    const share = vi.fn()
+    await withShare({ canShare: () => false, share }, async () => {
+      expect(canShareFiles(new File(['x'], 'a.pdf'))).toBe(false)
+      await expect(shareFile(new File(['x'], 'a.pdf'))).resolves.toBe(false)
+      expect(share).not.toHaveBeenCalled()
+    })
+  })
+
+  it('نجاح المشاركة ⇒ true', async () => {
+    const share = vi.fn(() => Promise.resolve())
+    await withShare({ canShare: () => true, share }, async () => {
+      await expect(shareFile(new File(['x'], 'a.pdf'), 'تقرير')).resolves.toBe(true)
+      expect(share).toHaveBeenCalledWith(expect.objectContaining({ files: expect.any(Array) }))
+    })
+  })
+
+  it('إغلاق المستخدم للورقة (AbortError) ≠ فشل', async () => {
+    const share = vi.fn(() => Promise.reject(new DOMException('cancel', 'AbortError')))
+    await withShare({ canShare: () => true, share }, async () => {
+      await expect(shareFile(new File(['x'], 'a.pdf'))).resolves.toBe(false)
+    })
+  })
+
+  it('canShare يرمي ⇒ نعتبره غير مدعوم بدل أن نُسقط الواجهة', async () => {
+    await withShare(
+      {
+        canShare: () => {
+          throw new Error('boom')
+        },
+      },
+      async () => {
+        expect(canShareFiles(new File(['x'], 'a.png'))).toBe(false)
+      },
+    )
+  })
+})
+
+describe('saveBlobWithFallback', () => {
+  it('ينزّل الملف ويعيد ملفاً مطابقاً للمشاركة', () => {
+    const blob = new Blob(['x'], { type: 'application/pdf' })
+    const out = saveBlobWithFallback(blob, 'تقرير.pdf')
+    expect(out.downloaded).toBe(true)
+    expect(out.file.name).toBe('تقرير.pdf')
+    expect(out.file.type).toBe('application/pdf')
+  })
+})
+
+describe('isIOSDevice', () => {
+  it('يكتشف iPhone من وكيل المستخدم', async () => {
+    const ua = vi.spyOn(navigator, 'userAgent', 'get')
+    ua.mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Safari')
+    expect(isIOSDevice()).toBe(true)
+    ua.mockReturnValue('Mozilla/5.0 (Linux; Android 14) Chrome')
+    expect(isIOSDevice()).toBe(false)
+    ua.mockRestore()
+  })
+})

@@ -175,3 +175,32 @@ describe('LoginPage — جزيرة الأكارم (قالب Kyvzon)', () => {
     expect(screen.getByRole('alert')).toBeInTheDocument()
   })
 })
+
+/* ══════════════════════════════════════════════════════════════════════════
+ *  شاشة الدخول على iPhone — ثبات الشاشة وشريط الحالة (جولة الفحص الرابعة)
+ *  الشكوى: «عند تحريك الشاشة نحو اليمين وكأنما يخرج من التسجيل».
+ * ══════════════════════════════════════════════════════════════════════════ */
+describe('LoginPage — ثبات الشاشة وشريط الحالة', () => {
+  it('تعرض طبقة شريط الحالة تحت ساعة iOS', () => {
+    renderPage()
+    expect(screen.getByTestId('login-status-strip')).toBeInTheDocument()
+  })
+
+  it('الصفحة «ثابتة»: class المطّ المعطّل موجود ومنطقة تمرير واحدة', () => {
+    renderPage()
+    const page = screen.getByTestId('login-page')
+    expect(page.className).toContain('ak-fixed-screen')
+    const scroller = screen.getByTestId('login-scroll')
+    expect(scroller.className).toContain('ak-scroll-area')
+    // السحب الأفقي محجوب على الاثنين
+    expect(page.className).toContain('touch-pan-y')
+    expect(scroller.className).toContain('touch-pan-y')
+  })
+
+  it('الخلفية المتحركة لا تُنشئ تمريراً (زخرفية ومحصورة)', () => {
+    const { container } = renderPage()
+    const bg = container.querySelector('[aria-hidden="true"].pointer-events-none')
+    expect(bg?.className).toContain('absolute')
+    expect(bg?.className).toContain('overflow-hidden')
+  })
+})

@@ -10,7 +10,12 @@ export default function ForgotPassword() {
   const [supportOpen, setSupportOpen] = useState(false)
   useEffect(() => { document.title = 'جزيرة الأكارم — استعادة كلمة المرور' }, [])
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-5 bg-slate-950 p-5" dir="rtl">
+    // min-h-full لا min-h-screen: #root مقفول بارتفاع 100dvh، و100vh كان يتجاوز الشاشة
+    // على iPhone (شريط العنوان) فتظهر الصفحة «أطول من الشاشة» وتُصبح قابلة للسحب.
+    <main
+      className="flex h-full min-h-full flex-col items-center justify-center gap-5 overflow-y-auto overscroll-contain bg-slate-950 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-[calc(1.25rem+env(safe-area-inset-top))]"
+      dir="rtl"
+    >
       <PublicBrandHeader />
       <section className="w-full max-w-md rounded-3xl border border-white/15 bg-white p-7 shadow-2xl sm:p-9">
         <div className="mx-auto mb-4 grid size-14 place-items-center rounded-2xl bg-sky-100 text-sky-800"><Headphones size={25} /></div>

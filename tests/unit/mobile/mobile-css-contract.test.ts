@@ -85,3 +85,115 @@ describe('عامل الخدمة والصور الموقّعة', () => {
     expect(sw).toContain("'/storage/v1'")
   })
 })
+
+/* ══════════════════════════════════════════════════════════════════════════
+ *  عقد جولة الفحص الرابعة (2016-11-24) — شريط الحالة وثبات الشاشات
+ *  كل بند هنا يقابل شكوى حقيقية من مستخدم iPhone، فلا يجوز أن يُحذف بصمت.
+ * ══════════════════════════════════════════════════════════════════════════ */
+
+describe('شريط الحالة على iOS — شفاف بلون البوابة', () => {
+  it('الوسم هو black-translucent (القيمة الوحيدة التي تُزيل الشريط)', () => {
+    expect(html).toMatch(/apple-mobile-web-app-status-bar-style"\s+content="black-translucent"/)
+    // `default` كانت سبب الشريط الأبيض المعتم
+    expect(html).not.toMatch(/apple-mobile-web-app-status-bar-style"\s+content="default"/)
+  })
+
+  it('الشفافية لا تعمل بلا viewport-fit=cover', () => {
+    expect(html).toContain('viewport-fit=cover')
+  })
+
+  it('توجد طبقة بلون هوية البوابة تحت الساعة (لا خلفية فاتحة تُرى كبيضاء)', () => {
+    const portals = read('src/styles/portals.css')
+    expect(portals).toContain('.portal-status-strip')
+    expect(portals).toMatch(/\.portal-status-strip[\s\S]{0,400}background:\s*var\(--portal-color/)
+    // ارتفاعها يحترم المنطقة الآمنة
+    expect(portals).toMatch(/\.portal-status-strip[\s\S]{0,300}env\(safe-area-inset-top/)
+  })
+
+  it('الارتفاع بـ calc(base + env) لا env وحدها (الـinset قد تساوي 0)', () => {
+    const portals = read('src/styles/portals.css')
+    expect(portals).toMatch(/height:\s*calc\([^)]*\+\s*env\(safe-area-inset-top/)
+  })
+
+  it('القوقعة ترسم الطبقة وتحجز المساحة بـ calc كذلك', () => {
+    const shell = read('src/components/layout/AppShell.tsx')
+    expect(shell).toContain('portal-status-strip')
+    expect(shell).toMatch(/pt-\[calc\([^\]]*env\(safe-area-inset-top\)/)
+  })
+
+  it('شاشة الدخول ترسم الطبقة أيضاً (لا بوابة عليها)', () => {
+    const login = read('src/portals/public/pages/Login/LoginPage.tsx')
+    expect(login).toContain('login-status-strip')
+  })
+})
+
+describe('ثبات الشاشات على iOS — لا «مطّ» ولا سحب أفقي', () => {
+  it('الجذر يستخدم overflow: clip (الوحيد الذي يمنع المطّ الزجاجي)', () => {
+    expect(css).toMatch(/html,\s*body\s*\{[\s\S]{0,600}overflow:\s*clip/)
+    expect(css).toMatch(/#root\s*\{[\s\S]{0,300}overflow:\s*clip/)
+  })
+
+  it('overscroll-behavior على الجذر نفسه (الممرِّر الفعلي على iPhone)', () => {
+    expect(css).toMatch(/#root\s*\{[\s\S]{0,300}overscroll-behavior:\s*none/)
+  })
+
+  it('لا نضع touch-action على الجذر (كان سيمنع السحب الأفقي في الجداول)', () => {
+    const rootBlock = css
+      .slice(css.indexOf('#root {'), css.indexOf('/* ═══ تجاوب الموبايل'))
+      .replace(/\/\*[\s\S]*?\*\//g, '') // الشروح تذكر touch-action لتفسّر سبب منعه
+    expect(rootBlock).not.toContain('touch-action')
+  })
+
+  it('شاشة الدخول ثابتة: حاوية التمرير وحدها تتحرك', () => {
+    const loginCss = read('src/portals/public/pages/Login/kyvzon-style/login.css')
+    expect(loginCss).toContain('.ak-fixed-screen')
+    expect(loginCss).toMatch(/\.ak-fixed-screen[\s\S]{0,400}overflow:\s*clip/)
+    expect(loginCss).toMatch(/\.ak-scroll-area[\s\S]{0,400}overscroll-behavior:\s*contain/)
+    // السحب الأفقي محجوب على الشاشتين، والرأسي يعمل
+    expect(loginCss).toMatch(/\.ak-fixed-screen[\s\S]{0,400}touch-action:\s*pan-y/)
+  })
+
+  it('حارس إيماءة الرجوع موجود ومربوط بالجذر', () => {
+    const app = read('src/App.tsx')
+    expect(app).toContain('installIOSSwipeGuard')
+    const guard = read('src/features/pwa/ios-swipe-guard.ts')
+    expect(guard).toContain('pushState')
+    expect(guard).toContain('popstate')
+  })
+
+  it('لا شاشة كاملة تستخدم min-h-screen (100vh يتجاوز شاشة iPhone)', () => {
+    const files = [
+      'src/components/feedback/ErrorBoundary.tsx',
+      'src/components/feedback/LoadingSpinner.tsx',
+      'src/portals/public/pages/Forbidden/ForbiddenPage.tsx',
+      'src/portals/public/pages/NotFound/NotFoundPage.tsx',
+      'src/portals/public/pages/ForgotPassword/ForgotPassword.tsx',
+      'src/portals/public/pages/ResetPassword/ResetPassword.tsx',
+    ]
+    // نستثني أسطر التعليقات: التعليق نفسه يشرح لماذا مُنع `min-h-screen`
+    for (const f of files) {
+      const code = read(f)
+        .split('\n')
+        .filter((line) => !line.trim().startsWith('//') && !line.trim().startsWith('*'))
+        .join('\n')
+      expect(code, `min-h-screen في ${f}`).not.toContain('min-h-screen')
+    }
+  })
+})
+
+describe('أيقونة Apple — لا شفافية (iOS يرسمها سوداء)', () => {
+  it('apple-touch-icon.png بلا قناة ألفا (colorType 2 = RGB)', () => {
+    const buf = readFileSync(resolve(process.cwd(), 'public/icons/apple-touch-icon.png'))
+    // PNG: البايت 24 في IHDR هو colorType (0=gray,2=RGB,3=palette,4=GA,6=RGBA)
+    expect(buf.subarray(1, 4).toString('latin1')).toBe('PNG')
+    expect(buf[25]).toBe(2)
+  })
+
+  it('المقاس 180×180 كما تتوقع iOS', () => {
+    const buf = readFileSync(resolve(process.cwd(), 'public/icons/apple-touch-icon.png'))
+    const width = buf.readUInt32BE(16)
+    const height = buf.readUInt32BE(20)
+    expect(width).toBe(180)
+    expect(height).toBe(180)
+  })
+})

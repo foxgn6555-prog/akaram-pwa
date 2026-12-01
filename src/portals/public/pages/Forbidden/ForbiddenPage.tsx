@@ -12,7 +12,7 @@ export default function ForbiddenPage() {
   const homePath = resolution?.type === 'single' ? resolution.path : '/login'
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-surface p-8 text-center">
+    <main className="flex min-h-full flex-col items-center justify-center gap-4 bg-surface p-8 text-center">
       <p className="text-6xl font-black text-brand-600/20">403</p>
       <h1 className="text-xl font-bold">ليس لديك صلاحية الوصول لهذه الصفحة</h1>
       <p className="max-w-md text-sm text-slate-500">
