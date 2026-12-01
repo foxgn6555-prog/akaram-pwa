@@ -15,6 +15,7 @@ import { Laptop, MonitorSmartphone, ShieldAlert, X } from 'lucide-react'
 import { formatRelative } from '@lib/utils/date.utils'
 import { describeDevice } from '@lib/utils/device.utils'
 import { useCreateDeviceCode, useEndOtherSessions, useEndSession, useMySessions } from '@features/auth/hooks/useMySessions'
+import { useScrollLock } from '@lib/ui/useScrollLock'
 
 export function MyDevicesDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { data, isLoading } = useMySessions(open)
@@ -31,6 +32,8 @@ export function MyDevicesDialog({ open, onClose }: { open: boolean; onClose: () 
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [open, onClose])
+
+  useScrollLock(open)
 
   if (!open) return null
 

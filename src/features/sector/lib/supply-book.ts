@@ -3,6 +3,7 @@
  * يُصدَّر Word (.doc) أو يُطبع/يُحفظ PDF عبر نافذة منسّقة.
  */
 import { SHIFT_LABELS, type Shift, type SupplyRequest } from '../types'
+import { saveBlob } from '@lib/export/download'
 
 function logoUrl(): string {
   const env = (typeof import.meta !== 'undefined' ? import.meta : {}) as {
@@ -157,14 +158,7 @@ function htmlDoc(body: string): string {
 export function toSupplyWord(r: SupplyRequest, sectorNames?: Record<number, string>): void {
   const html = htmlDoc(supplyBookHtml(r, sectorNames))
   const blob = new Blob(['﻿', html], { type: 'application/msword;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `كتاب-مستلزمات-${r.ref_no ?? r.id}.doc`
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  setTimeout(() => URL.revokeObjectURL(url), 4000)
+  saveBlob(blob, `كتاب-مستلزمات-${r.ref_no ?? r.id}.doc`)
 }
 
 /** طباعة/معاينة الكتاب */

@@ -55,6 +55,7 @@ const CATEGORY_AR: Record<string, string> = {
   truck: 'كميون', shovel: 'شفل', tipper: 'قلاب', tanker: 'تنكر', sweeper: 'كناسة', strat: 'استرات', other: 'أخرى',
 }
 import { shiftLabel, type ShiftOption } from '@sdk/hr-shifts.sdk'
+import { saveBlob } from '@lib/export/download'
 const OWN_AR: Record<string, string> = { owned: 'آلية ذاتية', rented: 'آلية مؤجرة' }
 const OWN_CODES: Record<string, string> = { owned: 'آلية ذاتية', rented: 'آلية مؤجرة' }
 const PARENT_AR: Record<string, string> = PARENT_SECTOR_LABELS_LIVE
@@ -216,7 +217,7 @@ export async function buildFleetWorkbook(
 export async function downloadWorkbook(wb: Workbook, fileName: string) {
   const buf = await wb.xlsx.writeBuffer()
   const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
-  const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = fileName; a.click(); URL.revokeObjectURL(url)
+  saveBlob(blob, fileName)
 }
 
 // ─── التحليل ───

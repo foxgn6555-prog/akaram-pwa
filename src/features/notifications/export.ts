@@ -1,4 +1,5 @@
 import type { PushDeliveryRow } from '@sdk/notifications.sdk'
+import { saveBlob } from '@lib/export/download'
 
 const categoryLabels: Record<PushDeliveryRow['category'], string> = {
   system: 'النظام',
@@ -118,11 +119,6 @@ export async function exportPushDeliveries(rows: PushDeliveryRow[]) {
   const bytes = await workbook.xlsx.writeBuffer(),
     blob = new Blob([bytes], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    }),
-    url = URL.createObjectURL(blob),
-    link = document.createElement('a')
-  link.href = url
-  link.download = `مراقبة-Web-Push-${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baghdad' }).format(new Date())}.xlsx`
-  link.click()
-  URL.revokeObjectURL(url)
+    })
+  saveBlob(blob, `مراقبة-Web-Push-${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baghdad' }).format(new Date())}.xlsx`)
 }

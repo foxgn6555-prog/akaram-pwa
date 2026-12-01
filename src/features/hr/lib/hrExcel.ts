@@ -5,6 +5,7 @@
 import type { Borders, Workbook, Worksheet } from 'exceljs'
 import type { AttendanceDayRow, HrEmployeeFull, HrEmployeeRow, HrLeave, ImportEmployeeRow, ImportRowResult, ShiftAssignment, HrShift } from '../types'
 import { ATTENDANCE_STATUS_LABELS, CONTRACT_LABELS, TERMINATION_LABELS, WEEKDAYS_AR } from '../types'
+import { saveBlob } from '@lib/export/download'
 
 export interface ExcelColumn<T> { key: string; header: string; width?: number; value: (row: T) => string | number | null | undefined; align?: 'right' | 'center' }
 export interface ExportSpec<T> { title: string; sheetName: string; fileName: string; columns: ExcelColumn<T>[]; rows: T[]; filters?: Array<[string, string]>; footerNote?: string }
@@ -46,7 +47,7 @@ function fillHeader<T>(ws: Worksheet, spec: ExportSpec<T>) {
 export async function downloadWorkbook(wb: Workbook, fileName: string) {
   const buf = await wb.xlsx.writeBuffer()
   const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
-  const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = fileName; a.click(); URL.revokeObjectURL(url)
+  saveBlob(blob, fileName)
 }
 export async function exportToExcel<T>(spec: ExportSpec<T>) { await downloadWorkbook(await buildWorkbook(spec), spec.fileName) }
 

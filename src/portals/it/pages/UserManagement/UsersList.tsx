@@ -11,6 +11,7 @@ import { Button } from '@components/ui'
 import { Icon } from '@components/ui/Icon/Icon'
 import { LoadingSpinner } from '@components/feedback/LoadingSpinner'
 import { EmptyState } from '@components/feedback/EmptyState'
+import { saveBlob } from '@lib/export/download'
 
 type StatusFilter = 'all' | 'active' | 'banned' | 'no_role'
 
@@ -62,11 +63,7 @@ export default function UsersList() {
       ...rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')),
     ].join('\n')
     const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(blob)
-    link.download = `users-${new Date().toISOString().slice(0, 10)}.csv`
-    link.click()
-    URL.revokeObjectURL(link.href)
+    saveBlob(blob, `users-${new Date().toISOString().slice(0, 10)}.csv`)
   }
 
   const admins = fetched?.filter((u) =>

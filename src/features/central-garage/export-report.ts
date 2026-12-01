@@ -2,6 +2,7 @@ import { buildExcelReport } from '@lib/export/excel-report'
 import { garageUnitLabel } from './fuel-units'
 import type { GarageReportResult } from './reports'
 import { parentSectorLabel } from '@sdk/sectors.sdk'
+import { saveBlob } from '@lib/export/download'
 
 const fuelLabels:Record<string,string>={gas_oil:'الكاز',hydraulic:'الهيدروليك',grease:'الدهن',c_oil:'C-Oil'}
 const movementLabels:Record<string,string>={stock_in:'إضافة مخزون',vehicle_fill:'تعبئة آلية',approved_reset:'تصفير معتمد'}
@@ -12,7 +13,7 @@ export function exportGarageCsv(result:GarageReportResult):void{
   const headers=['نوع الحركة','المادة','الخزان','الآلية','DB','المنطقة','الكمية','الوحدة','الرصيد قبل','الرصيد بعد','الموعد التالي','وقت العملية','منفذ العملية','ملاحظات']
   const lines=[headers,...result.rows.map(row=>[movementLabels[row.movementType],fuelLabels[row.fuelType],row.tankName,row.vehicleName??'',row.dbNumber??'',row.areaName??'',Math.abs(row.quantity),garageUnitLabel(row.unit),row.quantityBefore,row.quantityAfter,row.fuelType==='gas_oil'?'لا ينطبق':(row.nextRefillDate??''),arDate(row.createdAt),row.actorName,row.notes??''])].map(row=>row.map(safe).join(','))
   if(typeof document==='undefined'||typeof URL?.createObjectURL!=='function')return
-  const url=URL.createObjectURL(new Blob([`\ufeff${lines.join('\n')}`],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=`تقرير-${reportIdentity(result).slug}-${result.from}-${result.to}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000)
+  saveBlob(new Blob([`\ufeff${lines.join('\n')}`],{type:'text/csv;charset=utf-8'}),`تقرير-${reportIdentity(result).slug}-${result.from}-${result.to}.csv`)
 }
 const htmlEscape=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]??char))
 export function printGarageReport(result:GarageReportResult,preparedWindow?:Window|null):void{

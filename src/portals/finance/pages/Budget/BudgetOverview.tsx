@@ -82,10 +82,12 @@ export default function BudgetOverview() {
               </ul>
             )}
             {s.by_month.length > 0 && (
+              <div className="overflow-x-auto">
               <table className="mt-3 w-full text-[11px]" data-testid="tr-by-month">
                 <thead><tr className="text-slate-500"><th className="text-right font-semibold">الشهر</th><th className="font-semibold">مقبوضات</th><th className="font-semibold">مكافآت</th><th className="font-semibold">GPS</th><th className="font-semibold">رواتب</th><th className="font-semibold">أجور المتعهدين</th></tr></thead>
                 <tbody>{s.by_month.map((m) => <tr key={m.month} className="border-t border-slate-100 tabular-nums"><td className="py-1" dir="ltr">{m.month}</td><td className="text-center text-emerald-700">{fmtMoney(m.receipts)}</td><td className="text-center text-violet-700">{fmtMoney(m.rewards)}</td><td className="text-center text-sky-700">{fmtMoney(m.gps)}</td><td className="text-center text-indigo-700">{fmtMoney(m.payroll ?? 0)}</td><td className="text-center text-teal-700">{fmtMoney(m.contractor_wages ?? 0)}</td></tr>)}</tbody>
               </table>
+              </div>
             )}
           </div>
         </section>

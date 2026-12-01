@@ -8,6 +8,7 @@
 import type ExcelJS from 'exceljs'
 import { buildExcelReport, type ReportColumn } from '@lib/export/excel-report'
 import { DISCLOSURE_STATUS_LABEL, EVENT_LABEL, PENALTY_LABEL, SHIFT_LABEL, type DisclosureStatusV2, type DisclosureV2 } from '@sdk/disclosures-unit.sdk'
+import { saveBlob } from '@lib/export/download'
 
 export const COMPANY = 'شركة جزيرة الأكارم'
 const esc = (s: unknown): string => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -178,5 +179,5 @@ export function disclosuresToCsv(list: DisclosureV2[]): string {
 }
 export function downloadCsv(list: DisclosureV2[]): void {
   const blob = new Blob([disclosuresToCsv(list)], { type: 'text/csv;charset=utf-8' })
-  const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `كشوفات-${new Date().toISOString().slice(0, 10)}.csv`; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(() => URL.revokeObjectURL(url), 4000)
+  saveBlob(blob, `كشوفات-${new Date().toISOString().slice(0, 10)}.csv`)
 }

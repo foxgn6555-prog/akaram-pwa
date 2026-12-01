@@ -2,6 +2,7 @@
 import type { Borders, Worksheet } from 'exceljs'
 import type { AttendanceDeduction, PayrollReconcileRow, PayrollSheetRow } from '../types'
 import { explainRow, groupByBranchDept, RECONCILE_ISSUE_LABELS, reconcileSummary, rowFlags, sheetTotals } from './payrollSheetModel'
+import { saveBlob } from '@lib/export/download'
 
 /** 00194 — خيارات التصدير: تسمية الفلاتر المطبّقة، صفوف التحقق الحسابي، ورقة لكل فرع */
 export interface PayrollExcelOptions { filtersLabel?: string; reconcile?: PayrollReconcileRow[]; branchSheets?: boolean }
@@ -229,7 +230,7 @@ export async function downloadPayrollExcel(month: string, rows: PayrollSheetRow[
   const wb = await buildPayrollWorkbook(month, rows, deductions, opts)
   const buf = await wb.xlsx.writeBuffer()
   const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
-  const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = payrollFileName(month); a.click(); URL.revokeObjectURL(url)
+  saveBlob(blob, payrollFileName(month))
 }
 
 function thin(): Partial<Borders> { const s = { style: 'thin' as const, color: { argb: 'FFCBD5E1' } }; return { top: s, bottom: s, left: s, right: s } }

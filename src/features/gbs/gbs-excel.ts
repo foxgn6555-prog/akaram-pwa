@@ -4,6 +4,7 @@ import { PARENT_SECTOR_LABELS_LIVE } from '@sdk/sectors.sdk'
  * التصدير = قالب الاستيراد. الاستيراد يقبل أي Excel: يكتشف صف الرؤوس، يفهم المرادفات، ويقبل الإحداثيات في عمودين أو عمود واحد «33.31, 44.42».
  */
 import type { Workbook } from 'exceljs'
+import { saveBlob } from '@lib/export/download'
 
 export interface GbsExportRow { code: string; label: string; latitude: number; longitude: number; status: string; sector_id: number; area_name: string; parent_sector: string; notes: string | null; has_photo: boolean; updated_at: string }
 export interface GbsImportRow { code?: string; label: string; latitude?: string; longitude?: string; coords?: string; status?: string; area?: string; notes?: string }
@@ -55,8 +56,7 @@ export async function buildGbsWorkbook(rows: GbsExportRow[], opts: { template?: 
 }
 export async function downloadWorkbook(wb: Workbook, fileName: string) {
   const buf = await wb.xlsx.writeBuffer()
-  const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
-  const a = document.createElement('a'); a.href = url; a.download = fileName; a.click(); URL.revokeObjectURL(url)
+  saveBlob(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fileName)
 }
 
 const norm = (s: string) => s.replace(/\s*\*$/, '').replace(/[\u0610-\u061A\u064B-\u065F]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim().toLowerCase()

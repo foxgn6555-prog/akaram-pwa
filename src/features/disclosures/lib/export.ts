@@ -13,6 +13,7 @@ import {
   type Disclosure,
 } from '../types'
 import { buildExcelReport, type ReportColumn } from '@lib/export/excel-report'
+import { saveBlob } from '@lib/export/download'
 
 function esc(s: string): string {
   return (s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -249,14 +250,7 @@ export function toWord(d: Disclosure): void {
   const html = htmlDoc(disclosureHtml(d))
   // Word يقرأ HTML كامل بامتداد .doc
   const blob = new Blob(['﻿', html], { type: 'application/msword;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `كشف-${VIOLATION_LABELS[d.violation_type]}-${d.driver_name}.doc`
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  setTimeout(() => URL.revokeObjectURL(url), 4000)
+  saveBlob(blob, `كشف-${VIOLATION_LABELS[d.violation_type]}-${d.driver_name}.doc`)
 }
 
 /** طباعة/معاينة كشف بنفس التصميم (PDF عبر المتصفح) */

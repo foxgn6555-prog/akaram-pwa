@@ -1,4 +1,5 @@
 import type { GpsAlertEscalationHistory, GpsOperationalAlert } from '@sdk/gps-lvn.sdk'
+import { saveBlob } from '@lib/export/download'
 
 const date = (value: string | null) =>
   value
@@ -84,10 +85,5 @@ export async function exportGpsAlerts(
   const blob = new Blob([bytes], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   })
-  const url = URL.createObjectURL(blob),
-    link = document.createElement('a')
-  link.href = url
-  link.download = `تنبيهات-GPS-${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baghdad' }).format(new Date())}.xlsx`
-  link.click()
-  URL.revokeObjectURL(url)
+  saveBlob(blob, `تنبيهات-GPS-${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baghdad' }).format(new Date())}.xlsx`)
 }

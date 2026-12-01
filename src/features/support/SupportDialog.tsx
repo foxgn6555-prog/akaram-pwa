@@ -10,6 +10,7 @@ import {
   useSupportContact,
 } from '@features/support/hooks'
 import type { SupportCategory, SupportPriority } from '@sdk/support.sdk'
+import { useScrollLock } from '@lib/ui/useScrollLock'
 
 const CATEGORIES: { value: SupportCategory; label: string }[] = [
   { value: 'hardware', label: 'جهاز / طابعة' },
@@ -48,6 +49,7 @@ export function SupportDialog({
   const [phone, setPhone] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [error, setError] = useState('')
+  useScrollLock(open)
 
   useEffect(() => {
     if (!open) return

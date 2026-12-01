@@ -8,6 +8,7 @@ import { useTreasuryCancel, useTreasuryConfirm } from '@features/treasury/hooks'
 import { ReasonPrompt } from '@features/treasury/components/TreasuryShared'
 import { useCanCall } from '@features/permissions/my-permissions'
 import type { MaintenanceFinancePurchaseRow } from '@sdk/vehicle-operations.sdk'
+import { saveBlob } from '@lib/export/download'
 
 const PAY_LABEL: Record<string, string> = { pending: 'بانتظار التسليم', confirmed: 'سُلّم من القاصة', cancelled: 'أُعيد للصيانة' }
 const PAY_CLS: Record<string, string> = { pending: 'bg-amber-100 text-amber-800', confirmed: 'bg-emerald-100 text-emerald-800', cancelled: 'bg-slate-200 text-slate-700' }
@@ -54,12 +55,7 @@ export default function FinanceMaintenancePurchases() {
     )
     const csv = [header.map((h) => `"${h}"`).join(','), ...lines].join('\n')
     const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `maintenance-purchases-${new Date().toISOString().slice(0, 10)}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
+    saveBlob(blob, `maintenance-purchases-${new Date().toISOString().slice(0, 10)}.csv`)
   }
 
   return (

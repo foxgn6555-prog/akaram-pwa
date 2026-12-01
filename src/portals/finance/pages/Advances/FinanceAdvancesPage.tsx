@@ -155,10 +155,12 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
             <section>
               <h3 className="font-black">الأقساط المسجَّلة ({a.installment_rows.length})</h3>
               {a.installment_rows.length === 0 ? <p className="mt-1 text-slate-500">لم يُسجَّل قسط بعد — يُسجَّل القسط عند اعتماد كشف رواتب الشهر.</p> : (
+                <div className="overflow-x-auto">
                 <table className="mt-1 w-full text-[11px]" data-testid="adv-detail-installments">
                   <thead className="bg-slate-50 text-slate-600"><tr><th className="p-1 text-start">الشهر</th><th className="p-1">المبلغ</th><th className="p-1">المصدر</th><th className="p-1">التاريخ</th></tr></thead>
                   <tbody>{a.installment_rows.map((r) => <tr key={r.id} className="border-t"><td className="p-1">{r.period_month.slice(0, 7)}</td><td className="p-1 text-center tabular-nums">{fmtMoney(r.amount)}</td><td className="p-1 text-center">{r.source === 'payroll' ? 'كشف الرواتب' : 'نقداً'}{r.note ? ` · ${r.note}` : ''}</td><td className="p-1 text-center">{fmtDT(r.created_at)}</td></tr>)}</tbody>
                 </table>
+                </div>
               )}
             </section>
             {a.status === 'delivered' && (

@@ -6,6 +6,7 @@
 import type { Workbook, Worksheet } from 'exceljs'
 import type { AttendanceGridCell, AttendanceGridRow, AttendanceGridStatus } from '../types'
 import { isManualSheetReason } from '@sdk/attendance-manual.sdk'
+import { saveBlob } from '@lib/export/download'
 
 export type ApprovedKind = 'present' | 'absent' | 'leave' | 'time_permit' | 'rest' | 'none' | 'incomplete'
 export const APPROVED_LABEL: Record<ApprovedKind, string> = { present: 'حاضر', absent: 'غائب', leave: 'مجاز', time_permit: 'زمنية', rest: 'راحة', none: '—', incomplete: 'بصمة ناقصة' }
@@ -194,7 +195,5 @@ export async function buildAttendanceApprovedWorkbook(rows: AttendanceGridRow[],
 export async function downloadWorkbook(wb: Workbook, filename: string) {
   const buf = await wb.xlsx.writeBuffer()
   const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a'); a.href = url; a.download = filename; a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 5000)
+  saveBlob(blob, filename)
 }

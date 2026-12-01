@@ -476,7 +476,7 @@ function Support({ token }: { token: string }) {
         </div>
       )}
       {open && chat && (
-        <div ref={guardRef} data-screen-guard className={`relative flex h-[70vh] select-none flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 transition ${guard.blurred ? 'blur-md' : ''}`} data-testid="chat-window" data-blurred={guard.blurred ? '1' : '0'} style={{ WebkitUserSelect: 'none', WebkitTouchCallout: 'none' } as CSSProperties}>
+        <div ref={guardRef} data-screen-guard className={`relative flex h-[min(70dvh,70vh)] min-h-[18rem] select-none flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 transition ${guard.blurred ? 'blur-md' : ''}`} data-testid="chat-window" data-blurred={guard.blurred ? '1' : '0'} style={{ WebkitUserSelect: 'none', WebkitTouchCallout: 'none' } as CSSProperties}>
           {guard.notice && <p role="alert" className="absolute inset-x-3 top-14 z-10 flex items-center gap-2 rounded-xl bg-slate-900/90 px-3 py-2 text-xs font-bold text-white shadow" data-testid="chat-guard-notice"><ShieldOff size={14} /> {guard.notice}</p>}
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
             <div className="flex items-center gap-2 text-sm font-black">
