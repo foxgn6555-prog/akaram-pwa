@@ -28,8 +28,10 @@ export default function App() {
   return (
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
-        {/* إطار بارتفاع واحد: اللافتات العامة لا تُضاف فوق ارتفاع 100dvh فتقصّ أسفل الهاتف. */}
-        <div className="flex h-full min-h-0 flex-col overflow-hidden">
+        {/* إطار بارتفاع واحد: اللافتات العامة لا تُضاف فوق ارتفاع 100dvh فتقصّ أسفل الهاتف.
+            bg-surface: يملأ الفرق بين 100dvh وارتفاع الشاشة الفعلي (قِيس 42px على iPhone)
+            بلون سطح التطبيق نفسه بدل خلفية body — وإلا ظهر فرق اللون شريطاً أسفل الشاشة. */}
+        <div className="flex h-full min-h-0 flex-col overflow-hidden bg-surface">
           <OfflineBanner />
           <UpdateBanner />
           <OfflineReadyBanner />

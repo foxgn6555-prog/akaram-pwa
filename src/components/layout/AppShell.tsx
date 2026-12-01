@@ -31,7 +31,7 @@ import { useAuth } from '@features/auth/hooks/useAuth'
 import { useRevokedSessionWatch } from '@features/auth/hooks/useRevokedSessionWatch'
 import { SessionTimeout } from '@components/auth/SessionTimeout'
 import { useStatusBar } from '@lib/ui/useStatusBar'
-import { STATUS_BAR_COLOR } from '@lib/ui/status-bar'
+import { PAGE_CANVAS_COLOR, STATUS_BAR_COLOR } from '@lib/ui/status-bar'
 
 export interface AppShellProps {
   portal: PortalId
@@ -90,7 +90,7 @@ export function AppShell({ portal }: AppShellProps) {
 
   // شريط الحالة: أبيض = خلفية الهيدر، فيذوب فيه على iOS وأندرويد.
   // (placeStatusBarColor في src/lib/ui/status-bar.ts — لا لون سداسي في مكوّن آخر.)
-  useStatusBar(STATUS_BAR_COLOR.portal)
+  useStatusBar(STATUS_BAR_COLOR.portal, PAGE_CANVAS_COLOR.portal)
 
   if (!allowed) return <Navigate to="/403" replace />
 

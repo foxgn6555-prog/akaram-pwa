@@ -1,12 +1,24 @@
 /**
- * useStatusBar — hook يربط لون شريط الحالة بحياة الشاشة.
+ * useStatusBar — يربط مظهر «المنطقة المحيطة» (شريط الحالة أعلى + لوحة الصفحة أسفل)
+ * بحياة الشاشة.
  *
- * يفصل المنطق عن الـDOM في `@lib/ui/status-bar` كي يبقى قابلاً للاختبار وحده،
- * ويعيد اللون السابق تلقائياً عند مغادرة الشاشة (لا "تسريب" لون إلى صفحة أخرى).
+ *  · `top`    = لون شريط الحالة (وسم `theme-color`).
+ *  · `canvas` = لون لوحة الصفحة (خلفية `html`) الذي يرسمه iOS في منطقة زر الإيماءات.
+ *
+ * افتراضياً `canvas` = `top`، وهو الصحيح في معظم الشاشات؛ ويفترقان حين تكون خلفية
+ * الشاشة غير خلفية شريطها (بوابة بيضاء على سطح فاتح، أو دخول داكن).
+ * يُعاد كل شيء عند المغادرة فلا يتسرّب لون إلى شاشة أخرى.
  */
 import { useEffect } from 'react'
-import { applyStatusBarColor } from '@lib/ui/status-bar'
+import { applyPageCanvasColor, applyStatusBarColor } from '@lib/ui/status-bar'
 
-export function useStatusBar(color: string): void {
-  useEffect(() => applyStatusBarColor(color), [color])
+export function useStatusBar(color: string, canvas: string = color): void {
+  useEffect(() => {
+    const undoBar = applyStatusBarColor(color)
+    const undoCanvas = applyPageCanvasColor(canvas)
+    return () => {
+      undoCanvas()
+      undoBar()
+    }
+  }, [color, canvas])
 }

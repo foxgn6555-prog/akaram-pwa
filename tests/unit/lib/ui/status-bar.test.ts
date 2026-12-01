@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { STATUS_BAR_ATTR, STATUS_BAR_COLOR, applyStatusBarColor } from '@lib/ui/status-bar'
+import { PAGE_CANVAS_COLOR, STATUS_BAR_ATTR, STATUS_BAR_COLOR, applyPageCanvasColor, applyStatusBarColor } from '@lib/ui/status-bar'
 
 /**
  * الجولة الثامنة: لون شريط الحالة صار مسؤولية هذا الملف وحده.
@@ -71,5 +71,26 @@ describe('applyStatusBarColor', () => {
     expect(STATUS_BAR_COLOR.auth).toBe('#041936')
     expect(STATUS_BAR_COLOR.citizen).toBe('#ffffff')
     expect(STATUS_BAR_COLOR.surface).toBe('#f5f8fa')
+  })
+})
+
+describe('applyPageCanvasColor — ذيل الشاشة', () => {
+  afterEach(() => {
+    document.documentElement.style.removeProperty('background-color')
+  })
+
+  it('يلوّن لوحة الصفحة ويعيد الحالة السابقة', () => {
+    const undo = applyPageCanvasColor(PAGE_CANVAS_COLOR.auth)
+    expect(document.documentElement.style.backgroundColor).toBe('rgb(4, 25, 54)')
+
+    undo()
+    expect(document.documentElement.style.getPropertyValue('background-color')).toBe('')
+  })
+
+  it('شاشة الدخول الكحلية لا تترك ذيلاً فاتحاً أسفلها', () => {
+    // قِيس على الجهاز: الشريط السفلي كان rgb(244,248,251) = لون السطح الفاتح
+    expect(PAGE_CANVAS_COLOR.auth).toBe('#041936')
+    // وبوابة المحتوى تبقى على السطح الفاتح
+    expect(PAGE_CANVAS_COLOR.portal).toBe('#f5f8fa')
   })
 })
