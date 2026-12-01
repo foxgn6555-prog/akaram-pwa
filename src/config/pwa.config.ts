@@ -23,7 +23,10 @@ export const pwaConfig: Partial<VitePWAOptions> = {
     lang: 'ar',
     dir: 'rtl',
     categories: ['business', 'productivity'],
-    theme_color: '#005f8d',
+    // شريط الحالة: أبيض = خلفية الهيدر. المانيفست يُقرأ **عند التثبيت فقط**،
+    // واللون الحي لكل شاشة يأتي من src/lib/ui/status-bar.ts (عبر وسم theme-color).
+    // القيمة القديمة #005f8d كانت تُنتج شريطاً أزرق فوق واجهة بيضاء.
+    theme_color: '#ffffff',
     background_color: '#f8fafc',
     display: 'standalone',
     // السماح بكل الاتجاهات — التدوير لا يكسر التخطيط (الشريط/المحتوى متجاوبان)

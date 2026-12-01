@@ -3,6 +3,8 @@ import { Compass, House, Undo2 } from 'lucide-react'
 import { useAuth } from '@features/auth/hooks/useAuth'
 import { resolvePortal } from '@router/portal.router'
 import { Button } from '@components/ui'
+import { useStatusBar } from '@lib/ui/useStatusBar'
+import { STATUS_BAR_COLOR } from '@lib/ui/status-bar'
 
 /**
  * 00412 — صفحة 404 داخل الجلسة.
@@ -17,6 +19,9 @@ export default function NotFoundPage({ inPortal = false }: { inPortal?: boolean 
   const { data: session } = useAuth()
   const resolution = session ? resolvePortal(session.roles) : undefined
   const homePath = resolution?.type === 'single' ? resolution.path : '/login'
+  // شريط الحالة: الصفحة قد تُعرض داخل القوقعة (أبيض) أو مستقلة
+  // (bg-surface). داخل القوقعة AppShell يضبط الأبيض؛ هذا لا يضرّ لأن الأثر واحد.
+  useStatusBar(STATUS_BAR_COLOR.surface)
 
   return (
     <main

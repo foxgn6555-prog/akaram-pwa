@@ -87,57 +87,82 @@ describe('عامل الخدمة والصور الموقّعة', () => {
 })
 
 /* ══════════════════════════════════════════════════════════════════════════
- *  عقد جولة الفحص الرابعة (2016-11-24) — شريط الحالة وثبات الشاشات
- *  كل بند هنا يقابل شكوى حقيقية من مستخدم iPhone، فلا يجوز أن يُحذف بصمت.
+ *  عقد شريط الحالة — الجولة الثامنة (2026-11-24)
+ *
+ *  القرار تغيّر بناءً على قياس على جهاز المستخدم: `black-translucent` لم يعد
+ *  يُنتج شريطاً شفافاً منذ iOS 26.1 — النظام يرسم ضباباً فوق الصفحة (WebKit
+ *  317153 · 301994)، وقِيس فعلياً rgb(117,130,146) فوق كحلي #041936.
+ *  البديل: حذف الوسم + لون لكل شاشة من src/lib/ui/status-bar.ts.
  * ══════════════════════════════════════════════════════════════════════════ */
 
-describe('شريط الحالة على iOS — شفاف بلون البوابة', () => {
-  it('الوسم هو black-translucent (القيمة الوحيدة التي تُزيل الشريط)', () => {
-    expect(html).toMatch(/apple-mobile-web-app-status-bar-style"\s+content="black-translucent"/)
-    // `default` كانت سبب الشريط الأبيض المعتم
-    expect(html).not.toMatch(/apple-mobile-web-app-status-bar-style"\s+content="default"/)
+describe('شريط الحالة — بلا black-translucent، ولون لكل شاشة', () => {
+  it('لا نضع وسم apple-mobile-web-app-status-bar-style إطلاقاً', () => {
+    // الشرح في index.html يذكر الوسم بالاسم، فنتجاهل الشروح ونفحص الوسم الحقيقي
+    const tagsOnly = html.replace(/<!--[\s\S]*?-->/g, '')
+    expect(tagsOnly).not.toMatch(/apple-mobile-web-app-status-bar-style/)
   })
 
-  it('الشفافية لا تعمل بلا viewport-fit=cover', () => {
-    expect(html).toContain('viewport-fit=cover')
+  it('theme-color موجود وقيمته الأولية سطح الصفحة لا الأزرق', () => {
+    const tagsOnly = html.replace(/<!--[\s\S]*?-->/g, '')
+    expect(tagsOnly).toMatch(/name="theme-color" content="#f5f8fa"/)
+    expect(tagsOnly).not.toMatch(/name="theme-color" content="#005f8d"/)
   })
 
-  it('منطقة الساعة بيضاء كالهيدر (لا شريط بنفسجي/ملوّن بارز)', () => {
+  it('مانيفست PWA لا يفرض الأزرق (يُنتج شريطاً أزرق فوق واجهة بيضاء)', () => {
+    const config = read('src/config/pwa.config.ts')
+    expect(config).toMatch(/theme_color: '#ffffff'/)
+    expect(config).not.toMatch(/theme_color: '#005f8d'/)
+  })
+
+  it('طبقة شريط الحالة بلا زيادة ثابتة (0.5rem كانت شريطاً أبيض منفصلاً)', () => {
     const portals = read('src/styles/portals.css')
-    expect(portals).toContain('.portal-status-strip')
-    // الجولة السادسة: اللون كان `var(--portal-color)` فظهر شريط بنفسجي في بوابة IT
-    // (‎--portal-color: #4f46e5) فوق الهيدر الأبيض. القرار: أبيض = أفضل تباين لساعة iOS.
-    // نستثني الشروح (تذكر اللون القديم لتفسير سبب تغييره)
     const start = portals.indexOf('.portal-status-strip,')
     const block = portals.slice(start, portals.indexOf('}', start) + 1)
+    // أبيض = خلفية الهيدر (قرار الجولة السادسة، لم يتغيّر)
     expect(block).toContain('background: #ffffff')
     expect(block).not.toContain('var(--portal-color')
-    // ارتفاعها يحترم المنطقة الآمنة
-    expect(portals).toMatch(/\.portal-status-strip[\s\S]{0,300}env\(safe-area-inset-top/)
+    // ارتفاعها = المنطقة الآمنة وحدها
+    expect(block).toMatch(/height:\s*env\(safe-area-inset-top/)
+    expect(block).not.toMatch(/height:\s*calc\(/)
   })
 
-  it('هوية البوابة تبقى ظاهرة كخط رفيع أسفل الهيدر', () => {
+  it('هوية البوابة خط رفيع في تدفّق العمود — لا يطفو فوق الهيدر', () => {
     const portals = read('src/styles/portals.css')
-    expect(portals).toContain('.portal-accent-line')
-    expect(portals).toMatch(/\.portal-accent-line[\s\S]{0,300}var\(--portal-color/)
+    const start = portals.indexOf('.portal-accent-line {')
+    const block = portals.slice(start, portals.indexOf('}', start) + 1)
+    expect(block).toMatch(/var\(--portal-color/)
+    // was: position:absolute بلا top ⇒ يُرسم أعلى الحاوية، أي فوق الهيدر
+    expect(block).toContain('position: relative')
+    expect(block).not.toContain('position: absolute')
     const shell = read('src/components/layout/AppShell.tsx')
     expect(shell).toContain('portal-accent-line')
   })
 
-  it('الارتفاع بـ calc(base + env) لا env وحدها (الـinset قد تساوي 0)', () => {
-    const portals = read('src/styles/portals.css')
-    expect(portals).toMatch(/height:\s*calc\([^)]*\+\s*env\(safe-area-inset-top/)
-  })
-
-  it('القوقعة ترسم الطبقة وتحجز المساحة بـ calc كذلك', () => {
+  it('القوقعة تحجز المنطقة الآمنة وحدها (env فقط، بلا زيادة)', () => {
     const shell = read('src/components/layout/AppShell.tsx')
     expect(shell).toContain('portal-status-strip')
-    expect(shell).toMatch(/pt-\[calc\([^\]]*env\(safe-area-inset-top\)/)
+    expect(shell).toContain('pt-[env(safe-area-inset-top)]')
+    expect(shell).not.toContain('pt-[calc(0.5rem+env(safe-area-inset-top))]')
   })
 
-  it('شاشة الدخول ترسم الطبقة أيضاً (لا بوابة عليها)', () => {
-    const login = read('src/portals/public/pages/Login/LoginPage.tsx')
-    expect(login).toContain('login-status-strip')
+  it('كل شاشة تضبط لون شريط حالتها بنفسها', () => {
+    expect(read('src/components/layout/AppShell.tsx')).toContain('useStatusBar(STATUS_BAR_COLOR.portal)')
+    expect(read('src/portals/public/pages/Login/LoginPage.tsx')).toContain('useStatusBar(STATUS_BAR_COLOR.auth)')
+    expect(read('src/portals/public/pages/Citizen/CitizenPortalPage.tsx')).toContain('useStatusBar(STATUS_BAR_COLOR.citizen)')
+    expect(read('src/portals/public/pages/ForgotPassword/ForgotPassword.tsx')).toContain('useStatusBar(STATUS_BAR_COLOR.auth)')
+    expect(read('src/portals/public/pages/ResetPassword/ResetPassword.tsx')).toContain('useStatusBar(STATUS_BAR_COLOR.auth)')
+  })
+
+  it('لا لون شريط حالة سداسي مكتوب في مكوّن — المصدر الوحيد هو status-bar.ts', () => {
+    const src = read('src/lib/ui/status-bar.ts')
+    expect(src).toContain("portal: '#ffffff'")
+    expect(src).toContain("auth: '#041936'")
+    // الطبقة الاحتياطية للدخول في CSS تطابق نفس اللون (وإلا ظهر خط فاصل)
+    expect(read('src/styles/portals.css')).toContain('background: #041936')
+  })
+
+  it('الشفافية/الحشو لا تعتمد على viewport-fit=cover وحدها', () => {
+    expect(html).toContain('viewport-fit=cover')
   })
 })
 

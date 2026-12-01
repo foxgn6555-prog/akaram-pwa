@@ -3,6 +3,8 @@ import { Headphones, ArrowRight } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import PublicLoginSupport from '../Login/PublicLoginSupport'
 import PublicBrandHeader from '../../components/PublicBrandHeader'
+import { useStatusBar } from '@lib/ui/useStatusBar'
+import { STATUS_BAR_COLOR } from '@lib/ui/status-bar'
 
 /**
  * Reset links no longer expose a self-service password form for staff.
@@ -12,6 +14,8 @@ export default function ResetPassword() {
   const navigate = useNavigate()
   const [supportOpen, setSupportOpen] = useState(false)
   useEffect(() => { document.title = 'جزيرة الأكارم — إعادة ضبط كلمة المرور' }, [])
+  // شريط الحالة: كحلي مطابق للخلفية الداكنة (bg-slate-950)
+  useStatusBar(STATUS_BAR_COLOR.auth)
   return (
     // min-h-full لا min-h-screen: #root مقفول بارتفاع 100dvh، و100vh كان يتجاوز الشاشة
     // على iPhone (شريط العنوان) فتظهر الصفحة «أطول من الشاشة» وتُصبح قابلة للسحب.
