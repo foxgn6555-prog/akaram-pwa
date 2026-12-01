@@ -156,16 +156,22 @@ export default function LoginPage() {
 
   return (
     <div
-      className="relative h-full min-h-0 overflow-hidden"
+      // الشاشة «ثابتة»: clip لا ينشئ حاوية تمرير (فلا مطّ زجاجي على iOS)، والوحيدة
+      // القابلة للتمرير هي login-scroll أدناه. الأنماط في kyvzon-style/login.css.
+      className="ak-fixed-screen relative h-full min-h-0 touch-pan-y"
       dir="rtl"
       data-testid="login-page"
     >
+      {/* شريط الحالة الشفاف (black-translucent): طبقة ثابتة خلف ساعة iOS,
+          لا تتأثر بكرات Aurora المتحركة تحتها. */}
+      <div aria-hidden="true" className="login-status-strip portal-status-strip" data-testid="login-status-strip" />
       {/* الخلفية خارج منطقة التمرير: لا تتحرك مع النموذج ولا تُنشئ فجوة بيضاء. */}
       <LoginBackground />
-      {/* غلاف قابل للتمرير: لوحة المفاتيح على الموبايل لا تقصّ البطاقة، والتصميم الزجاجي كما هو */}
+      {/* غلاف قابل للتمرير: لوحة المفاتيح على الموبايل لا تقصّ البطاقة، والتصميم الزجاجي كما هو.
+          ak-scroll-area = overscroll-contain + touch-pan-y (يمنع السحب الأفقي «تحريك الشاشة»). */}
       <div
         data-testid="login-scroll"
-        className="relative z-10 h-full overflow-y-auto overflow-x-hidden overscroll-contain"
+        className="ak-scroll-area relative z-10 h-full overflow-y-auto overflow-x-hidden touch-pan-y"
       >
       <div className="flex min-h-full items-center justify-center p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] max-sm:items-start max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-sm:pt-[calc(1.5rem+env(safe-area-inset-top))]">
       {/* البطاقة الزجاجية */}

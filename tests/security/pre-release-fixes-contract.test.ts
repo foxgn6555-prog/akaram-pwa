@@ -60,8 +60,16 @@ describe('عقود إصلاحات ما قبل النشر', () => {
     const login = read('src/portals/public/pages/Login/LoginPage.tsx')
     expect(login).toContain('overflow-y-auto')
     expect(login).toContain('data-testid="login-scroll"')
-    expect(login).toContain('h-full min-h-0 overflow-hidden')
+    // الجولة الرابعة: الشاشة ثابتة بـ`ak-fixed-screen` (overflow: clip في login.css)
+    // بدل `overflow-hidden` لأن hidden لا يمنع «المطّ» الزجاجي على iOS.
+    expect(login).toContain('ak-fixed-screen')
+    expect(login).toContain('h-full min-h-0')
     expect(login).toContain('login-glass-card')
+    // والغلاف الوحيد القابل للتمرير يحمل ak-scroll-area (overscroll-contain + touch-pan-y)
+    expect(login).toContain('ak-scroll-area')
+    const loginCss = read('src/portals/public/pages/Login/kyvzon-style/login.css')
+    expect(loginCss).toMatch(/\.ak-fixed-screen\s*\{[^}]*overflow:\s*clip/)
+    expect(loginCss).toMatch(/\.ak-scroll-area\s*\{[^}]*overscroll-behavior:\s*contain/)
     expect(read('src/styles/globals.css')).toContain('height: 100dvh;')
   })
   it('المشاركة المباشرة تصرّح بحدود المتصفح، وعلم اليوم/فلاتر البيانات بتوقيت بغداد', () => {

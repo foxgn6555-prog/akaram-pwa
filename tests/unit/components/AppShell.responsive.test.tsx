@@ -139,3 +139,41 @@ describe('AppShell — فصل حالتي الطي والدرج', () => {
     expect(useUiStore.getState().mobileNavOpen).toBe(false)
   })
 })
+
+/* ══════════════════════════════════════════════════════════════════════════
+ *  شريط الحالة الشفاف (جولة الفحص الرابعة)
+ *  بعد apple-mobile-web-app-status-bar-style=black-translucent تصير بكسلات أعلى
+ *  الشاشة ملكاً لنا، فيجب أن ترسم القوقعة طبقة بلون البوابة خلف ساعة iOS —
+ *  وإلا ظهرت الخلفية الفاتحة مرة أخرى وكأن الشريط الأبيض لم يُصلح.
+ * ══════════════════════════════════════════════════════════════════════════ */
+describe('AppShell — طبقة شريط الحالة', () => {
+  beforeEach(() => {
+    setWidth(390)
+    useUiStore.setState({ mobileNavOpen: false, sidebarCollapsed: false })
+  })
+
+  it('ترسم الطبقة على الموبايل والدسكتوب معاً', () => {
+    setWidth(390)
+    const m = renderShell()
+    expect(m.getByTestId('portal-status-strip')).toBeInTheDocument()
+    m.unmount()
+    setWidth(1440)
+    const d = renderShell()
+    expect(d.getByTestId('portal-status-strip')).toBeInTheDocument()
+  })
+
+  it('الطبقة زخرفية (aria-hidden) ولا تعترض اللمس', () => {
+    renderShell()
+    const strip = screen.getByTestId('portal-status-strip')
+    expect(strip).toHaveAttribute('aria-hidden', 'true')
+    expect(strip.className).toContain('portal-status-strip')
+  })
+
+  it('القوقعة تحمل كلاس البوابة كي يرث الشريط لون الهوية', () => {
+    const { container } = renderShell()
+    const shell = container.querySelector('.portal-shell')
+    expect(shell?.className).toContain('portal-employee')
+    // المساحة العلوية محجوزة بـ calc(base + env) لا env وحدها
+    expect(shell?.className).toMatch(/pt-\[calc\([^\]]*env\(safe-area-inset-top\)/)
+  })
+})

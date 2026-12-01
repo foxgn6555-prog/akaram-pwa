@@ -26,7 +26,7 @@ export class ErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       return (
         this.props.fallback ?? (
-          <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-8 text-center">
+          <div className="flex min-h-full flex-col items-center justify-center gap-4 p-8 text-center">
             <h1 className="text-xl font-bold text-slate-900">حدث خطأ غير متوقع</h1>
             <p className="text-sm text-slate-500">سجّلنا الخطأ ونعمل على إصلاحه.</p>
             <button

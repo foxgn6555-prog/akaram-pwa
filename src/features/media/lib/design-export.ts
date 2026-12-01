@@ -14,6 +14,16 @@
 import { buildPptx, type SlidePart } from '@lib/pptx/complaintPptx'
 import type { WordReportData } from './design-word'
 import { saveBlob } from '@lib/export/download'
+// حُرّاس زمنيون: كل انتظار في هذا الملف يجب أن يكون له نهاية (انظر §١١-ب في تقرير الفحص)
+import {
+  canvasToBlob,
+  createImageBitmapSafe,
+  isTimeout,
+  readBlobAsDataUrl,
+  safeDecode,
+  withTimeout,
+  TimeoutError,
+} from '@lib/async/withTimeout'
 
 export type DesignExportFormat = 'docx' | 'html' | 'pdf' | 'pptx'
 
@@ -297,7 +307,7 @@ async function toDataUrl(url: string, maxEdge = EMBED_MAX_EDGE): Promise<string 
         window.clearTimeout(timer)
       }
       const shrunk = await shrinkBlob(blob, maxEdge)
-      return await blobToDataUrl(shrunk ?? blob)
+      return await readBlobAsDataUrl(shrunk ?? blob)
     } catch {
       return null
     }
@@ -328,7 +338,9 @@ async function shrinkBlob(blob: Blob, maxEdge: number): Promise<Blob | null> {
     return null
   let bmp: ImageBitmap | null = null
   try {
-    bmp = await createImageBitmap(blob)
+    // مهلة صريحة: فك ترميز صورة كبيرة/HEIC على Safari قد لا ينتهي أبداً
+    bmp = await createImageBitmapSafe(blob)
+    if (!bmp) return null
     const edge = Math.max(bmp.width, bmp.height)
     if (edge <= maxEdge && blob.size < 600 * 1024) return null
     const k = Math.min(1, maxEdge / edge)
@@ -340,7 +352,8 @@ async function shrinkBlob(blob: Blob, maxEdge: number): Promise<Blob | null> {
     ctx.fillStyle = '#ffffff'
     ctx.fillRect(0, 0, canvas.width, canvas.height)
     ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height)
-    return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.86))
+    // `canvas.toBlob` قد لا يستدعي الـcallback إطلاقاً على iOS — مهلة + رفض صريح
+    return await canvasToBlob(canvas, 'image/jpeg', 0.86)
   } catch {
     return null
   } finally {
@@ -348,34 +361,8 @@ async function shrinkBlob(blob: Blob, maxEdge: number): Promise<Blob | null> {
   }
 }
 
-function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise<string>((resolve, reject) => {
-    const fr = new FileReader()
-    fr.onload = () => resolve(String(fr.result))
-    fr.onerror = () => reject(fr.error)
-    fr.readAsDataURL(blob)
-  })
-}
-
 /** يترك المتصفح يرسم شريط التقدّم بين الأوراق */
 const nextFrame = () => new Promise<void>((r) => window.setTimeout(r, 0))
-
-/** وعد بمهلة — لتعليق html-to-image على ورقة ثقيلة بدل تجميد التصدير كله */
-function withTimeout<T>(p: Promise<T>, ms: number, tag: string): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const t = window.setTimeout(() => reject(new Error(tag)), ms)
-    p.then(
-      (v) => {
-        window.clearTimeout(t)
-        resolve(v)
-      },
-      (e) => {
-        window.clearTimeout(t)
-        reject(e)
-      },
-    )
-  })
-}
 
 export function reportPages(root: ParentNode = document): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>('#design-report .rp-page'))
@@ -391,6 +378,23 @@ export function downloadBlob(blob: Blob, name: string) {
 const BLANK_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
 
 export const PAGE_RENDER_TIMEOUT_MS = 45_000
+
+/** سقف أبعاد الـcanvas على iOS (~16.7M بكسل ⇒ 4096×4096). تجاوزه يُنتج لوحة فارغة أو فشل ترميز. */
+export const IOS_MAX_CANVAS_PIXELS = 16_777_216
+
+/**
+ * أفضل دقة رسم لورقة معروفة الأبعاد دون تجاوز قدرة الجهاز.
+ * تُخفَّض تدريجياً بدل الوصول إلى فشل ذاكرة (كان pixelRatio=2 دائماً).
+ * الأرضية 1.25 للوضوح، لكن **لا تتجاوز السقف أبداً**: تجاوز السقف يعني فشل التصدير كله.
+ */
+export function adaptivePixelRatio(width: number, height: number, desired = 2): number {
+  const px = Math.max(1, width) * Math.max(1, height)
+  if (!Number.isFinite(px) || px <= 0) return desired
+  const maxRatio = Math.sqrt(IOS_MAX_CANVAS_PIXELS / px)
+  const rounded = Math.floor(Math.min(desired, maxRatio) * 100) / 100
+  return Math.max(Math.min(1.25, maxRatio), rounded)
+}
+
 async function rasterizePage(page: HTMLElement, scale = 2): Promise<HTMLCanvasElement> {
   const { toCanvas } = await import('html-to-image')
   const inlined = await inlineImages(page)
@@ -410,23 +414,26 @@ async function rasterizePage(page: HTMLElement, scale = 2): Promise<HTMLCanvasEl
         (node.classList.contains('no-print') || node.tagName === 'INPUT')
       ),
   })
+  // الدقة الفعلية = الأقل بين المطلوبة وما تحتمله ذاكرة الجهاز لهذه الأبعاد
+  const ratio = adaptivePixelRatio(page.offsetWidth, page.offsetHeight, scale)
   try {
     try {
       return await withTimeout(
-        toCanvas(page, opts(scale, false)),
+        toCanvas(page, opts(ratio, false)),
         PAGE_RENDER_TIMEOUT_MS,
         'PAGE_RENDER_TIMEOUT',
       )
     } catch {
       // محاولة ثانية أخف: بلا تضمين خطوط وبدقة أقل — تنجح حيث تعلق الأولى على الأجهزة الضعيفة
       return await withTimeout(
-        toCanvas(page, opts(Math.min(scale, 1.5), true)),
+        toCanvas(page, opts(Math.min(ratio, 1.25), true)),
         PAGE_RENDER_TIMEOUT_MS,
         'PAGE_RENDER_TIMEOUT',
       )
     }
   } finally {
     lastFailedImages = inlined.filter(({ img }) => img.getAttribute('src') === BLANK_PIXEL).length
+    failedImagesTotal += lastFailedImages
     inlined.forEach(({ img, src }) => img.setAttribute('src', src))
   }
 }
@@ -447,6 +454,14 @@ async function rasterizePage(page: HTMLElement, scale = 2): Promise<HTMLCanvasEl
 /** عدد الصور التي تعذّر تضمينها في آخر ورقة — للعرض للمستخدم في رسالة دقيقة */
 let lastFailedImages = 0
 export const failedImagesInLastPage = (): number => lastFailedImages
+
+/**
+ * إجمالي الصور الناقصة في التصدير الأخير.
+ * كانت تُعوَّض ببكسل شفاف **بصمت** فيرى المستخدم تقريراً ناقصاً بلا تفسير؛
+ * الآن تُعرض له رسالة صريحة بعد التصدير (DesignExportMenu).
+ */
+let failedImagesTotal = 0
+export const failedImagesInLastExport = (): number => failedImagesTotal
 
 /** يستبدل مصادر الصور مؤقتاً بـ Base64 ويعيد ما يلزم لاستعادتها.
  *  الصورة التي **تعذّر** جلبها تُستبدل ببكسل شفاف (مع استعادتها لاحقاً كغيرها) كي لا
@@ -470,31 +485,33 @@ async function inlineImages(
       }
       restored.push({ img, src })
       img.setAttribute('src', data)
-      await img.decode().catch(() => undefined)
+      // `decode()` قد لا ينتهي على Safari — مهلة قصيرة ثم نكمل
+      await safeDecode(img)
     }),
   )
   return restored
 }
 
-function canvasToBytes(
+/** يحوّل الـcanvas إلى بايتات — بمهلة ورفض صريح (لا وعد معلّق على iOS) */
+async function canvasToBytes(
   canvas: HTMLCanvasElement,
   type: 'image/png' | 'image/jpeg' = 'image/jpeg',
   quality = 0.92,
 ): Promise<Uint8Array> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      async (blob) => {
-        if (!blob) return reject(new Error('CANVAS_EMPTY'))
-        resolve(new Uint8Array(await blob.arrayBuffer()))
-      },
-      type,
-      quality,
-    )
-  })
+  const blob = await canvasToBlob(canvas, type, quality)
+  return new Uint8Array(await blob.arrayBuffer())
 }
 
 /** رسالة عربية واضحة عند فشل ورقة بعينها */
 function pageError(i: number, e: unknown): Error {
+  if (isTimeout(e)) {
+    const tag = e instanceof TimeoutError ? e.tag : ''
+    return new Error(
+      tag === 'CANVAS_TIMEOUT'
+        ? `الورقة ${i + 1} ثقيلة على ذاكرة الهاتف — قلّل عدد الصور أو صدّر التقرير على حاسوب`
+        : `الورقة ${i + 1} استغرقت وقتاً طويلاً — صغّر الصور أو أعد المحاولة`,
+    )
+  }
   const m = e instanceof Error ? e.message : String(e)
   if (m === 'PAGE_RENDER_TIMEOUT')
     return new Error(`الورقة ${i + 1} استغرقت وقتاً طويلاً — صغّر الصور أو أعد المحاولة`)
@@ -511,13 +528,20 @@ export interface ExportProgress {
   (done: number, total: number): void
 }
 
+/** الملف الناتج — يُعاد للواجهة كي تعرض «مشاركة / حفظ في الملفات» على iOS
+ *  (المسار البديل عندما لا يبدأ `<a download>` على التطبيق المثبَّت). */
+export interface ExportedFile {
+  blob: Blob
+  name: string
+}
+
 /** نقطة الدخول الوحيدة من الواجهة */
 export async function exportDesign(
   format: DesignExportFormat,
   title: string,
   onProgress?: ExportProgress,
   wordData?: () => WordReportData | null,
-): Promise<void> {
+): Promise<ExportedFile | null> {
   const name = designFileName(title, format)
 
   if (format === 'docx') {
@@ -527,11 +551,14 @@ export async function exportDesign(
     const { exportDesignWord } = await import('./design-word')
     const blob = await exportDesignWord(data, onProgress)
     downloadBlob(blob, name)
-    return
+    return { blob, name }
   }
 
   const pages = reportPages()
   if (!pages.length) throw new Error('NO_PAGES')
+  // عدّاد نظيف لكل تصدير كي تكون رسالة «صور ناقصة» دقيقة لهذا التصدير وحده
+  failedImagesTotal = 0
+  lastFailedImages = 0
 
   if (format === 'html') {
     const captured: CapturedPage[] = []
@@ -543,11 +570,11 @@ export async function exportDesign(
     const font = window.getComputedStyle(
       document.getElementById('design-report') ?? document.body,
     ).fontFamily
-    downloadBlob(
-      new Blob([buildStandaloneHtml(title, captured, font)], { type: 'text/html;charset=utf-8' }),
-      name,
-    )
-    return
+    const htmlBlob = new Blob([buildStandaloneHtml(title, captured, font)], {
+      type: 'text/html;charset=utf-8',
+    })
+    downloadBlob(htmlBlob, name)
+    return { blob: htmlBlob, name }
   }
 
   if (format === 'pdf') {
@@ -576,8 +603,9 @@ export async function exportDesign(
       onProgress?.(i + 1, pages.length)
     }
     pdf.setProperties({ title, creator: 'شركة جزيرة الأكارم' })
-    downloadBlob(pdf.output('blob'), name)
-    return
+    const pdfBlob = pdf.output('blob')
+    downloadBlob(pdfBlob, name)
+    return { blob: pdfBlob, name }
   }
 
   // pptx
@@ -599,10 +627,9 @@ export async function exportDesign(
     onProgress?.(i + 1, pages.length)
   }
   const out = await buildPptx(slides, title, new JSZip())
-  downloadBlob(
-    new Blob([out as BlobPart], {
-      type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-    }),
-    name,
-  )
+  const pptxBlob = new Blob([out as BlobPart], {
+    type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  })
+  downloadBlob(pptxBlob, name)
+  return { blob: pptxBlob, name }
 }

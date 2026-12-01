@@ -72,3 +72,47 @@ describe('سلوك Safari مع مصدر فارغ (توثيق العلّة)', () 
     expect(typeof loaded).toBe('boolean')
   })
 })
+
+/* ══════════════════════════════════════════════════════════════════════════
+ *  جولة الفحص الرابعة — قدرة ذاكرة الجهاز
+ *  كان التصدير يستخدم pixelRatio=2 دائماً، فتقرير 26 ورقة يطلب ~299MB على جهاز
+ *  حدّه 200–384MB. الآن الدقة تهبط تلقائياً قبل الوصول إلى الفشل.
+ * ══════════════════════════════════════════════════════════════════════════ */
+import { IOS_MAX_CANVAS_PIXELS, adaptivePixelRatio } from '@features/media/lib/design-export'
+
+describe('adaptivePixelRatio — سقف canvas على iOS', () => {
+  it('الورقة العادية (A4 عند 794×1123) تحصل على الدقة الكاملة 2', () => {
+    expect(adaptivePixelRatio(794, 1123)).toBe(2)
+  })
+
+  it('الورقة الكبيرة تهبط تدريجياً ولا تتجاوز الحدّ مطلقاً', () => {
+    const sizes: Array<[number, number]> = [
+      [1200, 1700],
+      [1588, 2246],
+      [2400, 3400],
+      [3500, 4950],
+    ]
+    for (const [w, h] of sizes) {
+      const r = adaptivePixelRatio(w, h)
+      expect(w * r * (h * r)).toBeLessThanOrEqual(IOS_MAX_CANVAS_PIXELS)
+    }
+  })
+
+  it('لا تنزل تحت 1.25 إلا إذا كان السقف نفسه أقل (الفشل أخطر من نص أصغر)', () => {
+    // عند 5000×7000 يسمح السقف بـ0.69 فقط — نُبقي فوق السقف بمقدار ما يجعل السقف مُلزِماً
+    expect(adaptivePixelRatio(5000, 7000)).toBeLessThanOrEqual(1.25)
+    expect(adaptivePixelRatio(5000, 7000)).toBeGreaterThan(0)
+    // الورقة المعتادة لا تتأثر بهذه الأرضية
+    expect(adaptivePixelRatio(1000, 1400)).toBeGreaterThanOrEqual(1.25)
+  })
+
+  it('مقاييس غير صالحة لا تُنتج NaN أو دقة صفرية', () => {
+    expect(adaptivePixelRatio(0, 0)).toBe(2)
+    expect(adaptivePixelRatio(Number.NaN, 100)).toBe(2)
+    expect(Number.isFinite(adaptivePixelRatio(-5, -5))).toBe(true)
+  })
+
+  it('الدقة المطلوبة أقل من السقف لا تُرفع (لا نُكبّر بلا سبب)', () => {
+    expect(adaptivePixelRatio(794, 1123, 1.5)).toBe(1.5)
+  })
+})

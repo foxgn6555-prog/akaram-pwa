@@ -6,6 +6,8 @@
  * الدوال النقية (حساب القياس، قرار الضغط) مفصولة لتُختبر بلا متصفح.
  */
 
+import { canvasToBlob, createImageBitmapSafe } from '@lib/async/withTimeout'
+
 export const UPLOAD_MAX_EDGE = 2000
 export const UPLOAD_JPEG_QUALITY = 0.85
 /** تحت هذا الحجم وبأبعاد ضمن الحد لا نعيد الترميز (نتجنب خسارة جودة بلا فائدة) */
@@ -38,7 +40,10 @@ export async function compressImage(file: File, maxEdge = UPLOAD_MAX_EDGE, quali
   if (typeof window === 'undefined' || typeof createImageBitmap !== 'function' || !file.type.startsWith('image/')) return file
   let bitmap: ImageBitmap | null = null
   try {
-    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' } as ImageBitmapOptions)
+    // مهلة صريحة: `createImageBitmap` على Safari قد لا ينتهي لصورة 48MP/HEIC
+    // فيتعلّق الرفع كله بلا رسالة — عند الفشل نرفع الأصل كما هو.
+    bitmap = await createImageBitmapSafe(file, { imageOrientation: 'from-image' } as ImageBitmapOptions)
+    if (!bitmap) return file
     if (!shouldRecompress(file, bitmap.width, bitmap.height, maxEdge)) return file
     const { width, height } = targetSize(bitmap.width, bitmap.height, maxEdge)
     const canvas = document.createElement('canvas')
@@ -47,7 +52,8 @@ export async function compressImage(file: File, maxEdge = UPLOAD_MAX_EDGE, quali
     const ctx = canvas.getContext('2d')
     if (!ctx) return file
     ctx.drawImage(bitmap, 0, 0, width, height)
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
+    // `toBlob` قد لا يستدعي الـcallback إطلاقاً على iOS ⇒ مهلة + رفض صريح
+    const blob = await canvasToBlob(canvas, 'image/jpeg', quality).catch(() => null)
     if (!blob || blob.size === 0) return file
     // إن لم يُفِد الضغط (ملف صغير أصلاً) نُبقي الأصل
     if (blob.size >= file.size && !targetSize(bitmap.width, bitmap.height, maxEdge).scaled) return file

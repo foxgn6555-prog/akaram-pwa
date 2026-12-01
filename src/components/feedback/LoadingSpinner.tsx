@@ -8,5 +8,5 @@ export function LoadingSpinner({ fullScreen = false, label = 'جارٍ التح�
   )
 
   if (!fullScreen) return spinner
-  return <div className="flex min-h-screen items-center justify-center">{spinner}</div>
+  return <div className="flex min-h-full items-center justify-center">{spinner}</div>
 }

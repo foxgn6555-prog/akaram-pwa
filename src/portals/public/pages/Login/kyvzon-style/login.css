@@ -68,3 +68,28 @@
     linear-gradient(90deg, rgba(255, 255, 255, 0.5) 1px, transparent 1px);
   background-size: 56px 56px;
 }
+
+/* ── شاشة الدخول ثابتة على iPhone (شكوى: السحب نحو اليمين يُخرج من التسجيل) ──
+   أنماط صريحة لا كلاسات Tailwind: ترتيب الأدوات قد يُبطل أحدها (وقع سابقاً في هذا المشروع).
+   clip لا ينشئ حاوية تمرير ⇒ لا مطّ زجاجي؛ والتمرير لـ .ak-scroll-area وحدها. */
+.ak-fixed-screen {
+  overflow: hidden;
+  overflow: clip;
+  overscroll-behavior: none;
+  touch-action: pan-y pinch-zoom;
+  max-width: 100%;
+}
+.ak-scroll-area {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y pinch-zoom;
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-aurora-blob,
+  .login-glass-card,
+  .login-shimmer-btn {
+    animation: none !important;
+  }
+}

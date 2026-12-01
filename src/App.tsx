@@ -8,6 +8,7 @@ import { ErrorBoundary } from '@components/feedback/ErrorBoundary'
 import { OfflineBanner } from '@components/feedback/OfflineBanner'
 import { OfflineReadyBanner, UpdateBanner } from '@features/pwa/PwaBanners'
 import { startSessionWatch } from '@features/auth/session-watch'
+import { installIOSSwipeGuard } from '@features/pwa/ios-swipe-guard'
 import { ShiftRegistryLoader } from '@features/hr-shifts/hooks'
 import { SectorsRegistryLoader } from '@features/sectors/labels'   // 00394: القطاعات من القاعدة
 import './i18n'
@@ -15,6 +16,9 @@ import './i18n'
 export default function App() {
   // 00312: انتهاء الجلسة أثناء العمل داخل بوابة → تسجيل الدخول فوراً
   useEffect(() => startSessionWatch(router), [])
+  // iOS مثبَّتاً: السحب من الحافة كان يُخرج من الشاشة (شاشة الدخول خصوصاً).
+  // لا يتدخل إلا على أول مدخل في التاريخ (idx === 0) — انظر ios-swipe-guard.ts
+  useEffect(() => installIOSSwipeGuard(), [])
   // ٣-هـ: إشارة الإقلاع الناجح لحارس الإقلاع — تُرفع بعد التركيب الفعلي لا قبله،
   // فلو انهار React وبقي <div id="root"> فارغاً يبقى الحارس قادراً على الاسترداد.
   useEffect(() => {

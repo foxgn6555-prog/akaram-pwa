@@ -22,3 +22,29 @@
 
 .portal-shell { background: var(--portal-bg); }
 .portal-accent { color: var(--portal-color); }
+
+/**
+ * شريط الحالة الشفاف على iOS (black-translucent) — الطبقة التي تُرى تحت الساعة.
+ * بلا هذه الطبقة تظهر خلفية القوقعة الفاتحة (#f5f8fa/#fffbeb) فتبدو «بيضاء» مجدداً.
+ * الارتفاع calc(base + env): الـinset قد تكون 0 (الوضع الأفقي/بعض الإصدارات).
+ */
+.portal-status-strip {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: calc(0.5rem + env(safe-area-inset-top, 0px));
+  background: var(--portal-color, #005f8d);
+  z-index: 40;
+  pointer-events: none;
+}
+
+/* شاشة الدخول: لا كلاس portal-* عليها، فتحتاج لونها الافتراضي (أزرق الأكارم الداكن) */
+.login-status-strip {
+  --portal-color: #041936;
+}
+
+@media (prefers-color-scheme: dark) {
+  .portal-status-strip {
+    filter: brightness(0.82);
+  }
+}
