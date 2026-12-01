@@ -145,12 +145,17 @@ describe('شريط الحالة — بلا black-translucent، ولون لكل �
     expect(shell).not.toContain('pt-[calc(0.5rem+env(safe-area-inset-top))]')
   })
 
-  it('كل شاشة تضبط لون شريط حالتها بنفسها', () => {
-    expect(read('src/components/layout/AppShell.tsx')).toContain('useStatusBar(STATUS_BAR_COLOR.portal)')
-    expect(read('src/portals/public/pages/Login/LoginPage.tsx')).toContain('useStatusBar(STATUS_BAR_COLOR.auth)')
-    expect(read('src/portals/public/pages/Citizen/CitizenPortalPage.tsx')).toContain('useStatusBar(STATUS_BAR_COLOR.citizen)')
-    expect(read('src/portals/public/pages/ForgotPassword/ForgotPassword.tsx')).toContain('useStatusBar(STATUS_BAR_COLOR.auth)')
-    expect(read('src/portals/public/pages/ResetPassword/ResetPassword.tsx')).toContain('useStatusBar(STATUS_BAR_COLOR.auth)')
+  it('كل شاشة تضبط لون شريط حالتها ولون لوحة صفحتها', () => {
+    expect(read('src/components/layout/AppShell.tsx')).toContain('useStatusBar(STATUS_BAR_COLOR.portal, PAGE_CANVAS_COLOR.portal)')
+    expect(read('src/portals/public/pages/Login/LoginPage.tsx')).toContain('useStatusBar(STATUS_BAR_COLOR.auth, PAGE_CANVAS_COLOR.auth)')
+    expect(read('src/portals/public/pages/Citizen/CitizenPortalPage.tsx')).toContain('useStatusBar(STATUS_BAR_COLOR.citizen, PAGE_CANVAS_COLOR.citizen)')
+    expect(read('src/portals/public/pages/ForgotPassword/ForgotPassword.tsx')).toContain('useStatusBar(STATUS_BAR_COLOR.auth, PAGE_CANVAS_COLOR.auth)')
+    expect(read('src/portals/public/pages/ResetPassword/ResetPassword.tsx')).toContain('useStatusBar(STATUS_BAR_COLOR.auth, PAGE_CANVAS_COLOR.auth)')
+  })
+
+  it('لوحة الصفحة (ذيل الشاشة) ملوّنة في CSS كخط أساس', () => {
+    // iOS يرسم منطقة زر الإيماءات بلون لوحة html، وقِيس rgb(244,248,251) = السطح
+    expect(read('src/styles/globals.css')).toMatch(/html\s*\{\s*background-color:\s*var\(--color-surface\)/)
   })
 
   it('لا لون شريط حالة سداسي مكتوب في مكوّن — المصدر الوحيد هو status-bar.ts', () => {

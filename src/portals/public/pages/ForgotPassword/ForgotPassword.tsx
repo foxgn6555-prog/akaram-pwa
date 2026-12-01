@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router'
 import PublicLoginSupport from '../Login/PublicLoginSupport'
 import PublicBrandHeader from '../../components/PublicBrandHeader'
 import { useStatusBar } from '@lib/ui/useStatusBar'
-import { STATUS_BAR_COLOR } from '@lib/ui/status-bar'
+import { PAGE_CANVAS_COLOR, STATUS_BAR_COLOR } from '@lib/ui/status-bar'
 
 /** لا يوجد رابط استعادة ذاتي للموظفين؛ يفتح طلباً للدعم بعد التحقق الهاتفي. */
 export default function ForgotPassword() {
@@ -12,7 +12,7 @@ export default function ForgotPassword() {
   const [supportOpen, setSupportOpen] = useState(false)
   useEffect(() => { document.title = 'جزيرة الأكارم — استعادة كلمة المرور' }, [])
   // شريط الحالة: كحلي مطابق للخلفية الداكنة (bg-slate-950)
-  useStatusBar(STATUS_BAR_COLOR.auth)
+  useStatusBar(STATUS_BAR_COLOR.auth, PAGE_CANVAS_COLOR.auth)
   return (
     // min-h-full لا min-h-screen: #root مقفول بارتفاع 100dvh، و100vh كان يتجاوز الشاشة
     // على iPhone (شريط العنوان) فتظهر الصفحة «أطول من الشاشة» وتُصبح قابلة للسحب.
