@@ -90,8 +90,8 @@ export function AppShell({ portal }: AppShellProps) {
 
   return (
     <div className={clsx(theme.themeClass, 'portal-shell relative isolate flex h-full min-h-0 w-full gap-2 overflow-hidden pt-[calc(0.5rem+env(safe-area-inset-top))]')}>
-      {/* شريط الحالة الشفاف على iOS: يملأ منطقة الساعة بلون هوية البوابة بدل الخلفية
-          الفاتحة التي كانت تبدو «بيضاء» — انظر src/styles/portals.css.
+      {/* منطقة الحالة على iOS: بنفس خلفية الهيدر الأبيض فساعة النظام تذوب فيه
+          (لون هوية البوابة كان يظهر شريطاً بنفسجياً بارزاً) — انظر src/styles/portals.css.
           calc(base + env) لأن الـinset قد تكون 0 (الوضع الأفقي). */}
       <div aria-hidden="true" className="portal-status-strip" data-testid="portal-status-strip" />
       {/* 00413: قفل الخمول — لا يرسم شيئًا إلا في البوابتين الحسّاستين (المالية · /admin) */}
@@ -116,6 +116,8 @@ export function AppShell({ portal }: AppShellProps) {
         {/* 00417: تذكير كل 30 يومًا — يظهر التذكير الأمني غير المقروء أعلى المحتوى */}
         <ActivityReminderBanner />
         <Header portal={portal} />
+        {/* توقيع هوية البوابة: خط رفيع أسفل الهيدر (كان شريطاً عريضاً فوق الشاشة) */}
+        <div aria-hidden="true" className="portal-accent-line" data-testid="portal-accent-line" />
         <main
           id="app-main-content"
           tabIndex={-1}
