@@ -90,9 +90,9 @@ export function AppShell({ portal }: AppShellProps) {
 
   return (
     <div className={clsx(theme.themeClass, 'portal-shell relative isolate flex h-full min-h-0 w-full gap-2 overflow-hidden pt-[calc(0.5rem+env(safe-area-inset-top))]')}>
-      {/* شريط الحالة الشفاف على iOS (black-translucent): يملأ منطقة الساعة بلون هوية
-          البوابة بدل الخلفية الفاتحة التي كانت تبدو «بيضاء» — انظر portals.css.
-          calc(base + env) لا env وحدها: الـinset قد تكون 0 في الوضع الأفقي. */}
+      {/* شريط الحالة الشفاف على iOS: يملأ منطقة الساعة بلون هوية البوابة بدل الخلفية
+          الفاتحة التي كانت تبدو «بيضاء» — انظر src/styles/portals.css.
+          calc(base + env) لأن الـinset قد تكون 0 (الوضع الأفقي). */}
       <div aria-hidden="true" className="portal-status-strip" data-testid="portal-status-strip" />
       {/* 00413: قفل الخمول — لا يرسم شيئًا إلا في البوابتين الحسّاستين (المالية · /admin) */}
       <SessionTimeout enabled={idleLock} />

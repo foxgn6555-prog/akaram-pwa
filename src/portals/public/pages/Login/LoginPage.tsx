@@ -25,9 +25,7 @@ export default function LoginPage() {
   const login = useLogin()
 
   // V-25: عنوان التبويب يخصّ الصفحة (كان ثابتاً من index.html)
-  useEffect(() => {
-    document.title = 'جزيرة الأكارم — تسجيل الدخول'
-  }, [])
+  useEffect(() => { document.title = 'جزيرة الأكارم — تسجيل الدخول' }, [])
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPass, setShowPass] = useState(false)
@@ -158,158 +156,146 @@ export default function LoginPage() {
 
   return (
     <div
-      // الشاشة «ثابتة»: clip لا ينشئ حاوية تمرير (فلا مطّ زجاجي على iOS)، والحاوية
-      // الوحيدة القابلة للتمرير هي login-scroll أدناه. السحب الأفقي/الرأسي خارجها محجوب.
+      // الشاشة «ثابتة»: clip لا ينشئ حاوية تمرير (فلا مطّ زجاجي على iOS)، والوحيدة
+      // القابلة للتمرير هي login-scroll أدناه. الأنماط في kyvzon-style/login.css.
       className="ak-fixed-screen relative h-full min-h-0 touch-pan-y"
       dir="rtl"
       data-testid="login-page"
     >
-      {/* شريط الحالة الشفاف (black-translucent): شاشة الدخول داكنة أصلاً، وهذه الطبقة
-          تضمن لوناً ثابتاً خلف ساعة iOS حتى فوق كرات Aurora المتحركة. */}
-      <div
-        aria-hidden="true"
-        className="login-status-strip portal-status-strip"
-        data-testid="login-status-strip"
-      />
+      {/* شريط الحالة الشفاف (black-translucent): طبقة ثابتة خلف ساعة iOS,
+          لا تتأثر بكرات Aurora المتحركة تحتها. */}
+      <div aria-hidden="true" className="login-status-strip portal-status-strip" data-testid="login-status-strip" />
       {/* الخلفية خارج منطقة التمرير: لا تتحرك مع النموذج ولا تُنشئ فجوة بيضاء. */}
       <LoginBackground />
       {/* غلاف قابل للتمرير: لوحة المفاتيح على الموبايل لا تقصّ البطاقة، والتصميم الزجاجي كما هو.
-          `overscroll-contain` يمنع سلسلة السحب إلى المستند، و`touch-pan-y` يمنع السحب الأفقي
-          الذي كان يجعل الشاشة «تتحرك» عند السحب نحو اليمين. */}
+          ak-scroll-area = overscroll-contain + touch-pan-y (يمنع السحب الأفقي «تحريك الشاشة»). */}
       <div
         data-testid="login-scroll"
         className="ak-scroll-area relative z-10 h-full overflow-y-auto overflow-x-hidden touch-pan-y"
       >
-        <div className="flex min-h-full items-center justify-center p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] max-sm:items-start max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-sm:pt-[calc(1.5rem+env(safe-area-inset-top))]">
-          {/* البطاقة الزجاجية */}
-          <div className="login-glass-card relative w-full max-w-md">
-            <div className="relative bg-white/10 backdrop-blur-2xl rounded-3xl border border-white/20 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.5)] overflow-hidden">
-              <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent" />
+      <div className="flex min-h-full items-center justify-center p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] max-sm:items-start max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-sm:pt-[calc(1.5rem+env(safe-area-inset-top))]">
+      {/* البطاقة الزجاجية */}
+      <div className="login-glass-card relative w-full max-w-md">
+        <div className="relative bg-white/10 backdrop-blur-2xl rounded-3xl border border-white/20 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.5)] overflow-hidden">
+          <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent" />
 
-              {/* الرأس — شعار جزيرة الأكارم */}
-              <div className="px-5 pt-8 pb-6 text-center sm:px-8 sm:pt-10 sm:pb-7">
-                <div className="inline-flex items-center justify-center w-20 h-20 mb-3 sm:w-24 sm:h-24 sm:mb-4">
-                  <img
-                    src="/icons/logo.png"
-                    alt="شعار جزيرة الأكارم"
-                    width={96}
-                    height={96}
-                    className="w-20 h-20 object-contain drop-shadow-[0_8px_20px_rgba(0,95,141,0.6)] sm:w-24 sm:h-24"
-                  />
-                </div>
-                <h1 className="text-xl font-black text-white mb-1 sm:text-2xl">جزيرة الأكارم</h1>
-                <p className="text-[#7fc0df]/80 text-xs font-medium sm:text-sm">
-                  النظام الإلكتروني لإدارة شركة البلدية
+          {/* الرأس — شعار جزيرة الأكارم */}
+          <div className="px-5 pt-8 pb-6 text-center sm:px-8 sm:pt-10 sm:pb-7">
+            <div className="inline-flex items-center justify-center w-20 h-20 mb-3 sm:w-24 sm:h-24 sm:mb-4">
+              <img
+                src="/icons/logo.png"
+                alt="شعار جزيرة الأكارم"
+                width={96}
+                height={96}
+                className="w-20 h-20 object-contain drop-shadow-[0_8px_20px_rgba(0,95,141,0.6)] sm:w-24 sm:h-24"
+              />
+            </div>
+            <h1 className="text-xl font-black text-white mb-1 sm:text-2xl">جزيرة الأكارم</h1>
+            <p className="text-[#7fc0df]/80 text-xs font-medium sm:text-sm">
+              النظام الإلكتروني لإدارة شركة البلدية
+            </p>
+          </div>
+
+          {/* جسم النموذج */}
+          <div className="px-5 pb-7 sm:px-8 sm:pb-9">
+            <p className="text-white/60 text-center text-sm mb-6">
+              سجّل دخولك إلى بوابة الموظفين
+            </p>
+
+            <LoginForm
+              email={email}
+              password={password}
+              showPass={showPass}
+              loading={loading}
+              isLocked={locked}
+              error={error}
+              success={success}
+              lockoutMinutes={lockoutMinutes}
+              lockoutSeconds={lockoutSeconds}
+              onEmailChange={handleEmailChange}
+              onPasswordChange={handlePasswordChange}
+              onToggleShowPass={handleToggleShowPass}
+              onSubmit={handleSubmit}
+            />
+            {conflict && (
+              <div
+                data-testid="session-conflict"
+                role="alert"
+                className="mt-4 rounded-2xl border border-amber-400/40 bg-amber-400/10 p-4 text-start"
+              >
+                <p className="text-sm font-black text-amber-100">الحساب مفتوح على جهاز آخر</p>
+                <p className="mt-1 text-[11px] leading-5 text-amber-100/80">
+                  الحد المسموح: {conflict.max ?? 1} جهاز · الجلسات النشطة: {conflict.active ?? 1}
+                  {conflict.list[0]?.ip ? ` · آخر جهاز: ${conflict.list[0].ip}` : ''}
                 </p>
-              </div>
-
-              {/* جسم النموذج */}
-              <div className="px-5 pb-7 sm:px-8 sm:pb-9">
-                <p className="text-white/60 text-center text-sm mb-6">
-                  سجّل دخولك إلى بوابة الموظفين
+                <p className="mt-1 text-[11px] leading-5 text-amber-100/60">
+                  «الانتقال» يُنهي الجلسة السابقة في الخادم فوراً ويفتح الحساب على هذا الجهاز.
                 </p>
-
-                <LoginForm
-                  email={email}
-                  password={password}
-                  showPass={showPass}
-                  loading={loading}
-                  isLocked={locked}
-                  error={error}
-                  success={success}
-                  lockoutMinutes={lockoutMinutes}
-                  lockoutSeconds={lockoutSeconds}
-                  onEmailChange={handleEmailChange}
-                  onPasswordChange={handlePasswordChange}
-                  onToggleShowPass={handleToggleShowPass}
-                  onSubmit={handleSubmit}
-                />
-                {conflict && (
-                  <div
-                    data-testid="session-conflict"
-                    role="alert"
-                    className="mt-4 rounded-2xl border border-amber-400/40 bg-amber-400/10 p-4 text-start"
-                  >
-                    <p className="text-sm font-black text-amber-100">الحساب مفتوح على جهاز آخر</p>
-                    <p className="mt-1 text-[11px] leading-5 text-amber-100/80">
-                      الحد المسموح: {conflict.max ?? 1} جهاز · الجلسات النشطة:{' '}
-                      {conflict.active ?? 1}
-                      {conflict.list[0]?.ip ? ` · آخر جهاز: ${conflict.list[0].ip}` : ''}
+                {conflict.requiresCode && (
+                  <div className="mt-3">
+                    <p className="text-[11px] leading-5 text-amber-100/90">
+                      هذا حساب حسّاس. افتح «أجهزتي» على جهازك الحالي ← «السماح بجهاز جديد»، ثم أدخل الرمز هنا.
                     </p>
-                    <p className="mt-1 text-[11px] leading-5 text-amber-100/60">
-                      «الانتقال» يُنهي الجلسة السابقة في الخادم فوراً ويفتح الحساب على هذا الجهاز.
-                    </p>
-                    {conflict.requiresCode && (
-                      <div className="mt-3">
-                        <p className="text-[11px] leading-5 text-amber-100/90">
-                          هذا حساب حسّاس. افتح «أجهزتي» على جهازك الحالي ← «السماح بجهاز جديد»، ثم
-                          أدخل الرمز هنا.
-                        </p>
-                        <input
-                          data-testid="device-code"
-                          inputMode="numeric"
-                          autoComplete="one-time-code"
-                          maxLength={6}
-                          value={deviceCode}
-                          onChange={(e) =>
-                            setDeviceCode(e.target.value.replace(/\D/g, '').slice(0, 6))
-                          }
-                          placeholder="000000"
-                          dir="ltr"
-                          className="mt-2 h-11 w-full rounded-xl border border-amber-300/40 bg-white/10 px-3 text-center text-lg font-black tracking-[0.4em] text-white placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-amber-300"
-                        />
-                      </div>
-                    )}
-                    <button
-                      type="button"
-                      data-testid="session-switch"
-                      disabled={
-                        loading ||
-                        (conflict.requiresCode === true && deviceCode.trim().length !== 6)
-                      }
-                      onClick={() => void handleSwitchDevice()}
-                      className="mt-3 h-10 w-full rounded-xl bg-amber-500 px-4 text-sm font-black text-slate-900 transition hover:bg-amber-400 disabled:opacity-50"
-                    >
-                      إنهاء الجلسة السابقة والانتقال إلى هذا الجهاز
-                    </button>
+                    <input
+                      data-testid="device-code"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      value={deviceCode}
+                      onChange={(e) => setDeviceCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="000000"
+                      dir="ltr"
+                      className="mt-2 h-11 w-full rounded-xl border border-amber-300/40 bg-white/10 px-3 text-center text-lg font-black tracking-[0.4em] text-white placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-amber-300"
+                    />
                   </div>
                 )}
                 <button
                   type="button"
-                  onClick={() => navigate('/forgot-password')}
-                  aria-label="مساعدة تسجيل الدخول والتواصل مع الدعم"
-                  className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/5 px-4 py-3 text-sm font-semibold text-white/75 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
+                  data-testid="session-switch"
+                  disabled={loading || (conflict.requiresCode === true && deviceCode.trim().length !== 6)}
+                  onClick={() => void handleSwitchDevice()}
+                  className="mt-3 h-10 w-full rounded-xl bg-amber-500 px-4 text-sm font-black text-slate-900 transition hover:bg-amber-400 disabled:opacity-50"
                 >
-                  <Headphones size={17} aria-hidden="true" />
-                  <span>مساعدة تسجيل الدخول والتواصل مع الدعم</span>
+                  إنهاء الجلسة السابقة والانتقال إلى هذا الجهاز
                 </button>
               </div>
-            </div>
-
-            {/* شريط الثقة */}
-            <div className="flex items-center justify-center gap-5 mt-6 text-white/50 text-xs font-semibold">
-              <span className="flex items-center gap-1.5">
-                <Lock size={13} className="text-[#4db8e8]" />
-                مشفّر
-              </span>
-              <span className="w-1 h-1 rounded-full bg-white/20" />
-              <span className="flex items-center gap-1.5">
-                <Zap size={13} className="text-[#4db8e8]" />
-                سريع
-              </span>
-              <span className="w-1 h-1 rounded-full bg-white/20" />
-              <span className="flex items-center gap-1.5">
-                <ShieldCheck size={13} className="text-[#4db8e8]" />
-                موثوق
-              </span>
-            </div>
-
-            {/* 00349 B: تثبيت التطبيق — يختفي حين يعمل مثبّتاً */}
-            <div className="mt-4 flex justify-center">
-              <InstallAppButton tone="light" />
-            </div>
+            )}
+            <button
+              type="button"
+              onClick={() => navigate('/forgot-password')}
+              aria-label="مساعدة تسجيل الدخول والتواصل مع الدعم"
+              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/5 px-4 py-3 text-sm font-semibold text-white/75 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
+            >
+              <Headphones size={17} aria-hidden="true" />
+              <span>مساعدة تسجيل الدخول والتواصل مع الدعم</span>
+            </button>
           </div>
         </div>
+
+        {/* شريط الثقة */}
+        <div className="flex items-center justify-center gap-5 mt-6 text-white/50 text-xs font-semibold">
+          <span className="flex items-center gap-1.5">
+            <Lock size={13} className="text-[#4db8e8]" />
+            مشفّر
+          </span>
+          <span className="w-1 h-1 rounded-full bg-white/20" />
+          <span className="flex items-center gap-1.5">
+            <Zap size={13} className="text-[#4db8e8]" />
+            سريع
+          </span>
+          <span className="w-1 h-1 rounded-full bg-white/20" />
+          <span className="flex items-center gap-1.5">
+            <ShieldCheck size={13} className="text-[#4db8e8]" />
+            موثوق
+          </span>
+        </div>
+
+        {/* 00349 B: تثبيت التطبيق — يختفي حين يعمل مثبّتاً */}
+        <div className="mt-4 flex justify-center">
+          <InstallAppButton tone="light" />
+        </div>
+      </div>
+      </div>
       </div>
     </div>
   )

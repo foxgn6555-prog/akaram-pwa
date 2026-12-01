@@ -6,56 +6,29 @@
  */
 
 @keyframes login-aurora-1 {
-  0%,
-  100% {
-    transform: translate(0, 0) scale(1);
-  }
-  33% {
-    transform: translate(40px, -30px) scale(1.1);
-  }
-  66% {
-    transform: translate(-30px, 20px) scale(0.95);
-  }
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33% { transform: translate(40px, -30px) scale(1.1); }
+  66% { transform: translate(-30px, 20px) scale(0.95); }
 }
 
 @keyframes login-aurora-2 {
-  0%,
-  100% {
-    transform: translate(0, 0) scale(1);
-  }
-  50% {
-    transform: translate(-50px, 30px) scale(1.15);
-  }
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(-50px, 30px) scale(1.15); }
 }
 
 @keyframes login-aurora-3 {
-  0%,
-  100% {
-    transform: translate(0, 0) scale(0.9);
-  }
-  50% {
-    transform: translate(30px, 40px) scale(1.05);
-  }
+  0%, 100% { transform: translate(0, 0) scale(0.9); }
+  50% { transform: translate(30px, 40px) scale(1.05); }
 }
 
 @keyframes login-slide-up {
-  from {
-    opacity: 0;
-    transform: translateY(24px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes login-shimmer {
-  from {
-    background-position: -200% 0;
-  }
-  to {
-    background-position: 200% 0;
-  }
+  from { background-position: -200% 0; }
+  to { background-position: 200% 0; }
 }
 
 .login-aurora-blob {
@@ -96,18 +69,9 @@
   background-size: 56px 56px;
 }
 
-/**
- * ════════════════════════════════════════════════════════════════════
- *  شاشة الدخول «ثابتة» على iPhone (شكوى: الشاشة تتحرك/تخرج عند السحب)
- * ════════════════════════════════════════════════════════════════════
- * الأنماط هنا صريحة لا على كلاسات Tailwind، لأن ترتيب الأدوات قد يُبطل أحدها
- * (وقع فعلاً سابقاً في هذا المشروع مع كلاسات العرض المتعارضة).
- *
- *  · `overflow: clip` على الشاشة: لا حاوية تمرير ⇒ لا «مطّ» زجاجي على iOS.
- *  · `overscroll-behavior: contain` على منطقة التمرير: سحب المحتوى لا يُسلسل
- *    إلى المستند فلا تُحرَّك الصفحة تحته.
- *  · `touch-action: pan-y`: السحب الأفقي لا يحرّك الشاشة إطلاقاً؛ الرأسي يعمل.
- */
+/* ── شاشة الدخول ثابتة على iPhone (شكوى: السحب نحو اليمين يُخرج من التسجيل) ──
+   أنماط صريحة لا كلاسات Tailwind: ترتيب الأدوات قد يُبطل أحدها (وقع سابقاً في هذا المشروع).
+   clip لا ينشئ حاوية تمرير ⇒ لا مطّ زجاجي؛ والتمرير لـ .ak-scroll-area وحدها. */
 .ak-fixed-screen {
   overflow: hidden;
   overflow: clip;
@@ -115,7 +79,6 @@
   touch-action: pan-y pinch-zoom;
   max-width: 100%;
 }
-
 .ak-scroll-area {
   overflow-y: auto;
   overflow-x: hidden;
@@ -123,8 +86,6 @@
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y pinch-zoom;
 }
-
-/* احترام تفضيل تقليل الحركة: كرات Aurora والشبكة تبقى ثابتة (أخف على البطارية و«أهدأ») */
 @media (prefers-reduced-motion: reduce) {
   .login-aurora-blob,
   .login-glass-card,

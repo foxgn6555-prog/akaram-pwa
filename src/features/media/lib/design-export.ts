@@ -14,7 +14,7 @@
 import { buildPptx, type SlidePart } from '@lib/pptx/complaintPptx'
 import type { WordReportData } from './design-word'
 import { saveBlob } from '@lib/export/download'
-// حُرّاس زمنيون: كل انتظار في هذا الملف يجب أن يكون له نهاية — انظر شرح §١١-ب
+// حُرّاس زمنيون: كل انتظار في هذا الملف يجب أن يكون له نهاية (انظر §١١-ب في تقرير الفحص)
 import {
   canvasToBlob,
   createImageBitmapSafe,
@@ -338,7 +338,7 @@ async function shrinkBlob(blob: Blob, maxEdge: number): Promise<Blob | null> {
     return null
   let bmp: ImageBitmap | null = null
   try {
-    // مهلة صريحة: فك ترميز صورة كبيرة/HEIC على Safari قد لا ينتهي أبداً (§١١-ب ①)
+    // مهلة صريحة: فك ترميز صورة كبيرة/HEIC على Safari قد لا ينتهي أبداً
     bmp = await createImageBitmapSafe(blob)
     if (!bmp) return null
     const edge = Math.max(bmp.width, bmp.height)
@@ -352,7 +352,7 @@ async function shrinkBlob(blob: Blob, maxEdge: number): Promise<Blob | null> {
     ctx.fillStyle = '#ffffff'
     ctx.fillRect(0, 0, canvas.width, canvas.height)
     ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height)
-    // `canvas.toBlob` قد لا يستدعي الـcallback إطلاقاً على iOS (§١١-ب ②) — مهلة ورفض صريح
+    // `canvas.toBlob` قد لا يستدعي الـcallback إطلاقاً على iOS — مهلة + رفض صريح
     return await canvasToBlob(canvas, 'image/jpeg', 0.86)
   } catch {
     return null
@@ -379,28 +379,19 @@ const BLANK_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAAL
 
 export const PAGE_RENDER_TIMEOUT_MS = 45_000
 
-/**
- * حدّ أبعاد الـcanvas على iOS (Safari لا يُنشئ لوحة تتجاوز ~16.7 مليون بكسل ⇒ 4096×4096).
- * تجاوزه لا يرفض الوعد بل يُنتج لوحة فارغة/يفشل الترميز. نحسب السقف مسبقاً ونهبط بالدقة
- * تلقائياً بدل الوصول إلى الفشل.
- */
+/** سقف أبعاد الـcanvas على iOS (~16.7M بكسل ⇒ 4096×4096). تجاوزه يُنتج لوحة فارغة أو فشل ترميز. */
 export const IOS_MAX_CANVAS_PIXELS = 16_777_216
 
 /**
- * أفضل دقة رسم ممكنة لورقة بعرض/ارتفاع معروفين دون تجاوز قدرة الجهاز.
- *  · الدقة المرغوبة 2 (مطابقة للطباعة) — تُخفَّض تدريجياً عند الحاجة.
- *  · الأرضية 1.25 حتى لا يصير النص غير مقروء؛ إن لم تكفِ نُرجع الأرضية ويظهر
- *    خطأ الذاكرة برسالة عربية صريحة بدل تعليق.
+ * أفضل دقة رسم لورقة معروفة الأبعاد دون تجاوز قدرة الجهاز.
+ * تُخفَّض تدريجياً بدل الوصول إلى فشل ذاكرة (كان pixelRatio=2 دائماً).
+ * الأرضية 1.25 للوضوح، لكن **لا تتجاوز السقف أبداً**: تجاوز السقف يعني فشل التصدير كله.
  */
 export function adaptivePixelRatio(width: number, height: number, desired = 2): number {
   const px = Math.max(1, width) * Math.max(1, height)
   if (!Number.isFinite(px) || px <= 0) return desired
   const maxRatio = Math.sqrt(IOS_MAX_CANVAS_PIXELS / px)
-  const ratio = Math.min(desired, maxRatio)
-  // تقريب لأسفل بخانتين كي لا نتجاوز الحدّ بالتقريب
-  const rounded = Math.floor(ratio * 100) / 100
-  // الأرضية 1.25 للوضوح — **لكن لا تتجاوز السقف أبداً**: تجاوز سقف الأبعاد يعني
-  // لوحة فارغة أو فشل ترميز (أي فشل التصدير كله)، وهو أسوأ من نص أصغر قليلاً.
+  const rounded = Math.floor(Math.min(desired, maxRatio) * 100) / 100
   return Math.max(Math.min(1.25, maxRatio), rounded)
 }
 
@@ -466,9 +457,8 @@ export const failedImagesInLastPage = (): number => lastFailedImages
 
 /**
  * إجمالي الصور الناقصة في التصدير الأخير.
- * المشكلة التي يعالجها: كانت الصور الناقصة تُعوَّض ببكسل شفاف **بصمت**، فيرى
- * المستخدم تقريراً ناقصاً ولا يعرف السبب. الآن تُجمَع وتُعرض له رسالة صريحة بعد
- * انتهاء التصدير (انظر DesignExportMenu).
+ * كانت تُعوَّض ببكسل شفاف **بصمت** فيرى المستخدم تقريراً ناقصاً بلا تفسير؛
+ * الآن تُعرض له رسالة صريحة بعد التصدير (DesignExportMenu).
  */
 let failedImagesTotal = 0
 export const failedImagesInLastExport = (): number => failedImagesTotal
@@ -495,14 +485,14 @@ async function inlineImages(
       }
       restored.push({ img, src })
       img.setAttribute('src', data)
-      // `decode()` قد لا ينتهي على Safari (§١١-ب ④) — مهلة قصيرة ثم نكمل
+      // `decode()` قد لا ينتهي على Safari — مهلة قصيرة ثم نكمل
       await safeDecode(img)
     }),
   )
   return restored
 }
 
-/** يحوّل الـcanvas إلى بايتات — بمهلة ورفض صريح عند الفشل (لا وعد معلّق على iOS) */
+/** يحوّل الـcanvas إلى بايتات — بمهلة ورفض صريح (لا وعد معلّق على iOS) */
 async function canvasToBytes(
   canvas: HTMLCanvasElement,
   type: 'image/png' | 'image/jpeg' = 'image/jpeg',
@@ -514,7 +504,6 @@ async function canvasToBytes(
 
 /** رسالة عربية واضحة عند فشل ورقة بعينها */
 function pageError(i: number, e: unknown): Error {
-  // انتهت المهلة (لا فشل حقيقي): الرسالة تُشرح للمستخدم بدل رمي وسم تقني
   if (isTimeout(e)) {
     const tag = e instanceof TimeoutError ? e.tag : ''
     return new Error(
@@ -524,7 +513,7 @@ function pageError(i: number, e: unknown): Error {
     )
   }
   const m = e instanceof Error ? e.message : String(e)
-  if (m === 'PAGE_RENDER_TIMEOUT' || m === 'CANVAS_TIMEOUT' || m === 'CANVAS_EMPTY')
+  if (m === 'PAGE_RENDER_TIMEOUT')
     return new Error(`الورقة ${i + 1} استغرقت وقتاً طويلاً — صغّر الصور أو أعد المحاولة`)
   // فشل الذاكرة على iPhone: Canvas بلا أبعاد صالحة
   if (/InvalidStateError|IndexSizeError|out of memory|Canvas.*(too large|memory)/i.test(m))
@@ -539,10 +528,8 @@ export interface ExportProgress {
   (done: number, total: number): void
 }
 
-/**
- * الملف الناتج — يُعاد للواجهة كي تستطيع عرض «مشاركة / حفظ في الملفات» على iOS
- * (المسار البديل عندما لا يبدأ `<a download>` على التطبيق المثبَّت).
- */
+/** الملف الناتج — يُعاد للواجهة كي تعرض «مشاركة / حفظ في الملفات» على iOS
+ *  (المسار البديل عندما لا يبدأ `<a download>` على التطبيق المثبَّت). */
 export interface ExportedFile {
   blob: Blob
   name: string
@@ -569,7 +556,7 @@ export async function exportDesign(
 
   const pages = reportPages()
   if (!pages.length) throw new Error('NO_PAGES')
-  // يبدأ كل تصدير بعدّاد نظيف كي تكون رسالة «صور ناقصة» دقيقة لهذا التصدير وحده
+  // عدّاد نظيف لكل تصدير كي تكون رسالة «صور ناقصة» دقيقة لهذا التصدير وحده
   failedImagesTotal = 0
   lastFailedImages = 0
 

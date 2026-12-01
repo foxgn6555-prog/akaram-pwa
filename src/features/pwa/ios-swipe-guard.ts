@@ -73,10 +73,19 @@ const readIdx = (): number | undefined => {
  * يُسلّح حارس الإيماءة مرة واحدة لكل تحميل صفحة.
  * يعيد دالة تنظيف (للاستخدام في الاختبارات) — لا حاجة لها في التطبيق.
  */
+/* حالة التثبيت على مستوى الوحدة — **ضرورية لـReact StrictMode**:
+ * في التطوير يُركَّب الأثر مرتين (mount → unmount → mount)، فلو كان التسليح محلياً
+ * لكل استدعاء لدفعنا مدخلَي فخّ متتاليين ⇒ سحبتان قبل أي خروج (سلوك غير متوقع).
+ * هنا: التثبيت مرة واحدة، والتنظيف يعمل فقط إن لم يبق مستهلك. */
+let installed = false
+let dispose: (() => void) | null = null
+
 export function installIOSSwipeGuard(): () => void {
+  if (installed) return () => undefined
   if (typeof window === 'undefined' || typeof window.history === 'undefined') return () => undefined
   if (!isIOSWebKit() || !isStandalonePwa()) return () => undefined
 
+  installed = true
   let armed = false
 
   const arm = (): void => {
@@ -100,8 +109,18 @@ export function installIOSSwipeGuard(): () => void {
 
   arm()
   window.addEventListener('popstate', onPopState)
-  return () => {
+  dispose = () => {
     window.removeEventListener('popstate', onPopState)
     armed = false
   }
+  return () => {
+    // لا نُطفئ التثبيت عند unmount (StrictMode) — يبقى الحارس فعّالاً لبقية الجلسة
+  }
+}
+
+/** للاختبارات: إعادة الحالة إلى ما كانت عليه */
+export function __resetSwipeGuardForTests(): void {
+  dispose?.()
+  dispose = null
+  installed = false
 }
