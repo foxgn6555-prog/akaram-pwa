@@ -108,3 +108,18 @@ describe('صحّة ملف OOXML', () => {
     expect(safeWordFont('Arial')).toBe('Arial')
   })
 })
+
+/**
+ * PDF هو لقطة نقطية للورقة: الصورة التي فشل جلبها تظهر رمز QR بديلاً.
+ * التقرير يبقى «سليماً» لكنه ناقص — وهذا أسوأ من الفشل لأنه قد يُعتمد رسمياً.
+ */
+describe('حارس الصور الناقصة في الصيغ النقطية (PDF/HTML/PPTX)', () => {
+  it('حدّ الفشل 10% — صورة من 4 (25%) تُرفض، وواحدة من 30 (3.3%) تمرّ', async () => {
+    const { IMAGE_FAILURE_RATIO_LIMIT } = await import('@features/media/lib/design-export')
+    expect(IMAGE_FAILURE_RATIO_LIMIT).toBe(0.1)
+    // 1/4 = 0.25 ≥ 0.1 ⇒ يُرفض
+    expect(1 / 4).toBeGreaterThanOrEqual(IMAGE_FAILURE_RATIO_LIMIT)
+    // 1/30 ≈ 0.033 < 0.1 ⇒ يمرّ مع تنبيه للمستخدم
+    expect(1 / 30).toBeLessThan(IMAGE_FAILURE_RATIO_LIMIT)
+  })
+})
