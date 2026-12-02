@@ -134,6 +134,22 @@ export function canShareFiles(file: File): boolean {
   return true
 }
 
+/**
+ * هل نعمل كتطبيق مثبَّت على الشاشة الرئيسية؟
+ * في هذا الوضع لا يوجد «عارض ملفات» ولا شريط تنزيلات، فتنزيل يتيم بلا مالك.
+ * لهذا على iOS نوجّه المستخدم إلى ورقة المشاركة (حفظ في الملفات) بدل التنزيل.
+ */
+export function isStandaloneApp(): boolean {
+  if (typeof window === 'undefined') return false
+  const nav = window.navigator as Navigator & { standalone?: boolean }
+  return nav.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches === true
+}
+
+/** هل التنزيل المباشر غير موثوق على هذه البيئة؟ (iOS أو تطبيق مثبَّت) */
+export function needsSharePath(): boolean {
+  return isIOSDevice() || isStandaloneApp()
+}
+
 /** هل يبدو الجهاز iOS/iPadOS؟ (حيث يفشل <a download> أحياناً بصمت) */
 export function isIOSDevice(): boolean {
   if (typeof navigator === 'undefined') return false

@@ -10,7 +10,7 @@
  */
 import ExcelJS from 'exceljs'
 import { renderBarChartPng, renderDonutChartPng, type ChartDatum } from './chart-image'
-import { saveBlob } from './download'
+import { saveBlob, isIOSDevice } from './download'
 
 /** ألوان العلامة التجارية (مطابقة للشعار والأزرار) */
 export const BRAND = {
@@ -375,14 +375,26 @@ export async function saveWorkbookBuffer(
 ): Promise<void> {
   // بيئات بلا DOM أو بلا createObjectURL (jsdom/node): نكتفي ببناء المصنف
   if (typeof document === 'undefined' || typeof URL?.createObjectURL !== 'function') return
-  try {
-    const blob = new Blob([buffer], {
-      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    })
-    saveBlob(blob, fileName)
-  } catch {
-    // تجاهل أخطاء التنزيل في بيئات الاختبار — المصنف بُني بنجاح
-  }
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  })
+  saveBlob(blob, fileName)
+  // iOS: التنزيل الصامت قد لا يبدأ إطلاقاً في التطبيق المثبَّت ⇒ نُعلم الواجهة كي تعرض
+  // «مشاركة / حفظ في الملفات» بدل أن يظن المستخدم أن الملف «لم ينزل» أو «فارغ».
+  if (isIOSDevice()) pendingIOSShare = { blob, name: fileName }
+  else pendingIOSShare = null
+}
+
+/**
+ * آخر ملف في انتظار الحفظ على iOS — تقرأه الواجهة بعد التصدير لتعرض ورقة المشاركة.
+ * `null` على غير iOS أو بعد لا شيء.
+ */
+let pendingIOSShare: { blob: Blob; name: string } | null = null
+
+export const takePendingIOSShare = (): { blob: Blob; name: string } | null => {
+  const current = pendingIOSShare
+  pendingIOSShare = null
+  return current
 }
 
 /** حرف العمود من رقمه (0 → A) */
