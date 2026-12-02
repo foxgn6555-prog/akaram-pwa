@@ -5,7 +5,8 @@ import L from 'leaflet'
 import { useMapTheme } from '@features/map-theme/useMapTheme'
 import MapTiles, { MapThemeToggle, useInjectMapThemeStyle } from '@features/map-theme/MapTiles'
 import { MAP_UI } from '@features/map-theme/map-theme'
-import { isPlatformZone, visibleZones } from '@features/gps-lvn/zone-source'
+import { isPlatformZone, visibleZones, zoneLayerStyle } from '@features/gps-lvn/zone-source'
+import { ProviderZoneToggle } from '@features/gps-lvn/components/ProviderZoneToggle'
 import 'leaflet/dist/leaflet.css'
 import type { GpsLiveDevice, GpsMapGeofence, GpsMapLandmark } from '@sdk/gps-lvn.sdk'
 import { landmarkDivIcon } from './LandmarkIcon'
@@ -211,18 +212,14 @@ export default function GpsLiveMap({
           >
             ▧ زونات المنصة ({platformZoneCount})
           </button>
-          {/* 00410: زونات المزوّد تُعرض فقط عند الطلب — تتداخل حدودها مع قواطع المنصة */}
-          <button
-            type="button"
-            data-testid="gps-live-map-provider-zones"
-            aria-pressed={showProviderZones}
-            disabled={!providerZoneCount}
-            onClick={() => setShowProviderZones((value) => !value)}
-            title="حدود مزوّد GPS المستوردة — للمراجعة فقط، تُخفيها افتراضياً لأنها تتداخل مع قواطع المنصة"
-            className={`rounded-xl px-3 py-2 transition disabled:opacity-40 ${showProviderZones ? 'bg-blue-700 text-white' : ui.chip}`}
-          >
-            {showProviderZones ? 'إخفاء زونات المزوّد' : `إظهار زونات المزوّد (${providerZoneCount})`}
-          </button>
+          {/* 00410/00411: زونات المزوّد تُعرض عند الطلب فقط — المفتاح موحّد في كل الخرائط */}
+          <ProviderZoneToggle
+            testId="gps-live-map-provider-zones"
+            count={providerZoneCount}
+            shown={showProviderZones}
+            onToggle={() => setShowProviderZones((value) => !value)}
+            chipClass={ui.chip}
+          />
           <button
             type="button"
             aria-pressed={layers.landmarks}
@@ -276,12 +273,14 @@ export default function GpsLiveMap({
               <Polygon
                 key={zone.id}
                 positions={positions}
-                pathOptions={{ color: zone.color || '#7c3aed', fillOpacity: 0.08, weight: 2 }}
+                pathOptions={zoneLayerStyle(zone)}
               >
                 <Popup>
                   <b>{zone.name}</b>
                   <br />
-                  {zone.source === 'lvn' ? 'منطقة مستوردة من LVN' : 'منطقة المنصة'}
+                  <span className={zone.source === 'lvn' ? 'text-slate-500' : 'text-cyan-700'}>
+                    {zone.source === 'lvn' ? 'منطقة مزوّد GPS — مرجع للمراجعة (خط متقطّع)' : 'قاطع منصة'}
+                  </span>
                 </Popup>
               </Polygon>
             )

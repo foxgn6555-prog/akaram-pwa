@@ -17,6 +17,8 @@ import {
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import type { GbsContainer, GbsZone } from './types'
+import { splitZones, zoneLayerStyle } from '@features/gps-lvn/zone-source'
+import { ProviderZoneToggle } from '@features/gps-lvn/components/ProviderZoneToggle'
 import { GBS_STATUS_META, GBS_STATUS_ORDER } from './statusMeta'
 import { useMapTheme } from '@features/map-theme/useMapTheme'
 import MapTiles, { MapThemeToggle, useInjectMapThemeStyle } from '@features/map-theme/MapTiles'
@@ -148,6 +150,9 @@ export default function GbsMap({
   const [tileFailed, setTileFailed] = useState(false)
   const [full, setFull] = useState(false)
   const [showZones, setShowZones] = useState(true)
+  // 00411: زونات المزوّد منفصلة تماماً — مطفأة افتراضياً مثل خريطة البيانات الحيّة
+  const [showProviderZones, setShowProviderZones] = useState(false)
+  const { platform: platformZones, provider: providerZones } = useMemo(() => splitZones(zones), [zones])
   const [zoomLevel, setZoomLevel] = useState(zoom ?? 12)
   const selected = containers.find((c) => c.id === selectedId) ?? null
   // 00388-أ: تجميع شبكي عند التصغير (لا تجميع في وضع الالتقاط كي تبقى كل حاوية قابلة للمقارنة)
@@ -165,7 +170,10 @@ export default function GbsMap({
       data-map-theme={theme}
       data-clusters={grouped.clusters.length}
     >
-      <div className={`absolute right-3 top-3 z-[1000] flex max-w-[calc(100%-1.5rem)] flex-wrap gap-1.5 rounded-2xl border p-2 shadow-xl ${ui.panel}`}>
+      {/* 00411: على الهاتف كان الشريط يلتفّ ثم يغطّي الوسيلة (left-3 top-3) فيصير
+          زر الزونات غير قابل للنقر — عناصرُ مرئية لا تُضغط. الحل: سطر واحد بتمرير
+          أفقي، والتوسّد للأسفل فقط بدءاً من `sm`. */}
+      <div className={`absolute right-3 top-3 z-[1000] flex max-w-[calc(100%-1.5rem)] gap-1.5 overflow-x-auto rounded-2xl border p-2 shadow-xl sm:flex-wrap sm:overflow-visible ${ui.panel}`}>
         <MapThemeToggle theme={theme} onToggle={toggleTheme} testId="gbs-map-theme" />
         <span className={`rounded-xl px-3 py-2 text-[10px] font-black ${ui.chip}`} data-testid="gbs-map-counter">{containers.length.toLocaleString('en')} حاوية{grouped.clusters.length ? ` · ${grouped.clusters.length} مجموعة` : ''}</span>
         <button
@@ -177,8 +185,15 @@ export default function GbsMap({
             showZones ? 'bg-violet-700 text-white' : ui.chip
           }`}
         >
-          ▧ الزونات ({zones.length})
+          ▧ زونات المنصة ({platformZones.length})
         </button>
+        <ProviderZoneToggle
+          testId="gbs-provider-zones"
+          count={providerZones.length}
+          shown={showProviderZones}
+          onToggle={() => setShowProviderZones((v) => !v)}
+          chipClass={ui.chip}
+        />
         <button
           type="button"
           aria-pressed={full}
@@ -189,7 +204,9 @@ export default function GbsMap({
           {full ? '✕ إنهاء ملء الشاشة' : '⛶ ملء الشاشة'}
         </button>
       </div>
-      <div className={`absolute left-3 top-3 z-[1000] flex flex-wrap gap-2 rounded-2xl border px-3 py-2 text-[10px] font-black ${ui.legend}`} data-testid="gbs-map-legend">
+      {/* على الهاتف تنزل الوسيلة أسفل الشريط كي لا تبتلع نقراته. الشريط قد يشغل
+          سطرين على أضيق الشاشات، لذا الهامش 4.5rem آمن ويبقى فوق خريطة نظيفة. */}
+      <div className={`absolute left-3 top-[4.5rem] z-[1000] flex max-w-[calc(100%-1.5rem)] flex-wrap gap-2 rounded-2xl border px-3 py-2 text-[10px] font-black sm:top-3 ${ui.legend}`} data-testid="gbs-map-legend">
         {Object.entries(GBS_STATUS_META).map(([key, meta]) => (
           <span key={key} className="flex items-center gap-1">
             <span className="size-2.5 rounded-full" style={{ background: meta.color, boxShadow: theme === 'dark' ? `0 0 6px ${meta.color}` : undefined }} />
@@ -233,22 +250,25 @@ export default function GbsMap({
         <FlyTo container={selected} />
         {onPick && <PickCapture onPick={onPick} />}
         {showZones &&
-          zones.map((zone) => {
+          [...platformZones, ...(showProviderZones ? providerZones : [])].map((zone) => {
             const positions = zone.polygon.map((p) =>
               Array.isArray(p) ? p : ([p.lat, p.lng] as [number, number]),
             )
+            const isProvider = zone.source === 'lvn'
             return (
               <Polygon
                 key={zone.id}
                 positions={positions}
                 interactive={!onPick}
-                pathOptions={{ color: zone.color || '#7c3aed', fillOpacity: 0.08, weight: 2 }}
+                pathOptions={zoneLayerStyle(zone)}
               >
                 {!onPick && (
                   <Popup>
                     <b>{zone.name}</b>
                     <br />
-                    {zone.source === 'lvn' ? 'منطقة مستوردة من LVN' : 'منطقة المنصة'}
+                    <span className={isProvider ? 'text-slate-500' : 'text-cyan-700'}>
+                      {isProvider ? 'منطقة مزوّد GPS — مرجع للمراجعة' : 'قاطع منصة'}
+                    </span>
                   </Popup>
                 )}
               </Polygon>

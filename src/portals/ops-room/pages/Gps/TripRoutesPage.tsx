@@ -6,7 +6,7 @@
  * 00347: تُعرض كتبويب داخل وحدة «بيانات أجهزة GPS» (GpsDataPage ?view=trips)؛ الخريطة التفصيلية تُفتح بـ ?trip=<id>.
  */
 import { useMemo, useState } from 'react'
-import { Circle, MapContainer, Polygon, useMapEvents } from 'react-leaflet'
+import { Circle, MapContainer, Polygon, Popup, useMapEvents } from 'react-leaflet'
 import { useMapTheme } from '@features/map-theme/useMapTheme'
 import MapTiles, { MapThemeToggle, useInjectMapThemeStyle } from '@features/map-theme/MapTiles'
 import 'leaflet/dist/leaflet.css'
@@ -15,6 +15,8 @@ import { tripMapHref } from '@features/gps-lvn/trip-route-links'
 import { LoadingSpinner } from '@components/feedback/LoadingSpinner'
 import { EmptyState } from '@components/feedback/EmptyState'
 import { useGpsMapGeofences, usePullTripRouteNow, useTripRoutesFilterOptions, useTripRoutesList } from '@features/gps-lvn/hooks'
+import { splitZones, zoneLayerStyle } from '@features/gps-lvn/zone-source'
+import { ProviderZoneToggle } from '@features/gps-lvn/components/ProviderZoneToggle'
 import { lvnErrorToast } from '@features/gps-lvn/lvn-errors'
 import { useUiStore } from '@stores/ui.store'
 import type { GpsMapGeofence, TripRoutePlace, TripRoutePlaceKind, TripRouteStatus, TripRoutesFilters, TripRoutesFilterOptions, TripRoutesOrder, TripRoutesRow } from '@sdk/gps-lvn.sdk'
@@ -285,16 +287,23 @@ function Capture({ onPick }: { onPick: (lat: number, lng: number) => void }) {
 }
 function CircleMap({ value, onChange, testId }: { value: TripRoutePlace; onChange: (p: TripRoutePlace) => void; testId: string }) {
   const zones = useGpsMapGeofences()
+  // 00411: زونات المزوّد لا تُرسم فوق قواطع المنصة — مفتاح صريح كخريطة البيانات الحيّة
+  const [showProviderZones, setShowProviderZones] = useState(false)
+  const { platform, provider } = useMemo(() => splitZones(zones.data ?? []), [zones.data])
   const center: [number, number] = [value.lat ?? 33.3152, value.lng ?? 44.3661]
   useInjectMapThemeStyle()
   const [theme, , toggleTheme] = useMapTheme('light')   // 00388-ج
   return (
     <div className="relative mt-2 h-[300px] overflow-hidden rounded-xl border" data-testid={`${testId}-map`} data-map-theme={theme}>
-      <div className="absolute right-2 top-2 z-[1000]"><MapThemeToggle theme={theme} onToggle={toggleTheme} testId={`${testId}-theme`} /></div>
+      <div className="absolute right-2 top-2 z-[1000] flex items-center gap-1">
+        <MapThemeToggle theme={theme} onToggle={toggleTheme} testId={`${testId}-theme`} />
+        <ProviderZoneToggle compact testId={`${testId}-provider-zones`} count={provider.length} shown={showProviderZones} onToggle={() => setShowProviderZones((v) => !v)} chipClass="bg-white/90 text-slate-600 shadow" />
+      </div>
       <MapContainer center={center} zoom={value.lat != null ? 14 : 11} className="h-full w-full">
         <MapTiles theme={theme} />
         <Capture onPick={(lat, lng) => onChange({ ...value, lat, lng })} />
-        {(zones.data ?? []).map((z) => <Polygon key={z.id} positions={(z.polygon ?? []).map(zonePoint)} pathOptions={{ color: z.color || '#06b6d4', weight: 1, fillOpacity: 0.06 }} />)}
+        {platform.map((z) => <Polygon key={z.id} positions={(z.polygon ?? []).map(zonePoint)} pathOptions={zoneLayerStyle(z)} />)}
+        {showProviderZones && provider.map((z) => <Polygon key={z.id} positions={(z.polygon ?? []).map(zonePoint)} pathOptions={zoneLayerStyle(z)}><Popup>{z.name} — منطقة مزوّد GPS</Popup></Polygon>)}
         {value.lat != null && value.lng != null && <Circle center={[value.lat, value.lng]} radius={value.radius_m ?? 300} pathOptions={{ color: '#e11d48', weight: 2, fillOpacity: 0.15 }} />}
       </MapContainer>
     </div>

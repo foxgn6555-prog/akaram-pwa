@@ -12,6 +12,7 @@ import { ExecPageHeader } from '@components/executive/ExecPageHeader'
 import { LoadingSpinner } from '@components/feedback/LoadingSpinner'
 import { EmptyState } from '@components/feedback/EmptyState'
 import { useGpsMapGeofences } from '@features/gps-lvn/hooks'
+import { isPlatformZone } from '@features/gps-lvn/zone-source'
 import {
   useContractorOptions, useSaveExternalDriver, useSaveStationDestination, useSaveVehicleCategory, useSetStationVehicle,
   useStationDestinations, useStationExternalDrivers, useStationFleetCandidates, useVehicleCategories,
@@ -119,7 +120,8 @@ function DestinationsPanel() {
   const save = useSaveStationDestination()
   const [draft, setDraft] = useState<DestDraft | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const platformZones = (zones.data ?? []).filter((z) => z.source === 'platform')
+  // 00411: نستعمل `isPlatformZone` الموحّد لا مقارنة نصّية مكرّرة
+  const platformZones = (zones.data ?? []).filter(isPlatformZone)
   const submit = () => {
     if (!draft) return
     if (draft.name.trim().length < 2) return setError('اسم الوجهة مطلوب')

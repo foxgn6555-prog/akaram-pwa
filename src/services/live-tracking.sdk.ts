@@ -32,6 +32,8 @@ export interface LiveSessionRow {
 export interface LiveZoneRow {
   id: string; name: string; color: string | null; polygon: { lat: number; lng: number }[]; sector_id: number | null; area_name: string | null; parent_sector: string | null
   manager_ids: string[]; manager_names: string | null; contractor_id: string | null; contractor_name: string | null
+  /** 00411: يُملأ في الواجهة من `gps_geofences` — الـRPC لا تُعيده */
+  source?: string
 }
 export interface LivePoint { recorded_at: string; latitude: number; longitude: number; accuracy_m: number | null; in_zone: boolean | null; zone_sector_id: number | null }
 export interface LiveTrackSettings { ping_interval_minutes: number; retention_days: number; updated_at: string }

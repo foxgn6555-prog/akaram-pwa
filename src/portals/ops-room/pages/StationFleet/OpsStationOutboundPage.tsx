@@ -14,6 +14,7 @@ import { ExecPageHeader } from '@components/executive/ExecPageHeader'
 import { LoadingSpinner } from '@components/feedback/LoadingSpinner'
 import { EmptyState } from '@components/feedback/EmptyState'
 import { useGpsLiveMap, useGpsMapGeofences } from '@features/gps-lvn/hooks'
+import { splitZones, zoneLayerStyle } from '@features/gps-lvn/zone-source'
 import { useStationDestinations, useStationOutbound } from '@features/station-fleet/hooks'
 import type { StationOutboundRow, StationOutboundStatus } from '@sdk/station-fleet.sdk'
 import type { GpsMapGeofence } from '@sdk/gps-lvn.sdk'
@@ -101,7 +102,9 @@ function OutboundMap({ rows }: { rows: StationOutboundRow[] }) {
   const enRoute = useMemo(() => rows.filter((r) => r.status === 'en_route' && r.vehicle_id), [rows])
   const destZones = useMemo(() => {
     const ids = new Set((dests.data ?? []).map((d) => d.geofence_id).filter(Boolean))
-    return (zones.data ?? []).filter((z) => ids.has(z.id))
+    // 00411: الوجهات تُختار من زونات المنصة؛ رغم ذلك نُمرّرها بـ`zoneLayerStyle`
+    // كي لا تظهر حدود مزوّد (إن سُجّلت وجهةً بالخطأ) بنفس شكل قواطع المنصة.
+    return splitZones((zones.data ?? []).filter((z) => ids.has(z.id))).platform
   }, [zones.data, dests.data])
   const markers = useMemo(() => enRoute.flatMap((r) => {
     const dev = (liveMap.data ?? []).find((d) => d.garage_vehicle_id === r.vehicle_id)
@@ -125,7 +128,7 @@ function OutboundMap({ rows }: { rows: StationOutboundRow[] }) {
       <div className="h-[340px]">
         <MapContainer center={center} zoom={11} className="h-full w-full">
           <MapTiles theme={theme} />
-          {destZones.map((z) => <Polygon key={z.id} positions={(z.polygon ?? []).map(zonePoint)} pathOptions={{ color: z.color || '#06b6d4', weight: 2, fillOpacity: 0.12 }}><Popup>{z.name}</Popup></Polygon>)}
+          {destZones.map((z) => <Polygon key={z.id} positions={(z.polygon ?? []).map(zonePoint)} pathOptions={zoneLayerStyle(z)}><Popup>{z.name} — زون وجهة</Popup></Polygon>)}
           {markers.map(({ r, dev }) => (
             <Marker key={r.id} position={[dev.latitude, dev.longitude]} icon={vehicleIcon(`DB ${r.db_number ?? ''}`)}>
               <Popup><b>{r.category_label} DB {r.db_number}</b><br />{r.driver_name} → {r.destination_name}<br />خرجت {timeAr(r.exit_time)} · آخر موقع {timeAr(dev.fix_time)}</Popup>

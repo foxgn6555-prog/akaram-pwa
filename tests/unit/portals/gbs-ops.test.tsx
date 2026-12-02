@@ -246,8 +246,16 @@ describe('غرفة العمليات — اعتماد طلبات التحديث',
       { id: 'z2', name: 'زون الزعفرانية', source: 'lvn', color: '#2563eb', polygon: [[33.2, 44.5]] },
     ]
     render(<GbsContainersPage />)
+    // 00411: الافتراضي = قواطع المنصة فقط. زون المزوّد لا يُرسم فوقها.
+    expect(screen.getAllByTestId('gbs-zone')).toHaveLength(1)
+    expect(screen.getByTestId('gbs-toggle-zones').textContent).toContain('زونات المنصة (1)')
+    // المفتاح يعلن العدد المخفيّ بدل إخفائه صامتاً
+    const provider = screen.getByTestId('gbs-provider-zones')
+    expect(provider.textContent).toContain('1')
+    // تشغيله يُظهر زون المزوّد **إضافةً** لا بدلاً
+    fireEvent.click(provider)
     expect(screen.getAllByTestId('gbs-zone')).toHaveLength(2)
-    expect(screen.getByTestId('gbs-toggle-zones').textContent).toContain('2')
+    // وإطفاء طبقة الزونات كلها يخفي الصنفين معاً
     fireEvent.click(screen.getByTestId('gbs-toggle-zones'))
     expect(screen.queryAllByTestId('gbs-zone')).toHaveLength(0)
   })

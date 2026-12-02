@@ -9,6 +9,8 @@ import clsx from 'clsx'
 import { ExecPageHeader, HeaderButton } from '@components/executive/ExecPageHeader'
 import LiveMap from '@features/live-tracking/LiveMap'
 import { useLiveMapRows, useLiveZones } from '@features/live-tracking/useLiveMap'
+import { useGpsMapGeofences } from '@features/gps-lvn/hooks'
+import { tagZoneSources } from '@features/live-tracking/live-map.logic'
 import { LIVE_FILTERS, LIVE_KIND_COLOR, LIVE_KIND_LABEL, filterLiveRows, liveMarkerStyle, minutesAgoLabel, summarizeLive, timeHM, zoneOccupancy, zoneOf, type LiveFilter } from '@features/live-tracking/live-map.logic'
 import { disclosureErrorMessage } from '@sdk/disclosures-unit.sdk'
 
@@ -23,7 +25,13 @@ export default function OpsLiveTrackingPage() {
   const rowsQ = useLiveMapRows()
   const zonesQ = useLiveZones()
   const all = useMemo(() => rowsQ.data ?? [], [rowsQ.data])
-  const zones = useMemo(() => zonesQ.data ?? [], [zonesQ.data])
+  const geofencesQ = useGpsMapGeofences()
+  // 00411: `live_zones_list()` لا تُعيد `source` — نُثريها من `gps_geofences`
+  // بالمعرّف (بلا ترحيل) كي يُميّز المستخدم قواطع المنصة عن مناطق المزوّد.
+  const zones = useMemo(
+    () => tagZoneSources(zonesQ.data ?? [], geofencesQ.data ?? []),
+    [zonesQ.data, geofencesQ.data],
+  )
   const rows = useMemo(() => filterLiveRows(all, filter, search), [all, filter, search])
   const sum = useMemo(() => summarizeLive(all), [all])
   const occupancy = useMemo(() => zoneOccupancy(zones, all), [zones, all])

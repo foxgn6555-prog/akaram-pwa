@@ -39,6 +39,18 @@ describe('waste-map logic (00384)', () => {
     const ambiguous = locateHotspotsFromGeofences([inside], geofences, [{ id: 1, name: 'أرخيتة' }, { id: 2, name: 'ارخيته' }])
     expect(ambiguous[0]?.geo_sector_id).toBeNull()
   })
+  it('00411: لا يُسند بقعة إلى منطقة مزوّد — القاطع إداري والزون تجاري', () => {
+    const inside = spot({ id: 12, lat: 33.3, lng: 44.4, sector_ids: [], sector_names: [], geo_sector_id: null })
+    const polygon = [{ lat: 33.29, lng: 44.39 }, { lat: 33.29, lng: 44.41 }, { lat: 33.31, lng: 44.41 }, { lat: 33.31, lng: 44.39 }]
+    // زون مزوّد يغطّي البقعة تماماً واسمه يطابق قاطعاً — يجب تجاهله كلياً
+    const providerFence = { id: 'lvn1', name: 'أرخيتة', sector_id: null, source: 'lvn', polygon }
+    const only = locateHotspotsFromGeofences([inside], [providerFence], [{ id: 1, name: 'أرخيتة' }])
+    expect(only[0]?.geo_sector_id).toBeNull()
+    // ونفس الحدّ كقاطع منصة يُسند بشكل صحيح — الفرق في source لا في الهندسة
+    const platformFence = { ...providerFence, source: 'platform' }
+    const ok = locateHotspotsFromGeofences([inside], [platformFence], [{ id: 1, name: 'أرخيتة' }])
+    expect(ok[0]).toMatchObject({ geo_sector_id: 1, geo_sector_name: 'أرخيتة' })
+  })
   it('الملخص: بقع/توقفات/دقائق/آليات مميزة/بقع متعددة الآليات', () => {
     const s = summarize(rows)
     expect(s).toMatchObject({ spots: 3, stops: 18, totalMinutes: 1087, vehicles: 3, multi: 1 })
