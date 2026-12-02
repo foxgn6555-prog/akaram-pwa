@@ -10,6 +10,7 @@
  *  · إن تعذّر تضمين صور (شبكة/رابط منتهٍ) نُظهر عددها بدل تمرير تقرير ناقص بصمت.
  */
 import { useEffect, useRef, useState } from 'react'
+import { AnchoredPanel } from '@components/ui/AnchoredPanel'
 import { Download, FileCode2, FileText, FileType2, Presentation, Loader2, Share2, TriangleAlert, X } from 'lucide-react'
 import { DESIGN_EXPORT_LABEL, exportDesign, failedImagesInLastExport, imageStatsInLastExport, type DesignExportFormat } from '@features/media/lib/design-export'
 import { shareFile, saveBlob, needsSharePath } from '@lib/export/download'
@@ -74,15 +75,11 @@ export default function DesignExportMenu({ title, wordData }: { title: string; w
   const [stats, setStats] = useState<{ seen: number; failed: number }>({ seen: 0, failed: 0 })
   const [shareNote, setShareNote] = useState<string | null>(null)
   const ref = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const onDoc = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', onDoc)
-    return () => document.removeEventListener('mousedown', onDoc)
-  }, [open])
+  /** زر التصدير — نقطة الارتساء الحقيقية للوحة */
+  const btnRef = useRef<HTMLButtonElement>(null)
+  /** يُحدَّث بعد التركيب كي يعمل الارتساء من أول رسم */
+  const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null)
+  useEffect(() => { setAnchorEl(btnRef.current) }, [])
 
   const run = async (format: DesignExportFormat) => {
     setOpen(false)
@@ -115,13 +112,26 @@ export default function DesignExportMenu({ title, wordData }: { title: string; w
     if (!ok) setShareNote('تعذّر فتح نافذة المشاركة — استخدم زر التنزيل أو أعد المحاولة.')
   }
 
+  /**
+   * كل النوافذ (القائمة · نتيجة الحفظ · الخطأ · النقص) تُرسم في **لوحة واحدة**
+   * مثبّتة على الزر عبر portal. سابقاً كانت أربع كتل `position:absolute` متراكبة
+   * فوق بعضها (`top-12` مرتين) وداخل حاوية مقصوصة، فكانت تُقصّ على الهاتف.
+   */
+  const panelOpen = open || Boolean(error) || (missing > 0) || (share !== null && needsSharePath())
+
   return (
     <div ref={ref} className="no-print relative">
       <button
+        ref={btnRef}
         type="button"
         data-testid="design-export-menu"
         disabled={busy !== null}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setError(null)
+          setOpen((v) => !v)
+        }}
+        aria-haspopup="menu"
+        aria-expanded={panelOpen}
         className="flex h-11 items-center gap-2 rounded-xl bg-indigo-700 px-5 text-sm font-black text-white disabled:opacity-70"
       >
         {busy ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
@@ -129,107 +139,118 @@ export default function DesignExportMenu({ title, wordData }: { title: string; w
           ? `جارٍ ${DESIGN_EXPORT_LABEL[busy]}${progress ? ` (${progress.done}/${progress.total})` : '…'}`
           : 'تصدير كملف'}
       </button>
-      {open && (
-        <div
-          role="menu"
-          data-testid="design-export-options"
-          className="absolute end-0 z-30 mt-1 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
-        >
-          {(['docx', 'pdf', 'pptx', 'html'] as DesignExportFormat[]).map((f) => {
-            const I = ICONS[f]
-            return (
+
+      <AnchoredPanel
+        anchor={anchorEl}
+        open={panelOpen}
+        onClose={() => { setOpen(false); setShareNote(null) }}
+        testId="design-export-panel"
+        ariaLabel="تصدير التقرير"
+        width={300}
+        className="p-1"
+      >
+        {/* ١) اختيار الصيغة */}
+        {open && (
+          <div role="menu" data-testid="design-export-options">
+            {(['docx', 'pdf', 'pptx', 'html'] as DesignExportFormat[]).map((f) => {
+              const I = ICONS[f]
+              return (
+                <button
+                  key={f}
+                  type="button"
+                  role="menuitem"
+                  data-testid={`design-export-${f}`}
+                  onClick={() => void run(f)}
+                  className="flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-start hover:bg-indigo-50"
+                >
+                  <I size={18} className="mt-0.5 shrink-0 text-indigo-700" />
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-black text-slate-800">{DESIGN_EXPORT_LABEL[f]}</span>
+                    <span className="block text-[11px] leading-4 text-slate-500">{HINT[f]}</span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        )}
+
+        {/* ٢) خطأ مصنَّف */}
+        {error && (
+          <p
+            role="alert"
+            data-testid="design-export-error"
+            className="m-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 text-[11px] font-bold leading-5 text-red-700"
+          >
+            {error}
+          </p>
+        )}
+
+        {/* ٣) صور ناقصة — نقول العدد بدل تمرير نقص بصمت */}
+        {missing > 0 && (
+          <p
+            role="status"
+            data-testid="design-export-missing"
+            className="m-1 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-[11px] font-bold leading-5 text-amber-900"
+          >
+            <TriangleAlert size={14} className="mt-0.5 shrink-0" />
+            <span>
+              {missing === 1 ? 'صورة واحدة تعذّر تضمينها' : `${missing} صور تعذّر تضمينها`}
+              {stats.seen > 0 ? ` من أصل ${stats.seen}` : ''} — انقطعت الشبكة أثناء جلبها.
+              {' '}الملف المصدَّر يظهر فيها رمز QR بدل الصورة: أعد التصدير بعد استقرار الاتصال.
+            </span>
+          </p>
+        )}
+
+        {/* ٤) حفظ الملف — على iOS/التطبيق المثبَّت التنزيل المباشر لا يضمن الحفظ */}
+        {share && needsSharePath() && (
+          <div role="dialog" aria-label="حفظ الملف" data-testid="design-export-save-panel">
+            <div className="flex items-center justify-between px-2 pb-1 pt-1.5">
+              <span className="text-[11px] font-black text-slate-700">تم إنشاء الملف — كيف تريد حفظه؟</span>
               <button
-                key={f}
                 type="button"
-                role="menuitem"
-                data-testid={`design-export-${f}`}
-                onClick={() => run(f)}
-                className="flex w-full items-start gap-3 px-4 py-3 text-start hover:bg-indigo-50"
+                aria-label="إغلاق"
+                data-testid="design-export-share-dismiss"
+                onClick={() => { setShare(null); setShareNote(null); setOpen(false) }}
+                className="grid size-7 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"
               >
-                <I size={18} className="mt-0.5 shrink-0 text-indigo-700" />
-                <span>
-                  <span className="block text-sm font-black text-slate-800">{DESIGN_EXPORT_LABEL[f]}</span>
-                  <span className="block text-[11px] text-slate-500">{HINT[f]}</span>
-                </span>
+                <X size={14} />
               </button>
-            )
-          })}
-        </div>
-      )}
-      {error && (
-        <p data-testid="design-export-error" className="absolute end-0 top-12 w-64 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] font-bold text-red-700">
-          {error}
-        </p>
-      )}
-
-      {/* صور ناقصة: نُخبر المستخدم صراحةً بدل تسليم تقرير ناقص بلا تفسير */}
-      {missing > 0 && (
-        <p data-testid="design-export-missing" role="status" className="absolute end-0 top-12 flex w-72 items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-900">
-          <TriangleAlert size={14} className="mt-0.5 shrink-0" />
-          <span>
-            {missing === 1 ? 'صورة واحدة تعذّر تضمينها' : `${missing} صور تعذّر تضمينها`}
-            {stats.seen > 0 ? ` من أصل ${stats.seen}` : ''} — انقطعت الشبكة أثناء جلبها.
-            {missing > 0 ? ' الملف المصدَّر يظهر فيها رمز QR بدل الصورة: أعد التصدير بعد استقرار الاتصال لتحصل على نسخة كاملة.' : ''}
-          </span>
-        </p>
-      )}
-
-      {/*
-        iOS — لوحة «كيف تريد حفظ الملف؟»
-        على iPhone لا يبدأ <a download> في التطبيق المثبَّت، والملف الذي «يظهر» في
-        عارض Safari لا يُحفظ: يُفتح بلا بيانات فيظهر مقسّماً إلى مربعات فارغة
-        (هذا ما وصلنا في الصور). الحل المضمون هو **ورقة المشاركة** لأنها تعطي
-        «حفظ في الملفات» كمخرج حقيقي. لذلك على iOS نعرض الخيارين صراحةً بدل التخمين.
-      */}
-      {share && needsSharePath() && (
-        <div
-          role="dialog"
-          aria-label="حفظ الملف"
-          data-testid="design-export-save-panel"
-          className="absolute end-0 top-12 z-20 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
-        >
-          <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2">
-            <span className="text-[11px] font-black text-slate-700">تم إنشاء الملف — كيف تريد حفظه؟</span>
-            <button
-              type="button"
-              aria-label="إغلاق"
-              data-testid="design-export-share-dismiss"
-              onClick={() => { setShare(null); setShareNote(null) }}
-              className="grid size-7 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"
-            >
-              <X size={14} />
-            </button>
+            </div>
+            <div className="space-y-1 px-1 pb-1">
+              <button
+                type="button"
+                data-testid="design-export-share"
+                onClick={() => void doShare()}
+                className="flex w-full items-center gap-2 rounded-lg bg-indigo-700 px-3 py-2.5 text-xs font-black text-white"
+              >
+                <Share2 size={14} /> مشاركة / حفظ في الملفات
+                <span className="ms-auto rounded bg-white/20 px-1.5 py-0.5 text-[10px]">موصى به</span>
+              </button>
+              <button
+                type="button"
+                data-testid="design-export-direct-download"
+                onClick={() => { if (share) saveBlob(share.blob, share.name) }}
+                className="flex w-full items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                <Download size={14} /> تنزيل مباشر
+              </button>
+              <p className="px-1 pt-0.5 text-[10px] leading-4 text-slate-500">
+                إن نزل الملف فارغاً في عارض Safari فاستخدم «مشاركة / حفظ في الملفات» ← «حفظ في الملفات»،
+                ثم افتحه من تطبيق «الملفات».
+              </p>
+            </div>
           </div>
-          <div className="space-y-1 p-2">
-            <button
-              type="button"
-              data-testid="design-export-share"
-              onClick={() => void doShare()}
-              className="flex w-full items-center gap-2 rounded-lg bg-indigo-700 px-3 py-2 text-xs font-black text-white"
-            >
-              <Share2 size={14} /> مشاركة / حفظ في الملفات
-              <span className="ms-auto rounded bg-white/20 px-1.5 py-0.5 text-[10px]">موصى به</span>
-            </button>
-            <button
-              type="button"
-              data-testid="design-export-direct-download"
-              onClick={() => { if (share) saveBlob(share.blob, share.name) }}
-              className="flex w-full items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
-            >
-              <Download size={14} /> تنزيل مباشر
-            </button>
-            <p className="px-1 pt-1 text-[10px] leading-4 text-slate-500">
-              إن نزل الملف فارغاً في عارض Safari فاستخدم «مشاركة / حفظ في الملفات» ← «حفظ في الملفات»،
-              ثم افتحه من تطبيق «الملفات».
-            </p>
-          </div>
-        </div>
-      )}
-      {shareNote && (
-        <p data-testid="design-export-share-note" className="absolute end-0 top-24 w-64 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] font-bold text-slate-700 shadow">
-          {shareNote}
-        </p>
-      )}
+        )}
+
+        {shareNote && (
+          <p
+            data-testid="design-export-share-note"
+            className="m-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] font-bold leading-5 text-slate-700"
+          >
+            {shareNote}
+          </p>
+        )}
+      </AnchoredPanel>
     </div>
   )
 }

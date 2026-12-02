@@ -4,7 +4,8 @@
  *  · يمرّ الطلب بسلسلة الموافقات ثم يصل المالية للتسليم؛ هنا تظهر حالة الطلبات فقط (بلا أي بيانات رواتب أو أقساط)
  *  · إلغاء طلب ما دام قيد الموافقة (بسبب)
  */
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { AnchoredPanel } from '@components/ui/AnchoredPanel'
 import { useCanCall } from '@features/permissions/my-permissions'
 import clsx from 'clsx'
 import { Search } from 'lucide-react'
@@ -81,6 +82,7 @@ function AdvanceCard({ a }: { a: Advance }) {
 function RequestForm({ onDone }: { onDone: () => void }) {
   const types = useAdvanceTypes(false), create = useCreateAdvance()
   const canCreate = useCanCall('advance_request_create')
+  const inputRef = useRef<HTMLInputElement>(null)
   const [q, setQ] = useState(''), [emp, setEmp] = useState<AdvanceEmployee | null>(null)
   const lookup = useAdvanceEmployeeLookup(q, q.trim().length >= 2 && !emp)
   const [typeId, setTypeId] = useState(''), [amount, setAmount] = useState(''), [method, setMethod] = useState<RepaymentMethod>('equal')
@@ -101,11 +103,19 @@ function RequestForm({ onDone }: { onDone: () => void }) {
         <label className="text-xs font-bold">الموظف
           <div className="relative mt-1">
             <Search size={14} className="pointer-events-none absolute start-3 top-3 text-slate-400" />
-            <input data-testid="adv-emp-q" value={emp ? `${emp.full_name} ${emp.employee_number ? `(${emp.employee_number})` : ''}` : q} onChange={(e) => { setEmp(null); setQ(e.target.value) }} placeholder="ابحث بالاسم أو الرقم الوظيفي" className={clsx(field, 'ps-9 font-normal')} />
+            <input ref={inputRef} data-testid="adv-emp-q" value={emp ? `${emp.full_name} ${emp.employee_number ? `(${emp.employee_number})` : ''}` : q} onChange={(e) => { setEmp(null); setQ(e.target.value) }} placeholder="ابحث بالاسم أو الرقم الوظيفي" className={clsx(field, 'ps-9 font-normal')} />
           </div>
         </label>
-        {!emp && q.trim().length >= 2 && (lookup.data ?? []).length > 0 && (
-          <ul className="absolute z-10 mt-1 max-h-56 w-full overflow-auto rounded-xl border bg-white shadow-lg" data-testid="adv-emp-results">
+        <AnchoredPanel
+          open={!emp && q.trim().length >= 2 && (lookup.data ?? []).length > 0}
+          anchor={inputRef.current}
+          onClose={() => setEmp(null)}
+          width="anchor"
+          role="dialog"
+          ariaLabel="نتائج البحث عن موظف"
+          testId="adv-emp-results"
+        >
+          <ul className="text-right">
             {(lookup.data ?? []).map((e) => (
               <li key={e.id}>
                 <button type="button" data-testid={`adv-emp-${e.id}`} onClick={() => setEmp(e)} className="flex w-full items-center justify-between px-3 py-2 text-start text-sm hover:bg-slate-50">
@@ -115,7 +125,7 @@ function RequestForm({ onDone }: { onDone: () => void }) {
               </li>
             ))}
           </ul>
-        )}
+        </AnchoredPanel>
       </div>
       {emp?.open_advance && <p className="rounded-xl border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-900" data-testid="adv-open-warning">لدى هذا الموظف سلفة مفتوحة ({emp.open_advance}) — قد يُرفض الطلب تلقائياً حسب سياسة التطوير المركزية.</p>}
       <div className="grid gap-3 sm:grid-cols-2">

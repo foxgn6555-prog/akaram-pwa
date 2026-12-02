@@ -14,6 +14,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { TRIP_ROUTES_HREF } from '@features/gps-lvn/trip-route-links'
 import { LoadingSpinner } from '@components/feedback/LoadingSpinner'
+import { AnchoredPanel } from '@components/ui/AnchoredPanel'
 import { EmptyState } from '@components/feedback/EmptyState'
 import { useGpsMapGeofences, useGpsTripInvestigationSave, useGpsTripInvestigations, usePullTripRouteNow, useTripRoute, useTripRoutesList } from '@features/gps-lvn/hooks'
 import { lvnErrorToast } from '@features/gps-lvn/lvn-errors'
@@ -151,6 +152,9 @@ export default function TripRouteMapPage({ departureId: departureIdProp }: { dep
   const playPoint = playIdx != null ? pts[playIdx] : undefined
   // عند الانتقال إلى انطلاقية أخرى تُعاد المقاطع كلها إلى الظهور (لا يعمل عند أول تحميل)
   const prevTrip = useRef(departureId)
+  // مرتكز قائمة التصدير — تُرسم في portal خارج شجرة `overflow:clip`
+  const exportAnchorRef = useRef<HTMLDivElement>(null)
+  const [exportAnchor, setExportAnchor] = useState<HTMLElement | null>(null)
   useEffect(() => { if (prevTrip.current !== departureId) { prevTrip.current = departureId; setHiddenLegs(new Set()); setPlayIdx(null); setPlaying(false) } }, [departureId])
 
   if (route.isLoading) return <LoadingSpinner />
@@ -170,13 +174,19 @@ export default function TripRouteMapPage({ departureId: departureIdProp }: { dep
           {!(d.is_final && d.status === 'complete') && d.status !== 'no_device' && <button type="button" onClick={pullNow} disabled={pull.isPending} className="rounded-xl bg-sky-500 px-3 py-2 disabled:opacity-50" data-testid="trm-pull">{pull.isPending ? 'يسحب…' : 'سحب الآن'}</button>}
           <button type="button" onClick={() => setPickerOpen((v) => !v)} className="rounded-xl bg-white/15 px-3 py-2" data-testid="trm-compare-toggle">{compareId ? 'تغيير المقارنة' : 'مقارنة بمسار آخر'}</button>
           {compareId && <button type="button" onClick={() => { sp.delete('compare'); setSp(sp) }} className="rounded-xl bg-violet-500 px-3 py-2" data-testid="trm-compare-clear">إلغاء المقارنة</button>}
-          <div className="relative">
-            <button type="button" onClick={() => setExportOpen((v) => !v)} disabled={exporting !== null || pts.length === 0} className="rounded-xl bg-emerald-500 px-3 py-2 disabled:opacity-50" data-testid="trm-export-toggle">{exporting ? 'يُصدَّر…' : 'تصدير ▾'}</button>
-            {exportOpen && (
-              <ul className="absolute left-0 top-full z-[1300] mt-1 w-[260px] overflow-hidden rounded-xl border bg-white text-right text-slate-800 shadow-xl" data-testid="trm-export-menu">
-                {(Object.keys(EXPORT_AR) as TripRouteExportKind[]).map((k) => <li key={k}><button type="button" onClick={() => void doExport(k)} className="block w-full px-3 py-2 text-right text-[11px] font-bold hover:bg-slate-50" data-testid={`trm-export-${k}`}>{EXPORT_AR[k]}</button></li>)}
-              </ul>
-            )}
+          <div className="relative" ref={exportAnchorRef}>
+            <button type="button" onClick={(e) => { setExportAnchor(e.currentTarget); setExportOpen((v) => !v) }} disabled={exporting !== null || pts.length === 0} className="rounded-xl bg-emerald-500 px-3 py-2 disabled:opacity-50" data-testid="trm-export-toggle">{exporting ? 'يُصدَّر…' : 'تصدير ▾'}</button>
+            <AnchoredPanel
+              open={exportOpen}
+              anchor={exportAnchor ?? exportAnchorRef.current}
+              onClose={() => setExportOpen(false)}
+              width={260}
+              testId="trm-export-menu"
+              ariaLabel="خيارات التصدير"
+              className="text-right text-slate-800"
+            >
+              {(Object.keys(EXPORT_AR) as TripRouteExportKind[]).map((k) => <button key={k} type="button" onClick={() => void doExport(k)} className="block w-full px-3 py-2 text-right text-[11px] font-bold hover:bg-slate-50" data-testid={`trm-export-${k}`}>{EXPORT_AR[k]}</button>)}
+            </AnchoredPanel>
           </div>
           <button type="button" onClick={() => setFull((v) => !v)} className="rounded-xl bg-white/15 px-3 py-2" data-testid="trm-full">{full ? 'خروج من ملء الشاشة' : 'ملء الشاشة'}</button>
         </div>

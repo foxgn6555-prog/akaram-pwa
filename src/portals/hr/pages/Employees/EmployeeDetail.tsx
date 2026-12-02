@@ -1,7 +1,7 @@
 /**
  * ملف الموظف الكامل (HR): البيانات (قابلة للتعديل) · المستمسكات · الشفت وتاريخه · حضور الشهر · الإجازات المعتمدة · حالة الراتب (بلا أرقام).
  */
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useBranches } from '@features/branches'
 import { useDepartments } from '@features/departments'
@@ -11,6 +11,7 @@ import {
 } from '@features/hr'
 import type { AttendanceStatus } from '@features/hr'
 import { Button } from '@components/ui'
+import { AnchoredPanel } from '@components/ui/AnchoredPanel'
 import { LoadingSpinner } from '@components/feedback/LoadingSpinner'
 import clsx from 'clsx'
 import { DocumentsPanel } from '../../components/DocumentsPanel'
@@ -83,17 +84,26 @@ function ManagerPicker({ employeeId, value, currentName, onChange }: { employeeI
   const [open, setOpen] = useState(false)
   const { data: candidates = [], isLoading } = useManagerCandidates(employeeId, q, open)
   const [pickedName, setPickedName] = useState<string | null>(null)
+  const pickerRef = useRef<HTMLDivElement>(null)
   const label = value ? (pickedName ?? currentName ?? '…') : 'بلا مدير مباشر'
   return (
-    <div className="relative" data-testid="manager-picker">
+    <div className="relative" data-testid="manager-picker" ref={pickerRef}>
       <div className="flex gap-1">
         <button type="button" className={clsx(field, 'flex items-center justify-between text-start')} onClick={() => setOpen((v) => !v)} data-testid="manager-toggle"><span className="truncate">{label}</span><span className="text-slate-400">▾</span></button>
         {value && <Button size="sm" variant="ghost" onClick={() => { onChange(''); setPickedName(null) }} data-testid="manager-clear">إزالة</Button>}
       </div>
-      {open && (
-        <div className="absolute z-20 mt-1 w-full rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+      <AnchoredPanel
+        open={open}
+        anchor={pickerRef.current}
+        onClose={() => setOpen(false)}
+        width="anchor"
+        role="dialog"
+        ariaLabel="اختيار المدير المباشر"
+        testId="manager-picker-panel"
+        className="p-2 text-start"
+      >
           <input autoFocus className={field} placeholder="ابحث بالاسم أو الرقم الوظيفي" value={q} onChange={(ev) => setQ(ev.target.value)} data-testid="manager-search" />
-          <ul className="mt-1 max-h-56 overflow-y-auto text-xs">
+          <ul className="mt-1 text-xs">
             {isLoading ? <li className="p-2 text-slate-400">جارٍ البحث…</li> : candidates.length === 0 ? <li className="p-2 text-slate-400">لا نتائج</li> : candidates.map((c) => (
               <li key={c.id}><button type="button" className="w-full rounded-lg px-2 py-1.5 text-start hover:bg-slate-50" onClick={() => { onChange(c.id); setPickedName(c.full_name); setOpen(false) }} data-testid={`manager-opt-${c.employee_number}`}>
                 <span className="font-semibold">{c.full_name}</span><span className="ms-2 text-[10px] text-slate-500" dir="ltr">{c.employee_number}</span>{c.job_title && <span className="block text-[10px] text-slate-500">{c.job_title}{c.department_name ? ` · ${c.department_name}` : ''}</span>}
@@ -101,8 +111,7 @@ function ManagerPicker({ employeeId, value, currentName, onChange }: { employeeI
             ))}
           </ul>
           <p className="mt-1 border-t pt-1 text-[10px] text-slate-400">لا يُعرض الموظف نفسه ولا مرؤوسوه ولا منتهو الخدمة (منع الحلقات).</p>
-        </div>
-      )}
+      </AnchoredPanel>
     </div>
   )
 }
@@ -296,20 +305,31 @@ function PushToDevicesButton({ employeeId, pin, branchId, terminated }: { employ
   const [open, setOpen] = useState(false)
   const [picked, setPicked] = useState<string[] | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
+  // مرتكز اللوحة: القياس من زر حقيقي بدل `absolute end-0` الذي يُقصّ أسفل الشاشة
+  const anchorRef = useRef<HTMLSpanElement>(null)
+  const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null)
   if (terminated) return null
   const numeric = !!pin && /^[0-9]{1,9}$/.test(pin)
   const adms = (devices ?? []).filter((d) => d.is_active && d.mode === 'adms_push')
   const selected = picked ?? adms.filter((d) => d.branch_id && d.branch_id === branchId).map((d) => d.id)
   const toggle = (id: string) => setPicked(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id])
   return (
-    <span className="relative">
+    <span className="relative inline-block" ref={anchorRef}>
       <Button size="sm" variant="secondary" data-testid="emp-push-devices" disabled={!numeric}
         title={numeric ? 'اختر أجهزة البصمة التي يُرسل إليها الاسم ورقم البصمة' : 'حدّد «رقم البصمة» (أرقام فقط) في بيانات الموظف أولاً'}
-        onClick={() => { setMsg(null); setOpen((v) => !v) }}>
+        onClick={(e) => { setMsg(null); setAnchorEl(e.currentTarget); setOpen((v) => !v) }}>
         إرسال إلى أجهزة البصمة
       </Button>
-      {open && (
-        <div className="absolute end-0 top-full z-20 mt-1 w-72 rounded-xl border border-slate-200 bg-white p-3 text-start shadow-lg" data-testid="emp-push-picker">
+      <AnchoredPanel
+        open={open}
+        anchor={anchorEl ?? anchorRef.current}
+        onClose={() => setOpen(false)}
+        width={300}
+        role="dialog"
+        ariaLabel="أجهزة البصمة"
+        testId="emp-push-picker"
+        className="p-3 text-start"
+      >
           <p className="mb-2 text-xs font-bold text-slate-700">اختر الأجهزة ({selected.length})</p>
           {adms.length === 0 && <p className="text-[11px] text-slate-500">لا أجهزة ADMS نشطة مسجّلة لدى تقنية المعلومات</p>}
           <ul className="max-h-48 space-y-1 overflow-y-auto">
@@ -336,9 +356,10 @@ function PushToDevicesButton({ employeeId, pin, branchId, terminated }: { employ
               </Button>
             </div>
           </div>
-        </div>
-      )}
-      {msg && <span role="status" data-testid="emp-push-msg" className="absolute end-0 top-full mt-1 whitespace-nowrap rounded-lg bg-slate-800 px-2 py-1 text-[10px] text-white">{msg}</span>}
+      </AnchoredPanel>
+      {/* رسالة الحالة: كانت `absolute end-0 top-full` فتُقصّ إن كان الزر آخر عنصر في الشاشة.
+          الآن عنصر في التدفّق فلا يخرج عن الحاوية أبداً. */}
+      {msg && <span role="status" data-testid="emp-push-msg" className="mt-1 block rounded-lg bg-slate-800 px-2 py-1 text-[10px] text-white">{msg}</span>}
     </span>
   )
 }
