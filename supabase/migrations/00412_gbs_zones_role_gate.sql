@@ -15,33 +15,36 @@
 --
 -- الإصلاح في طبقتين:
 --   (أ) هذا الترحيل: ضمّ `ops_room_manager` إلى بوابة قراءة الحاويات والقواطع.
---   (ب) الواجهة (في نفس الالتزام): `zonesLoadMessage` — إن بقي خطأ صلاحية على
+--   (ب) الواجهة (في الالتزام نفسه): `zonesLoadMessage` — إن بقي خطأ صلاحية على
 --       أي دور آخر مستقبلاً، يظهر سببه على الخريطة بدل الصمت.
 --
--- نطاق التغيير: **قراءة فقط**. لا تُمنح كتابة ولا تُعدّل سياسات RLS ولا
--- `gbs_containers_list`'s بوابة القراءة تبقى كما هي (نفس الأدوار + نطاق القاطع).
+-- نطاق التغيير: **قراءة فقط**. لا تُمنح كتابة ولا تُعدّل سياسات RLS.
 -- لا يتغيّر سلوك أي دور قائم: الإضافة فقط.
+--
+-- ═══ عطل الترحيل الأول (أمسكه CI قبل الدمج) ═══
+-- كتبتُ في المسودة الأولى نمط البحث `'ops_room', 'department_manager'` **بمسافة**
+-- بعد الفاصلة. والنص الفعلي في `pg_get_functiondef` هو
+-- `'ops_room','department_manager'` **بلا مسافة** — لأن المسافات تُطبَّع من المصدر.
+-- فكان الاستبدال الحرفي يُرجع النص نفسه، ويُطلق الاستثناء `00412: لم يُعثر على النمط`
+-- فيفشل الترحيل كاملاً. الآن نستعمل `regexp_replace` بنمط **لا يبالي بالمسافات**
+-- (`\s*`)، مع تحقق نهائي يرفض المرور إن بقي الدور خارج أي بوابة.
 
--- ① بوابة قراءة الحاويات والقواطع: ضمّ دور مدير غرفة العمليات.
---    نستعمل نصّ التعريف ونستبدل نمط قائمة الأدوار بدل إعادة كتابة الدالة،
---    كي لا تُفقد أي سطور أخرى (نفس أسلوب 20261111120000). وإن لم يوجد النمط
---    نُفشل الترحيل صراحةً بدل تركه صامتاً بلا أثر.
+-- ① بوابتا القراءة: حاويات + قواطع.
 do $do$
 declare
-  f record;
+  t text;
   def text;
   new_def text;
-  pat text := $pat$'ops_room', 'department_manager'$pat$;
-  rep text := $rep$'ops_room', 'ops_room_manager', 'department_manager'$rep$;
-  targets text[] := array['public.gbs_zones_list()', 'public.gbs_containers_list()'];
-  t text;
+  pat text := $pat$'ops_room'\s*,\s*'department_manager'$pat$;
+  rep text := $rep$'ops_room','ops_room_manager','department_manager'$rep$;
 begin
-  foreach t in array targets loop
+  foreach t in array array['public.gbs_zones_list()', 'public.gbs_containers_list(text,text,text,smallint)'] loop
     def := pg_get_functiondef(t::regprocedure);
     if position('''ops_room_manager''' in def) > 0 then
       continue;  -- مُصلَح أصلاً (إعادة تشغيل آمنة)
     end if;
-    new_def := replace(def, pat, rep);
+    -- regexp_replace بلا أعلام يستبدل كل المطابقات؛ \s* يغطّي وجود المسافة وغيابها
+    new_def := regexp_replace(def, pat, rep);
     if new_def = def then
       raise exception '00412: لم يُعثر على نمط قائمة الأدوار في %', t;
     end if;
@@ -49,24 +52,28 @@ begin
   end loop;
 end $do$;
 
--- ② نطاق القاطع: `app.gbs_read_sectors(uuid)` تُرجع لا شيء لغير الأدوار المعروفة،
---    فيرى مدير غرفة العمليات حاويات صفراً حتى بعد (أ). نضمّه بنفس الأسلوب.
+-- ② نطاق القاطع: `app.gbs_read_sectors` نمطها مختلف
+--    (`'ops_room','super_admin'`) وتُرجع `{}` لغير المعروفين ⇒ صفر حاويات
+--    حتى بعد ①. نضمّ الدور بنفس الأسلوب.
 do $do$
 declare
   def text;
   new_def text;
+  pat text := $pat$'ops_room'\s*,\s*'super_admin'$pat$;
+  rep text := $rep$'ops_room','ops_room_manager','super_admin'$rep$;
 begin
   def := pg_get_functiondef('app.gbs_read_sectors(uuid)'::regprocedure);
-  if position('''ops_room_manager''' in def) = 0 then
-    new_def := replace(def, '''ops_room''', '''ops_room'', ''ops_room_manager''');
-    if new_def = def then
-      raise exception '00412: لم يُعثر على نمط الأدوار في app.gbs_read_sectors';
-    end if;
-    execute new_def;
+  if position('''ops_room_manager''' in def) > 0 then
+    return;  -- مُصلَح أصلاً
   end if;
+  new_def := regexp_replace(def, pat, rep);
+  if new_def = def then
+    raise exception '00412: لم يُعثر على نمط الأدوار في app.gbs_read_sectors';
+  end if;
+  execute new_def;
 end $do$;
 
--- ③ التحقق: الطرح يجب أن يكون صفراً — أي أن الدور صار داخل كل بوابة قراءة.
+-- ③ التحقق: الدور صار داخل كل بوابة قراءة — وإلا نفشل صراحةً.
 do $do$
 declare
   t text;
@@ -74,7 +81,7 @@ declare
 begin
   foreach t in array array[
     'public.gbs_zones_list()',
-    'public.gbs_containers_list()',
+    'public.gbs_containers_list(text,text,text,smallint)',
     'app.gbs_read_sectors(uuid)'
   ] loop
     def := pg_get_functiondef(t::regprocedure);
