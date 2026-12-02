@@ -5,7 +5,7 @@
  *  · تصدير: Excel · PDF (طباعة) · إرسال إلى غرفة العمليات للتدقيق
  */
 import { ShiftSelect } from '@features/hr-shifts/ShiftSelect'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
   useWeightList,
@@ -14,6 +14,7 @@ import {
 import type { Shift } from '@features/transfer-station/types'
 import { toExcel, printPdf, netOf, sheetTitle } from '@features/transfer-station/lib/export'
 import { Icon } from '@components/ui/Icon/Icon'
+import { AnchoredPanel } from '@components/ui/AnchoredPanel'
 import { ExecPageHeader } from '@components/executive/ExecPageHeader'
 
 import { LoadingSpinner } from '@components/feedback/LoadingSpinner'
@@ -27,6 +28,7 @@ export default function WeightsPage() {
   const [filterDate, setFilterDate] = useState(todayISO())
   const [filterShift, setFilterShift] = useState<Shift>('morning')
   const [exportOpen, setExportOpen] = useState(false)
+  const exportBtnRef = useRef<HTMLButtonElement>(null)
 
   const list = useWeightList({ date: filterDate, shift: filterShift })
   const sendOps = useSendToOps()
@@ -70,25 +72,31 @@ export default function WeightsPage() {
 
         <div className="relative ms-auto">
           <button
+            ref={exportBtnRef}
             type="button"
             onClick={() => setExportOpen((v) => !v)}
+            aria-haspopup="menu"
+            aria-expanded={exportOpen}
             data-testid="export-menu-btn"
             className="flex h-11 items-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-bold text-white shadow-sm hover:bg-brand-700"
           >
             <Icon name="download" size={16} />
             تصدير
           </button>
-          {exportOpen && (
-            <div
-              data-testid="export-menu"
-              className="absolute end-0 top-12 z-30 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
-            >
-              <ExportItem icon="file-spreadsheet" label="تصدير إلى ملف Excel" onClick={() => void handleExportExcel()} testId="export-excel" />
-              <ExportItem icon="printer" label="تصدير إلى ملف PDF" onClick={handleExportPdf} testId="export-pdf" />
-              <div className="border-t border-slate-100" />
-              <ExportItem icon="send" label="إرسال إلى غرفة العمليات (تدقيق)" onClick={handleSendOps} testId="export-ops" highlight />
-            </div>
-          )}
+          {/* كانت `absolute end-0 top-12` تُقصّ أسفل الشاشة على الهاتف — انظر AnchoredPanel */}
+          <AnchoredPanel
+            anchor={exportBtnRef.current}
+            open={exportOpen}
+            onClose={() => setExportOpen(false)}
+            testId="export-menu"
+            ariaLabel="تصدير دفتر الأوزان"
+            width={260}
+          >
+            <ExportItem icon="file-spreadsheet" label="تصدير إلى ملف Excel" onClick={() => void handleExportExcel()} testId="export-excel" />
+            <ExportItem icon="printer" label="تصدير إلى ملف PDF" onClick={handleExportPdf} testId="export-pdf" />
+            <div className="border-t border-slate-100" />
+            <ExportItem icon="send" label="إرسال إلى غرفة العمليات (تدقيق)" onClick={handleSendOps} testId="export-ops" highlight />
+          </AnchoredPanel>
         </div>
       </div>
 

@@ -6,7 +6,8 @@
  *  · غير مرتبطة بالراتب إطلاقاً — تُسلَّم بشكل مستقل
  */
 import { ExecPageHeader, HeaderButton } from '@components/executive/ExecPageHeader'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { AnchoredPanel } from '@components/ui/AnchoredPanel'
 import clsx from 'clsx'
 import { Button } from '@components/ui'
 import { StatCard } from '@portals/hr/components/hr-ui'
@@ -81,6 +82,7 @@ export default function ExecRewardsPage({ actor = 'executive' }: { actor?: keyof
 
 export function EmployeePicker({ value, onChange, testId = 'emp-picker' }: { value: EmployeeLookupRow | null; onChange: (e: EmployeeLookupRow | null) => void; testId?: string }) {
   const [q, setQ] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
   const lookup = useEmployeeLookup(q, !value)
   if (value) {
     return (
@@ -92,15 +94,23 @@ export function EmployeePicker({ value, onChange, testId = 'emp-picker' }: { val
   }
   return (
     <div className="relative">
-      <input className={field} placeholder="ابحث بالاسم أو الرقم الوظيفي…" value={q} onChange={(e) => setQ(e.target.value)} data-testid={`${testId}-input`} />
-      {(lookup.data?.length ?? 0) > 0 && (
-        <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-xl border border-slate-200 bg-white shadow-lg" data-testid={`${testId}-results`}>
+      <input ref={inputRef} className={field} placeholder="ابحث بالاسم أو الرقم الوظيفي…" value={q} onChange={(e) => setQ(e.target.value)} data-testid={`${testId}-input`} />
+      <AnchoredPanel
+        open={(lookup.data?.length ?? 0) > 0}
+        anchor={inputRef.current}
+        onClose={() => setQ('')}
+        width="anchor"
+        role="dialog"
+        ariaLabel="نتائج البحث عن موظف"
+        testId={`${testId}-results`}
+      >
+        <ul className="text-right">
           {lookup.data!.map((e) => (
             <li key={e.id}><button type="button" className="flex w-full items-center justify-between px-3 py-2 text-right text-sm hover:bg-slate-50" onClick={() => onChange(e)} data-testid={`${testId}-opt-${e.id}`}>
               <span>{e.full_name}{e.department_name && <span className="text-xs text-slate-500"> · {e.department_name}</span>}</span><span className="text-xs text-slate-500" dir="ltr">{e.employee_number ?? ''}</span></button></li>
           ))}
         </ul>
-      )}
+      </AnchoredPanel>
     </div>
   )
 }

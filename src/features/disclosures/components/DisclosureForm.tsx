@@ -5,7 +5,8 @@
  *  · النوع من أنواع الكشوفات (IT) → العقوبات المسموحة + المبلغ الافتراضي
  */
 import { ShiftSelect } from '@features/hr-shifts/ShiftSelect'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AnchoredPanel } from '@components/ui/AnchoredPanel'
 import clsx from 'clsx'
 import { PENALTY_LABEL, SHIFT_LABEL, type DisclosureInput, type DisclosureTargetKind, type DisclosureV2, type EmployeeOption, type PenaltyKey, type VehicleOption } from '@sdk/disclosures-unit.sdk'
 import { useDisclosureActions, useDisclosureTypes, useEmployeeLookup, useVehicleLookup } from '../unit'
@@ -42,6 +43,9 @@ export function DisclosureForm({ initial, onSaved, onCancel, employeeOnly = fals
   const [amount, setAmount] = useState(initial?.amount != null ? String(initial.amount) : '')
   const [contractor, setContractor] = useState(initial?.contractor_name ?? '')
   const [open, setOpen] = useState(false)
+  // مرتكز لوحة النتائج (portal) — القياس من الحقل نفسه
+  const searchRef = useRef<HTMLInputElement>(null)
+  const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null)
 
   const vq = useVehicleLookup(dq, kind === 'vehicle' && open)
   const eq = useEmployeeLookup(dq, kind === 'employee' && open)
@@ -121,10 +125,20 @@ export function DisclosureForm({ initial, onSaved, onCancel, employeeOnly = fals
           </div>
         ) : (
           <div className="relative">
-            <input className={inputCls} autoFocus value={q} onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true) }} data-testid="target-search"
+            {/* قائمة النتائج في portal: `absolute` تحت حقل قريب من أسفل الشاشة كان يُقصّ */}
+            <input className={inputCls} autoFocus value={q} ref={searchRef} onFocus={() => { setAnchorEl(searchRef.current); setOpen(true) }} onChange={(e) => { setQ(e.target.value); setAnchorEl(e.currentTarget); setOpen(true) }} data-testid="target-search"
               placeholder={kind === 'vehicle' ? 'ابحث برقم DB أو اسم السائق أو رقم اللوحة…' : 'ابحث باسم الموظف أو رقمه الوظيفي…'} />
-            {open && (
-              <ul className="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl" data-testid="target-options">
+            <AnchoredPanel
+              open={open}
+              anchor={anchorEl}
+              onClose={() => setOpen(false)}
+              width="anchor"
+              role="dialog"
+              ariaLabel="نتائج البحث"
+              testId="target-options"
+              className="text-right"
+            >
+              <ul className="text-sm">
                 {(kind === 'vehicle' ? vq.isLoading : eq.isLoading) ? <li className="p-3 text-xs text-slate-500">جارٍ البحث…</li> : null}
                 {kind === 'vehicle' && (vq.data ?? []).map((v) => (
                   <li key={v.id}><button type="button" className="flex w-full flex-wrap items-center gap-2 px-3 py-2 text-right text-sm hover:bg-brand-50" onClick={() => pick(v)} data-testid={`opt-${v.id}`}>
@@ -139,7 +153,7 @@ export function DisclosureForm({ initial, onSaved, onCancel, employeeOnly = fals
                 ))}
                 {!(kind === 'vehicle' ? vq.isLoading : eq.isLoading) && (kind === 'vehicle' ? vq.data : eq.data)?.length === 0 ? <li className="p-3 text-xs text-slate-500">لا نتائج — الأهداف تُختار من النظام فقط (قاعدة الآليات / الموارد البشرية)</li> : null}
               </ul>
-            )}
+            </AnchoredPanel>
           </div>
         )}
       </section>

@@ -3,7 +3,8 @@
  * لا اسم حرّ: القائمة من fleet_driver_options — حصراً موظفو المسميات الوظيفية المعلَّمة «يقود آليات الشركة» في الهيكل التنظيمي (00153).
  * يعرض لكل خيار: الرقم الوظيفي، العنوان، هل له بصمة، والآليات المسندة له حالياً.
  */
-import { useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { AnchoredPanel } from '@components/ui/AnchoredPanel'
 import { Fingerprint, Search, UserCheck, X } from 'lucide-react'
 import { useFleetDriverOptions } from '@features/central-garage/hooks'
 import type { FleetDriverOption } from '@features/central-garage/types'
@@ -27,6 +28,8 @@ export function DriverPicker({
 }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
+  // مرتكز لوحة النتائج (portal)
+  const inputRef = useRef<HTMLInputElement>(null)
   const deferred = useDeferredValue(query)
   const { data: options = [], isLoading } = useFleetDriverOptions(deferred, deferred.trim().length >= 2)
   const selected = useMemo(() => options.find((o) => o.employeeId === value) ?? null, [options, value])
@@ -70,6 +73,7 @@ export function DriverPicker({
         <div className="relative">
           <Search size={16} className="pointer-events-none absolute right-3 top-3.5 text-slate-400" />
           <input
+            ref={inputRef}
             data-testid={`${testId}-search`}
             className={`${inputClass} pr-9`}
             placeholder="ابحث بالاسم أو الرقم الوظيفي…"
@@ -81,12 +85,16 @@ export function DriverPicker({
             }}
             autoComplete="off"
           />
-          {open && (
-            <ul
-              data-testid={`${testId}-options`}
-              className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl"
-              role="listbox"
-            >
+          <AnchoredPanel
+            open={open}
+            anchor={inputRef.current}
+            onClose={() => setOpen(false)}
+            width="anchor"
+            role="dialog"
+            ariaLabel="قائمة السائقين"
+            testId={`${testId}-options`}
+          >
+            <ul className="p-1 text-right" role="listbox">
               {isLoading && <li className="p-3 text-slate-400">جارٍ التحميل…</li>}
               {!isLoading && options.length === 0 && (
                 <li className="p-3 text-slate-500" data-testid={`${testId}-empty`}>
@@ -126,7 +134,7 @@ export function DriverPicker({
                 </li>
               ))}
             </ul>
-          )}
+          </AnchoredPanel>
         </div>
       )}
       {error && <span className="block text-red-600">{error}</span>}
