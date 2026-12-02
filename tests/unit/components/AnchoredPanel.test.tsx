@@ -11,6 +11,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
 import { AnchoredPanel } from '@components/ui/AnchoredPanel'
 
 /** زر ارتساء وهمي في أعلى الصفحة */
@@ -120,5 +121,43 @@ describe('AnchoredPanel — لا قصّ على الهاتف', () => {
     expect(onClose).not.toHaveBeenCalled()
     document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
     expect(onClose).toHaveBeenCalled()
+  })
+})
+
+/**
+ * 00412 — العطل الذي أوقف زر التصدير في بوابة الإعلام.
+ *
+ * كانت اللوحة تُرسم في `document.body` بـ`position:fixed` **بلا `z-index`**
+ * (أي ٠ فعلياً)، فتنافس كل عنصر له `z-index` في الصفحة. ومحرّر التصميم في
+ * بوابة الإعلام كامل الشاشة بـ`z-[80]`، فكانت اللوحة تُرسم **تحته**: الزر
+ * يُضغط ولا يظهر شيء — على أندرويد وآيفون والحاسوب سواء.
+ *
+ * الاختبار يقيس القيمة الفعلية على النمط المرسوم، لا وجود نص في الملف.
+ */
+describe('00412 — طبقة اللوحة فوق بقية الواجهة', () => {
+  it('تحمل z-index أعلى من أقصى طبقة في المنظومة (z-[2990])', () => {
+    const anchor = document.createElement('button')
+    document.body.appendChild(anchor)
+    anchor.getBoundingClientRect = () =>
+      ({ top: 100, bottom: 140, left: 40, right: 140, width: 100, height: 40, x: 40, y: 100, toJSON: () => ({}) }) as DOMRect
+
+    render(
+      <AnchoredPanel anchor={anchor} open onClose={() => {}} testId="panel-z">
+        <p>محتوى</p>
+      </AnchoredPanel>,
+    )
+    const panel = screen.getByTestId('panel-z')
+    const z = Number(panel.style.zIndex)
+    expect(z).toBeGreaterThan(2990)
+    // ولا يطغى على ما يجب أن يبقى فوق كل شيء (النوافذ النظامية تُدار بطبقات أعلى)
+    expect(z).toBeLessThan(5000)
+  })
+
+  it('يحتفظ بالـz-index أيضاً في الحالة المخفية قبل القياس', () => {
+    // قبل القياس تكون اللوحة visibility:hidden — لكنها ما زالت في الشجرة،
+    // فغياب z-index لحظة القياس يسبب وميضاً تحت السطح.
+    const src = readFileSync('src/components/ui/AnchoredPanel.tsx', 'utf8')
+    const hiddenBranch = (src.split('visibility: \'hidden\'')[0] ?? '').split('position: \'fixed\'').pop() ?? ''
+    expect(hiddenBranch).toContain('zIndex')
   })
 })

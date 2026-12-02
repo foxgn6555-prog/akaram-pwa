@@ -4,6 +4,7 @@
  */
 import { useMemo, useState } from 'react'
 import GbsMap from '@features/gbs/GbsMap'
+import { zonesLoadMessage } from '@features/gps-lvn/zone-source'
 import SignedPhoto from '@features/gbs/SignedPhoto'
 import { GBS_STATUS_META, GBS_STATUS_ORDER, GBS_UPDATE_STATE_META } from '@features/gbs/statusMeta'
 import { GBS_SECTOR_OPTIONS } from '@features/gbs/sectorOptions'
@@ -145,6 +146,7 @@ export default function GbsContainersPage() {
             <GbsMap
               containers={list}
               zones={zones.data ?? []}
+              zonesError={zonesLoadMessage(zones.error)}
               selectedId={selectedId}
               onSelect={(container) => setSelectedId(container.id)}
               renderPopupActions={(container) => (

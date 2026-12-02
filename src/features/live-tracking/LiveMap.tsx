@@ -132,8 +132,10 @@ export default function LiveMap({ rows, zones, selectedId, onSelect, heightClass
       <MapContainer center={BAGHDAD} zoom={11} className="h-full w-full" scrollWheelZoom style={{ height: '100%', width: '100%' }}>
         <MapTiles theme={theme} onFailed={setTileFailed} preferOsmDark />
         <FlyTo row={selected} />
+        {/* 00412: زون بلا هندسة كان يُسقط الخريطة بـTypeError (`.map` على undefined).
+            نحمي من الغياب فقط، ولا نُسقط مضلّعات قصيرة (Leaflet يرسمها فارغة). */}
         {showZones && drawnZones.map((zone) => (
-          <Polygon key={zone.id} positions={zone.polygon.map((p) => [p.lat, p.lng] as [number, number])}
+          <Polygon key={zone.id} positions={(zone.polygon ?? []).map((p) => [p.lat, p.lng] as [number, number])}
             pathOptions={zoneLayerStyle(zone)}>
             <Popup>
               <b>{zone.name}</b>{zone.area_name ? ` — ${zone.area_name}` : ''}

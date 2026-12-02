@@ -265,8 +265,9 @@ export default function GpsLiveMap({
       >
         <MapTiles theme={theme} onFailed={setTileFailed} preferOsmDark />
         {layers.zones &&
+          // 00412: حماية من `undefined` فقط — لا تُسقط مضلّعات قصيرة
           drawnZones.map((zone) => {
-            const positions = zone.polygon.map((p) =>
+            const positions = (zone.polygon ?? []).map((p) =>
               Array.isArray(p) ? p : ([p.lat, p.lng] as [number, number]),
             )
             return (

@@ -123,3 +123,71 @@ export function applyPageCanvasColor(color: string): () => void {
     else root.style.removeProperty('background-color')
   }
 }
+
+/**
+ * ══ حماية شريط الحالة في تطبيق iOS المثبّت (00412) ══
+ *
+ * ## ما كان يحدث على الآيفون وحده
+ * حُذف وسم `black-translucent` (لأنه صار يرسم ضباباً نظامياً في iOS 26.1 —
+ * WebKit 317153) فصار iOS يرسم شريط الحالة **بلون `theme-color`**. لكن
+ * `theme-color` يُحدَّث بتفاعل React: بين فتح التطبيق من الشاشة الرئيسية
+ * ولحظة تركيب الشاشة يُقرأ لون `<html>`، وهو `transparent` فيُشتق منه لون
+ * افتراضي (رمادي مزرقّ قِيس `rgb(117,130,146)` على خلفية كحلية).
+ *
+ * الوميض نفسه موجود على كل المنصّات لأن اللون يُقرأ من `html`، لكنه لا يُرى
+ * على أندرويد (شريط النظام يُلوَّن من المانيفست) ولا على الحاسوب (لا شريط حالة
+ * داخل المتصفح أصلاً). على iOS المثبّت يُرى.
+ *
+ * ## الإصلاح — بلا أي صفرية وبلا أي أثر خارج iOS
+ * نُلوّن `<html>` و`<body>` بـ`#f5f8fa` **فقط** إذا:
+ *   · `navigator.standalone === true` (تطبيق مثبّت على الشاشة الرئيسية — iOS وحده يعرّفها)، أو
+ *   · `display-mode: standalone` **مع** جهاز يعرّف نفسه iOS (وإلا فالـPWA على
+ *     أندرويد/سطح المكتب تأخذ القيمة أيضاً).
+ * أي أن الحاسوب وأندرويد لا يتغيّران إطلاقاً: الشرط لا يتحقّق فيهما.
+ *
+ * ولا يمسّ `theme-color`: `applyStatusBarColor` يبقى المتحكم الوحيد به، وإيقاف
+ * هذه الحماية يعيد اللونين إلى حالتهما السابقة بحذف الخصيصة (لا يبقى أثر).
+ */
+const IOS_SURFACE_FALLBACK = PAGE_CANVAS_COLOR.surface
+
+function isStandaloneIos(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false
+  // ① تطبيق مثبّت: iOS يعرّف الخاصية، وغير iOS لا يعرّفها (undefined)
+  const nav = navigator as Navigator & { standalone?: boolean }
+  if (nav.standalone === true) return true
+  // ② أوضاع العرض المثبّتة **مع** جهاز iOS — الحاسوب وأندرويد يُستبعدان هنا
+  const iosDevice =
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    // iPadOS 13+ يعرّف نفسه macOS مع شاشة لمس — وهذا هو التوقيع المميّز
+    (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints ?? 0) > 1)
+  if (!iosDevice) return false
+  return typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches
+}
+
+/**
+ * يُلوّن لوحة الصفحة قبل تركيب React. يُرجع دالة تراجع (تُستخدم في الاختبارات
+ * وفي التخلّي عن الحماية)، ولا يفعل شيئاً خارج iOS المثبّت.
+ */
+export function applyIosSurfaceFallback(): () => void {
+  if (!isStandaloneIos() || typeof document === 'undefined') return () => {}
+
+  const html = document.documentElement
+  const body = document.body
+  const prevHtml = html.style.getPropertyValue('background-color')
+  const prevBody = body ? body.style.getPropertyValue('background-color') : ''
+
+  html.style.setProperty('background-color', IOS_SURFACE_FALLBACK)
+  if (body) body.style.setProperty('background-color', IOS_SURFACE_FALLBACK)
+
+  return () => {
+    if (prevHtml) html.style.setProperty('background-color', prevHtml)
+    else html.style.removeProperty('background-color')
+    if (body) {
+      if (prevBody) body.style.setProperty('background-color', prevBody)
+      else body.style.removeProperty('background-color')
+    }
+  }
+}
+
+/** كشف داخلي للاختبار — لا يُستخدم في التطبيق */
+export const __isStandaloneIos = isStandaloneIos
