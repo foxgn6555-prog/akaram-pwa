@@ -129,6 +129,13 @@ export interface GbsMapProps {
   center?: [number, number]
   /** تكبير ابتدائي (الافتراضي 12) */
   zoom?: number
+  /**
+   * 00412 — رسالة خطأ تحميل الزونات (إن وُجدت).
+   * `gbs_zones_list()` ترمي `GBS_FORBIDDEN` لمن ليس في قائمة أدوارها، وكان
+   * الخطأ يُبتلع في الواجهة: خريطة بلا زونات وبلا أي تفسير — وهو ما رآه المستخدم
+   * ووصفه بـ«لا تظهر شيء». الآن يُقال السبب صراحةً.
+   */
+  zonesError?: string | null
 }
 
 export default function GbsMap({
@@ -143,6 +150,7 @@ export default function GbsMap({
   testId = 'gbs-map',
   center,
   zoom,
+  zonesError = null,
 }: GbsMapProps) {
   useInjectMapThemeStyle(); useInjectGbsStyle()
   const [theme, , toggleTheme] = useMapTheme('light')
@@ -206,6 +214,15 @@ export default function GbsMap({
       </div>
       {/* على الهاتف تنزل الوسيلة أسفل الشريط كي لا تبتلع نقراته. الشريط قد يشغل
           سطرين على أضيق الشاشات، لذا الهامش 4.5rem آمن ويبقى فوق خريطة نظيفة. */}
+      {zonesError && (
+        <div
+          role="status"
+          data-testid="gbs-zones-error"
+          className="absolute inset-x-3 bottom-3 z-[1000] rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-center text-[11px] font-black text-amber-900 shadow-lg"
+        >
+          {zonesError}
+        </div>
+      )}
       <div className={`absolute left-3 top-[4.5rem] z-[1000] flex max-w-[calc(100%-1.5rem)] flex-wrap gap-2 rounded-2xl border px-3 py-2 text-[10px] font-black sm:top-3 ${ui.legend}`} data-testid="gbs-map-legend">
         {Object.entries(GBS_STATUS_META).map(([key, meta]) => (
           <span key={key} className="flex items-center gap-1">
@@ -250,8 +267,14 @@ export default function GbsMap({
         <FlyTo container={selected} />
         {onPick && <PickCapture onPick={onPick} />}
         {showZones &&
+          // 00412: `zone.polygon` قد يكون غير معرّف (صف قديم/ناقص، أو عمود لم يُرسَل).
+          // بلا الحماية كان سطر `.map` يرمي `TypeError: Cannot read properties of
+          // undefined` فيسقط **المكوّن كله** — لا زونات ولا حاويات ولا خريطة.
+          // زون بلا هندسة لا يُرسم ولا يُسقط غيره.
           [...platformZones, ...(showProviderZones ? providerZones : [])].map((zone) => {
-            const positions = zone.polygon.map((p) =>
+            // الحماية من `undefined` فقط. لا نُسقط مضلّعات قصيرة: Leaflet يرسمها
+            // فارغة أصلاً، وإسقاطها هنا يغيّر سلوكاً قائماً بلا داعٍ.
+            const positions = (zone.polygon ?? []).map((p) =>
               Array.isArray(p) ? p : ([p.lat, p.lng] as [number, number]),
             )
             const isProvider = zone.source === 'lvn'

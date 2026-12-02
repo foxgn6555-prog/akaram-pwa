@@ -8,6 +8,7 @@ import { requestGeolocation } from '@lib/device-permissions'
 import { PermissionPanel } from '@components/ui/PermissionPanel/PermissionPanel'
 import { Crosshair, LocateFixed, MapPin } from 'lucide-react'
 import GbsMap from '@features/gbs/GbsMap'
+import { zonesLoadMessage } from '@features/gps-lvn/zone-source'
 import { GBS_STATUS_META, GBS_STATUS_ORDER, GBS_UPDATE_STATE_META } from '@features/gbs/statusMeta'
 import { useGbsContainers, useGbsMyUpdates, useGbsRequestLocation, useGbsZones } from '@features/gbs/hooks'
 import type { GbsContainer, GbsContainerStatus } from '@features/gbs/types'
@@ -76,7 +77,7 @@ export default function FollowUpContainersPage() {
       </section>
       {containers.isLoading ? <LoadingSpinner /> : list.length === 0 ? <EmptyState title="لا حاويات في نطاقك" hint="تُسجَّل الحاويات من غرفة العمليات بمنطقتها؛ تأكد من نطاق متابعتك من التطوير المركزية" /> : (
         <div className="grid gap-3 lg:grid-cols-[1fr_360px]">
-          <GbsMap containers={list} zones={zones.data ?? []} selectedId={selectedId} onSelect={(c) => setSelectedId(c.id)} heightClass="h-[60vh] min-h-[320px]"
+          <GbsMap containers={list} zones={zones.data ?? []} zonesError={zonesLoadMessage(zones.error)} selectedId={selectedId} onSelect={(c) => setSelectedId(c.id)} heightClass="h-[60vh] min-h-[320px]"
             renderPopupActions={(c) => (
               <button type="button" data-testid={`fu-gbs-move-${c.id}`} onClick={() => openDialog(c)} className="mt-1 w-full rounded-lg bg-green-700 px-2 py-1 text-[10px] font-black text-white">تحديث الموقع / الحالة</button>
             )} />

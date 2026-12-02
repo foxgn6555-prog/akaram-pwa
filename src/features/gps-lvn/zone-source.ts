@@ -86,3 +86,19 @@ export const providerZoneToggleLabel = (count: number): string =>
 /** وصف قصير يُعرض في نافذة الزون ليعرف المستخدم أصل الحدّ */
 export const zoneSourceLabel = (zone: ZoneLike): string =>
   isPlatformZone(zone) ? 'قاطع منصة' : 'منطقة مزوّد GPS — مرجع للمراجعة'
+
+/**
+ * 00412 — رسالة واضحة لخطأ تحميل زونات الخريطة.
+ *
+ * `gbs_zones_list()` تسمح بأدوار محدّدة فقط (`ops_room`, `department_manager`,
+ * `follow_up`, `super_admin`) وترمي `GBS_FORBIDDEN` لغيرهم. الخطأ كان يُبتلع
+ * كاملاً: `zones.data ?? []` يعطي قائمة فارغة ⇒ خريطة بلا حدود وبلا سبب.
+ * (قيس في قاعدة البيانات: ٤ مستخدمين بدور `ops_room_manager` ليسوا في القائمة.)
+ */
+export function zonesLoadMessage(error: unknown): string | null {
+  if (!error) return null
+  const msg = error instanceof Error ? error.message : String(error)
+  if (msg.includes('GBS_FORBIDDEN'))
+    return 'حدود القواطع غير متاحة لحسابك — الدور الحالي لا يملك صلاحية قراءة زونات GPS. راجع تقنية المعلومات لمنح الصلاحية.'
+  return 'تعذّر تحميل حدود القواطع — الخريطة تعمل بلا حدود. أعد المحاولة أو راجع الاتصال.'
+}

@@ -47,6 +47,26 @@ export interface AnchoredPanelProps {
 
 const VIEWPORT_MARGIN = 8
 
+/**
+ * طبقة اللوحة فوق كل شيء.
+ *
+ * ═══ العطل الذي أصلحه هذا الثابت ═══
+ * كانت اللوحة تُرسم في `document.body` بـ`position:fixed` **بلا `z-index`**،
+ * أي `z-index: auto` (٠ فعلياً). وقبل جولة «القصّ» كانت القائمة تُرسم داخل
+ * مكوّن التصدير نفسه في سياق `z-30`، فكانت فوق محتواها. بعد نقلها إلى portal
+ * صارت تنافس بهذا الصفر كل عنصر له `z-index` في الصفحة:
+ *   · محرّر التصميم في بوابة الإعلام كامل الشاشة بـ`z-[80]`
+ *   · الشريط الجانبي للهاتف بـ`z-[90]`
+ *   · شريط التنبيهات والدرج بـ`z-[2990]`
+ * النتيجة على الجهاز: زر «تصدير كملف» يُضغط فلا يظهر شيء — اللوحة تُرسم **تحت**
+ * السطح الكامل. على أندرويد وآيفون معاً (المتصفح لا يختلف، الترتيب هو المختلف
+ * حسب غلاف الصفحة).
+ *
+ * 3000 قيمة أعلى من أقصى قيمة في المنظومة (`z-[2990]` لطبقة الإغلاق في شريط
+ * التنبيهات وقائمة المستخدم) وأقل من طبقات تُفتح **فوق** كل شيء عمداً.
+ */
+const PANEL_Z_INDEX = 3000
+
 export function AnchoredPanel({
   anchor,
   open,
@@ -162,9 +182,9 @@ export function AnchoredPanel({
       aria-label={ariaLabel}
       style={
         pos
-          ? { position: 'fixed', top: pos.top, left: pos.left, width: pos.width, maxHeight: pos.maxHeight }
+          ? { position: 'fixed', zIndex: PANEL_Z_INDEX, top: pos.top, left: pos.left, width: pos.width, maxHeight: pos.maxHeight }
           : // قبل القياس: مخفية بصرياً بلا قفزة تخطيط
-            { position: 'fixed', top: 0, left: 0, width: width === 'anchor' ? undefined : width, visibility: 'hidden' }
+            { position: 'fixed', zIndex: PANEL_Z_INDEX, top: 0, left: 0, width: width === 'anchor' ? undefined : width, visibility: 'hidden' }
       }
       className={`overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white shadow-2xl ${className}`}
     >
