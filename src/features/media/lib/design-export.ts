@@ -541,6 +541,24 @@ function assertNotAllImagesFailed(): void {
   }
 }
 
+/**
+ * حارس «صور ناقصة» — يرمي إن فشلت نسبة معتبرة من الصور.
+ *
+ * لماذا: PDF لقطة نقطية للورقة، فالصورة التي فشل جلبها تُستبدل برمز QR بديل
+ * (احتياط المعاينة). التقرير يبقى «سليماً» لكنه **ناقص إثباتاً** — وهذا أسوأ من
+ * الفشل الصريح لأن المستخدم قد يعتمده رسمياً. لذلك نرفض حين يفشل 10% أو أكثر
+ * (وبحدّ أدنى صورة واحدة) بدل تمرير تقرير ناقص بلا تنبيه.
+ */
+export const IMAGE_FAILURE_RATIO_LIMIT = 0.1
+function assertImagesMostlyLoaded(): void {
+  if (imagesSeenInExport === 0) return
+  const failed = failedImagesTotal
+  if (failed === 0) return
+  if (failed / imagesSeenInExport >= IMAGE_FAILURE_RATIO_LIMIT) throw new Error('IMAGES_PARTIALLY_FAILED')
+}
+
+export const IMAGE_STATS_EXPORT = { limit: IMAGE_FAILURE_RATIO_LIMIT }
+
 /** إحصاء الصور في التصدير الأخير — للمقارنة ورسالة الواجهة */
 export const imageStatsInLastExport = (): { seen: number; failed: number } => ({
   seen: imagesSeenInExport,
@@ -600,6 +618,7 @@ export async function exportDesign(
     })
     // لا نُسلّم ملفاً صورُه كلها بدائل فارغة (ينفتح «فارغاً» على المستخدم)
     assertNotAllImagesFailed()
+    assertImagesMostlyLoaded()
     downloadBlob(htmlBlob, name)
     return { blob: htmlBlob, name }
   }
@@ -631,6 +650,7 @@ export async function exportDesign(
     }
     pdf.setProperties({ title, creator: 'شركة جزيرة الأكارم' })
     assertNotAllImagesFailed()
+    assertImagesMostlyLoaded()
     const pdfBlob = pdf.output('blob')
     downloadBlob(pdfBlob, name)
     return { blob: pdfBlob, name }
@@ -659,6 +679,7 @@ export async function exportDesign(
     type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   })
   assertNotAllImagesFailed()
+  assertImagesMostlyLoaded()
   downloadBlob(pptxBlob, name)
   return { blob: pptxBlob, name }
 }

@@ -11,7 +11,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { Download, FileCode2, FileText, FileType2, Presentation, Loader2, Share2, TriangleAlert, X } from 'lucide-react'
-import { DESIGN_EXPORT_LABEL, exportDesign, failedImagesInLastExport, type DesignExportFormat } from '@features/media/lib/design-export'
+import { DESIGN_EXPORT_LABEL, exportDesign, failedImagesInLastExport, imageStatsInLastExport, type DesignExportFormat } from '@features/media/lib/design-export'
 import { shareFile, saveBlob, needsSharePath } from '@lib/export/download'
 import { WordExportError } from '@features/media/lib/design-word'
 import type { WordReportData } from '@features/media/lib/design-word'
@@ -49,6 +49,11 @@ export function describeExportError(e: unknown): string {
   }
   const msg = e instanceof Error ? e.message : String(e)
   if (msg === 'NO_PAGES') return 'لا توجد أوراق للتصدير — افتح المعاينة أولاً.'
+  if (msg === 'IMAGES_PARTIALLY_FAILED')
+    return (
+      'فشل جلب أكثر من 10% من صور التقرير، ولن يُسلَّم تقرير ناقص. ' +
+      'قوِّ الاتصال (Wi‑Fi) وأعد التصدير؛ إن تكرّر فحدّث الصفحة لتجديد الروابط.'
+    )
   if (msg === 'ALL_IMAGES_FAILED')
     return (
       'تعذّر جلب صور التقرير في كل الأوراق، ولن يُسلَّم ملف بأوراق فارغة. ' +
@@ -65,6 +70,8 @@ export default function DesignExportMenu({ title, wordData }: { title: string; w
   // نتيجة التصدير الناجح: ملف جاهز للمشاركة + عدد الصور الناقصة
   const [share, setShare] = useState<ShareBundle | null>(null)
   const [missing, setMissing] = useState(0)
+  /** إحصاء الصور في التصدير الأخير — نُظهره لنقول للمستخدم صراحةً ما ينقص ملفه */
+  const [stats, setStats] = useState<{ seen: number; failed: number }>({ seen: 0, failed: 0 })
   const [shareNote, setShareNote] = useState<string | null>(null)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -83,12 +90,14 @@ export default function DesignExportMenu({ title, wordData }: { title: string; w
     setShare(null)
     setShareNote(null)
     setMissing(0)
+    setStats({ seen: 0, failed: 0 })
     setBusy(format)
     setProgress(null)
     try {
       const bundle = await exportDesign(format, title, (done, total) => setProgress({ done, total }), () => wordData?.current?.() ?? null)
       setShare(bundle ?? null)
       setMissing(failedImagesInLastExport())
+      setStats(imageStatsInLastExport())
     } catch (e) {
       setError(describeExportError(e))
     } finally {
@@ -158,7 +167,9 @@ export default function DesignExportMenu({ title, wordData }: { title: string; w
         <p data-testid="design-export-missing" role="status" className="absolute end-0 top-12 flex w-72 items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-900">
           <TriangleAlert size={14} className="mt-0.5 shrink-0" />
           <span>
-            {missing === 1 ? 'صورة واحدة تعذّر تضمينها' : `${missing} صور تعذّر تضمينها`} — انقطعت الشبكة أثناء جلبها. أعد التصدير بعد استقرار الاتصال.
+            {missing === 1 ? 'صورة واحدة تعذّر تضمينها' : `${missing} صور تعذّر تضمينها`}
+            {stats.seen > 0 ? ` من أصل ${stats.seen}` : ''} — انقطعت الشبكة أثناء جلبها.
+            {missing > 0 ? ' الملف المصدَّر يظهر فيها رمز QR بدل الصورة: أعد التصدير بعد استقرار الاتصال لتحصل على نسخة كاملة.' : ''}
           </span>
         </p>
       )}
