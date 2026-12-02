@@ -39,7 +39,8 @@ test.describe('00411 — فصل زونات المزوّد عن قواطع الم
       }
     })
     expect(style.dash).not.toBe('none')
-    expect(style.dash.replace(/px/g, '')).toBe('6 5')
+    // المتصفح يُسلسل `stroke-dasharray` بفواصل: "6, 5" — نطبّعها قبل المقارنة
+    expect(style.dash.replace(/px/g, '').replace(/,\s*/g, ' ').trim()).toBe('6 5')
     expect(Number(style.fillOpacity)).toBe(0)
   })
 
@@ -48,7 +49,13 @@ test.describe('00411 — فصل زونات المزوّد عن قواطع الم
     const platformPath = page.locator('path.zone-layer--platform').first()
     const style = await platformPath.evaluate((el) => {
       const cs = getComputedStyle(el as SVGElement)
-      return { dash: cs.strokeDasharray, fillOpacity: Number(cs.fillOpacity), strokeWidth: Number(cs.strokeWidth) }
+      // `cs.strokeWidth` ليس معرّفاً على SVGGraphicsElement في webkit ⇒ NaN.
+      // السمة نفسها موثوقة في كل المتصفحات.
+      return {
+        dash: cs.strokeDasharray,
+        fillOpacity: Number(cs.fillOpacity),
+        strokeWidth: Number((el as Element).getAttribute('stroke-width')),
+      }
     })
     expect(['none', '', '0px']).toContain(style.dash)
     expect(style.fillOpacity).toBeGreaterThan(0)
@@ -69,7 +76,8 @@ test.describe('00411 — فصل زونات المزوّد عن قواطع الم
     await page.goto(PREVIEW)
     await page.getByTestId('gbs-provider-zones').click()
     await expect(page.locator('path.zone-layer')).toHaveCount(3)
-    await page.getByTestId('gbs-map-toggle-zones').click()
-    await expect(page.locator('path.zone-layer')).toHaveCount(0)
+    await page.getByTestId('gbs-toggle-zones').click()
+    // الانتظار على العدد لا على `expect` اللحظي: إزالة مسارات Leaflet تمرّ بدورة إعادة رسم
+    await expect.poll(async () => page.locator('path.zone-layer').count()).toBe(0)
   })
 })
