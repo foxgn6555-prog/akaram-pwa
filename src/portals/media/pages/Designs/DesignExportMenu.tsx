@@ -12,7 +12,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Download, FileCode2, FileText, FileType2, Presentation, Loader2, Share2, TriangleAlert, X } from 'lucide-react'
 import { DESIGN_EXPORT_LABEL, exportDesign, failedImagesInLastExport, type DesignExportFormat } from '@features/media/lib/design-export'
-import { shareFile } from '@lib/export/download'
+import { shareFile, saveBlob, needsSharePath } from '@lib/export/download'
+import { WordExportError } from '@features/media/lib/design-word'
 import type { WordReportData } from '@features/media/lib/design-word'
 
 const ICONS: Record<DesignExportFormat, typeof FileText> = { docx: FileType2, html: FileCode2, pdf: FileText, pptx: Presentation }
@@ -29,11 +30,32 @@ export type WordDataRef = { current: (() => WordReportData | null) | null }
 /** ملف جاهز للمشاركة بعد التصدير */
 type ShareBundle = { blob: Blob; name: string }
 
-/** هل نحن على جهاز يمكن أن يفشل فيه التنزيل صامتاً؟ (iPhone/iPad) */
-const isAppleMobile = (): boolean =>
-  typeof navigator !== 'undefined' &&
-  (/iP(hone|ad|od)/.test(navigator.userAgent) ||
-    (/Macintosh/.test(navigator.userAgent) && (navigator.maxTouchPoints ?? 0) > 1))
+/**
+ * ترجمة أخطاء التصدير إلى سبب واضح وقابل للتصحيح.
+ *
+ * خلفية (iPhone — «الملف ينزل فارغاً»): كان كل خطأ يظهر كرسالة عامة، فيظن المستخدم
+ * أن الملف «تلف» بينما الحقيقة أن صور التقرير لم تُجلب من الشبكة فبُنيت أوراق بيضاء.
+ */
+export function describeExportError(e: unknown): string {
+  if (e instanceof WordExportError) {
+    if (e.code === 'NO_PHOTOS')
+      return 'لا توجد صور في هذا التقرير — ملف Word يُبنى من الصور. أضف صوراً ثم أعد التصدير.'
+    if (e.code === 'ALL_IMAGES_FAILED')
+      return (
+        'تعذّر جلب صور التقرير من الشبكة، ولن يُسلَّم ملف فارغ. ' +
+        'تأكد من قوة الاتصال (ويفضّل Wi‑Fi) ثم أعد التصدير؛ إن تكرّر فالروابط الموقّعة انتهت — حدّث الصفحة.'
+      )
+    return `تعذّر إنشاء ملف Word (${e.code}).`
+  }
+  const msg = e instanceof Error ? e.message : String(e)
+  if (msg === 'NO_PAGES') return 'لا توجد أوراق للتصدير — افتح المعاينة أولاً.'
+  if (msg === 'ALL_IMAGES_FAILED')
+    return (
+      'تعذّر جلب صور التقرير في كل الأوراق، ولن يُسلَّم ملف بأوراق فارغة. ' +
+      'تحقق من الاتصال ثم أعد التصدير، وإن تكرّر فحدّث الصفحة (انتهت صلاحية الروابط الموقّعة).'
+    )
+  return `تعذّر إنشاء الملف (${msg || 'خطأ غير معروف'}) — حاول مرة أخرى.`
+}
 
 export default function DesignExportMenu({ title, wordData }: { title: string; wordData?: WordDataRef }) {
   const [open, setOpen] = useState(false)
@@ -68,8 +90,7 @@ export default function DesignExportMenu({ title, wordData }: { title: string; w
       setShare(bundle ?? null)
       setMissing(failedImagesInLastExport())
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e)
-      setError(msg === 'NO_PAGES' ? 'لا توجد أوراق للتصدير — افتح المعاينة أولاً.' : `تعذّر إنشاء الملف (${msg || 'خطأ غير معروف'}) — حاول مرة أخرى.`)
+      setError(describeExportError(e))
     } finally {
       setBusy(null)
       setProgress(null)
@@ -142,26 +163,55 @@ export default function DesignExportMenu({ title, wordData }: { title: string; w
         </p>
       )}
 
-      {/* بديل iOS: ورقة المشاركة («حفظ في الملفات») */}
-      {share && isAppleMobile() && (
-        <div className="absolute end-0 top-12 z-20 flex w-64 items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
-          <button
-            type="button"
-            data-testid="design-export-share"
-            onClick={() => void doShare()}
-            className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-indigo-700 px-3 py-2 text-xs font-black text-white"
-          >
-            <Share2 size={14} /> مشاركة / حفظ في الملفات
-          </button>
-          <button
-            type="button"
-            aria-label="إغلاق"
-            data-testid="design-export-share-dismiss"
-            onClick={() => { setShare(null); setShareNote(null) }}
-            className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"
-          >
-            <X size={14} />
-          </button>
+      {/*
+        iOS — لوحة «كيف تريد حفظ الملف؟»
+        على iPhone لا يبدأ <a download> في التطبيق المثبَّت، والملف الذي «يظهر» في
+        عارض Safari لا يُحفظ: يُفتح بلا بيانات فيظهر مقسّماً إلى مربعات فارغة
+        (هذا ما وصلنا في الصور). الحل المضمون هو **ورقة المشاركة** لأنها تعطي
+        «حفظ في الملفات» كمخرج حقيقي. لذلك على iOS نعرض الخيارين صراحةً بدل التخمين.
+      */}
+      {share && needsSharePath() && (
+        <div
+          role="dialog"
+          aria-label="حفظ الملف"
+          data-testid="design-export-save-panel"
+          className="absolute end-0 top-12 z-20 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
+        >
+          <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2">
+            <span className="text-[11px] font-black text-slate-700">تم إنشاء الملف — كيف تريد حفظه؟</span>
+            <button
+              type="button"
+              aria-label="إغلاق"
+              data-testid="design-export-share-dismiss"
+              onClick={() => { setShare(null); setShareNote(null) }}
+              className="grid size-7 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"
+            >
+              <X size={14} />
+            </button>
+          </div>
+          <div className="space-y-1 p-2">
+            <button
+              type="button"
+              data-testid="design-export-share"
+              onClick={() => void doShare()}
+              className="flex w-full items-center gap-2 rounded-lg bg-indigo-700 px-3 py-2 text-xs font-black text-white"
+            >
+              <Share2 size={14} /> مشاركة / حفظ في الملفات
+              <span className="ms-auto rounded bg-white/20 px-1.5 py-0.5 text-[10px]">موصى به</span>
+            </button>
+            <button
+              type="button"
+              data-testid="design-export-direct-download"
+              onClick={() => { if (share) saveBlob(share.blob, share.name) }}
+              className="flex w-full items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              <Download size={14} /> تنزيل مباشر
+            </button>
+            <p className="px-1 pt-1 text-[10px] leading-4 text-slate-500">
+              إن نزل الملف فارغاً في عارض Safari فاستخدم «مشاركة / حفظ في الملفات» ← «حفظ في الملفات»،
+              ثم افتحه من تطبيق «الملفات».
+            </p>
+          </div>
         </div>
       )}
       {shareNote && (

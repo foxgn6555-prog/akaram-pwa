@@ -434,6 +434,7 @@ async function rasterizePage(page: HTMLElement, scale = 2): Promise<HTMLCanvasEl
   } finally {
     lastFailedImages = inlined.filter(({ img }) => img.getAttribute('src') === BLANK_PIXEL).length
     failedImagesTotal += lastFailedImages
+    imagesSeenInExport += inlined.length
     inlined.forEach(({ img, src }) => img.setAttribute('src', src))
   }
 }
@@ -462,6 +463,9 @@ export const failedImagesInLastPage = (): number => lastFailedImages
  */
 let failedImagesTotal = 0
 export const failedImagesInLastExport = (): number => failedImagesTotal
+
+/** عدد الصور التي حاول التصدير تضمينها (مقام النسبة) — يُصفَّر مع كل تصدير */
+let imagesSeenInExport = 0
 
 /** يستبدل مصادر الصور مؤقتاً بـ Base64 ويعيد ما يلزم لاستعادتها.
  *  الصورة التي **تعذّر** جلبها تُستبدل ببكسل شفاف (مع استعادتها لاحقاً كغيرها) كي لا
@@ -524,6 +528,25 @@ function pageError(i: number, e: unknown): Error {
   return new Error(`تعذّر رسم الورقة ${i + 1}: ${m}`)
 }
 
+/**
+ * يمنع تسليم ملف «فارغ» في الصيغ النقطية (HTML/PDF/PowerPoint).
+ *
+ * كان الفشل الكامل للصور يُعوَّض ببكسل شفاف **بصمت**، فيصل ملف من أوراق بيضاء
+ * وإطارات عبارة — وهو ما ظهر على المستخدم على iPhone. الآن إن فشلت **كل** الصور
+ * نرمي خطأً مفهوماً بدل تمرير ملف يُخدع به المستخدم.
+ */
+function assertNotAllImagesFailed(): void {
+  if (imagesSeenInExport > 0 && failedImagesTotal >= imagesSeenInExport) {
+    throw new Error('ALL_IMAGES_FAILED')
+  }
+}
+
+/** إحصاء الصور في التصدير الأخير — للمقارنة ورسالة الواجهة */
+export const imageStatsInLastExport = (): { seen: number; failed: number } => ({
+  seen: imagesSeenInExport,
+  failed: failedImagesTotal,
+})
+
 export interface ExportProgress {
   (done: number, total: number): void
 }
@@ -549,6 +572,7 @@ export async function exportDesign(
     const data = wordData?.()
     if (!data) throw new Error('NO_PAGES')
     const { exportDesignWord } = await import('./design-word')
+    // أخطاء مصنَّفة تصل الواجهة كما هي (WordExportError) لتُترجم إلى رسالة دقيقة
     const blob = await exportDesignWord(data, onProgress)
     downloadBlob(blob, name)
     return { blob, name }
@@ -559,6 +583,7 @@ export async function exportDesign(
   // عدّاد نظيف لكل تصدير كي تكون رسالة «صور ناقصة» دقيقة لهذا التصدير وحده
   failedImagesTotal = 0
   lastFailedImages = 0
+  imagesSeenInExport = 0
 
   if (format === 'html') {
     const captured: CapturedPage[] = []
@@ -573,6 +598,8 @@ export async function exportDesign(
     const htmlBlob = new Blob([buildStandaloneHtml(title, captured, font)], {
       type: 'text/html;charset=utf-8',
     })
+    // لا نُسلّم ملفاً صورُه كلها بدائل فارغة (ينفتح «فارغاً» على المستخدم)
+    assertNotAllImagesFailed()
     downloadBlob(htmlBlob, name)
     return { blob: htmlBlob, name }
   }
@@ -603,6 +630,7 @@ export async function exportDesign(
       onProgress?.(i + 1, pages.length)
     }
     pdf.setProperties({ title, creator: 'شركة جزيرة الأكارم' })
+    assertNotAllImagesFailed()
     const pdfBlob = pdf.output('blob')
     downloadBlob(pdfBlob, name)
     return { blob: pdfBlob, name }
@@ -630,6 +658,7 @@ export async function exportDesign(
   const pptxBlob = new Blob([out as BlobPart], {
     type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   })
+  assertNotAllImagesFailed()
   downloadBlob(pptxBlob, name)
   return { blob: pptxBlob, name }
 }

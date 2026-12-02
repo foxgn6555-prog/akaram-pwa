@@ -11,6 +11,7 @@ import {
   releaseAllObjectUrls,
   saveBlob,
   saveText,
+  needsSharePath,
 } from '@lib/export/download'
 
 type Ctx = {
@@ -227,5 +228,37 @@ describe('isIOSDevice', () => {
     ua.mockReturnValue('Mozilla/5.0 (Linux; Android 14) Chrome')
     expect(isIOSDevice()).toBe(false)
     ua.mockRestore()
+  })
+})
+
+/**
+ * iOS: «الملف ينزل فارغاً» — التنزيل المباشر في التطبيق المثبَّت لا يضمن الحفظ،
+ * فيجب أن تعرف الواجهة أن مسار المشاركة («حفظ في الملفات») لازم.
+ */
+describe('needsSharePath — متى نُوجّه إلى ورقة المشاركة', () => {
+  const ua = (agent: string, standalone?: boolean) => {
+    vi.stubGlobal('navigator', { userAgent: agent, maxTouchPoints: 5, standalone })
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('iPhone/iPad ⇒ يحتاج مسار المشاركة', () => {
+    ua('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)')
+    expect(needsSharePath()).toBe(true)
+  })
+
+  it('iPadOS يُعرّف نفسه Macintosh مع لمس ⇒ يحتاج المسار', () => {
+    ua('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')
+    expect(needsSharePath()).toBe(true)
+  })
+
+  it('تطبيق مثبَّت (standalone) على أندرويد ⇒ يحتاج المسار أيضاً', () => {
+    ua('Mozilla/5.0 (Linux; Android 14)', true)
+    expect(needsSharePath()).toBe(true)
+  })
+
+  it('متصفح عادي على الحاسوب ⇒ التنزيل المباشر كافٍ', () => {
+    ua('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    expect(needsSharePath()).toBe(false)
   })
 })
