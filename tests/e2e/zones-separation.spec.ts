@@ -72,29 +72,32 @@ test.describe('00411 — فصل زونات المزوّد عن قواطع الم
     await expect(page.locator('path.zone-layer')).toHaveCount(3)
   })
 
-  test('إطفاء طبقة الزونات يخفي الصنفين', async ({ page }) => {
-    const problems: string[] = []
-    page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()) })
-    page.on('pageerror', (e) => problems.push(e.message))
+  /**
+   * كان الزر **مرئياً وغير قابل للنقر**: وسيلة الحالات (`left-3 top-3`) ابتلعت
+   * نقرة شريط الأدوات (`right-3 top-3`) عندما التفّ الأخير على شاشة الهاتف.
+   * هذا الاختبار يتحقق أن كل زر في الشريط **يستقبل** النقر فعلاً — عطل لا
+   * يُمسكه أي اختبار DOM وهمي.
+   */
+  test('كل أزرار شريط الخريطة قابلة للنقر على عرض الهاتف', async ({ page }) => {
     await page.goto(PREVIEW)
-    // تشخيص: ما الذي يغطّي الزر على شاشة الهاتف؟
-    console.log('VIEWPORT', JSON.stringify(page.viewportSize()))
+    const ids = ['gbs-provider-zones', 'gbs-toggle-zones', 'gbs-map-fullscreen', 'gbs-map-theme']
+    for (const id of ids) {
+      const box = await page.getByTestId(id).boundingBox()
+      expect(box, `${id} له موضع`).not.toBeNull()
+      const hit = await page.evaluate(
+        ({ x, y }) => {
+          const el = document.elementFromPoint(x, y)
+          return el ? el.closest('[data-testid]')?.getAttribute('data-testid') ?? el.tagName : null
+        },
+        { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 },
+      )
+      expect(hit, `${id} يستقبل النقر (لا يغطّيه شيء)`).toBe(id)
+    }
+  })
+
+  test('إطفاء طبقة الزونات يخفي الصنفين', async ({ page }) => {
+    await page.goto(PREVIEW)
     await page.getByTestId('gbs-provider-zones').click()
-    const diag = await page.evaluate(() => {
-      const el = document.querySelector('[data-testid="gbs-toggle-zones"]') as HTMLElement | null
-      if (!el) return { found: false }
-      const r = el.getBoundingClientRect()
-      const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
-      return {
-        found: true,
-        rect: { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) },
-        viewport: { w: innerWidth, h: innerHeight },
-        hit: at ? `${at.tagName}.${at.className}`.slice(0, 120) : null,
-        isSelf: at === el || el.contains(at as Node),
-      }
-    })
-    console.log('DIAG', JSON.stringify(diag))
-    console.log('CONSOLE', JSON.stringify(problems.slice(0, 5)))
     await expect(page.locator('path.zone-layer')).toHaveCount(3)
     await page.getByTestId('gbs-toggle-zones').click()
     // الانتظار على العدد لا على `expect` اللحظي: إزالة مسارات Leaflet تمرّ بدورة إعادة رسم

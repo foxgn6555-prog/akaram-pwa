@@ -87,7 +87,9 @@ export default function LiveMap({ rows, zones, selectedId, onSelect, heightClass
 
   const shell = (
     <div className={full ? `fixed inset-0 z-[2200] ${ui.container}` : `relative isolate z-0 overflow-hidden rounded-3xl border ${ui.container} ${heightClass}`} data-testid="live-map" data-map-theme={theme}>
-      <div className={`absolute right-3 top-3 z-[1000] flex max-w-[calc(100%-1.5rem)] flex-wrap gap-1.5 rounded-2xl border p-2 shadow-xl ${ui.panel}`}>
+      {/* 00411: نفس عطل GbsMap — الشريط يلتفّ على الهاتف فيغطّي الوسيلة (left-3 top-3)
+          وتصير أزراره غير قابلة للنقر. سطر واحد بتمرير أفقي، والتوسّد من `sm` فقط. */}
+      <div className={`absolute right-3 top-3 z-[1000] flex max-w-[calc(100%-1.5rem)] gap-1.5 overflow-x-auto rounded-2xl border p-2 shadow-xl sm:flex-wrap sm:overflow-visible ${ui.panel}`}>
         <MapThemeToggle theme={theme} onToggle={toggleTheme} testId="live-map-theme" />
         <button type="button" aria-pressed={showZones} data-testid="live-toggle-zones" onClick={() => setShowZones((v) => !v)}
           className={`rounded-xl px-3 py-2 text-[10px] font-black transition ${showZones ? 'bg-violet-700 text-white' : ui.chip}`}>
@@ -105,7 +107,7 @@ export default function LiveMap({ rows, zones, selectedId, onSelect, heightClass
           {full ? '✕ إنهاء ملء الشاشة' : '⛶ ملء الشاشة'}
         </button>
       </div>
-      <div className={`absolute left-3 top-3 z-[1000] grid gap-1 rounded-2xl border px-3 py-2 text-[10px] font-black ${ui.legend}`} data-testid="live-map-legend">
+      <div className={`absolute left-3 top-[4.5rem] z-[1000] grid max-w-[calc(100%-1.5rem)] gap-1 rounded-2xl border px-3 py-2 text-[10px] font-black sm:top-3 ${ui.legend}`} data-testid="live-map-legend">
         <div className="flex flex-wrap gap-2">
           {sectorLegend.map(([sid, name]) => <span key={sid} className="flex items-center gap-1"><span className="size-2.5 rounded-full" style={{ background: sectorColor(sid) ?? '#64748b', boxShadow: theme === 'dark' ? `0 0 6px ${sectorColor(sid)}` : undefined }} />{name}</span>)}
           {sectorLegend.length === 0 && <span className="opacity-70">اللون = القسم</span>}
