@@ -1,35 +1,88 @@
 /**
- * 00410 — فصل «زونات المنصة» عن «زونات المزوّد» على الخريطة.
+ * 00411 — طبقة رسم موحّدة للزونات على **كل** خرائط المنصة.
  *
- * ## المشكلة التي تحلّها
- * المزامنة الكاملة (`lvn-gps-sync` بـ `action=full`) تستورد حدود مناطق LVN
- * إلى `gps_geofences` بعمود `source='lvn'`. كانت كل شاشات الخريطة ترسم
- * `source='lvn'` و`source='platform'` في **طبقة واحدة** بلا تمييز، فظهرت
- * حدود مزوّد GPS متداخلة فوق قواطع المنصة التشغيلية — والنتيجة خريطة
- * لا يمكن قراءتها: حدّان لونيان متقاطعان لنفس الشارع.
+ * ═══ المشكلة التي تحلّها ═══
+ * `gps_geofences` تحمل صنفين من الحدود في جدول واحد:
+ *   · `source='platform'` — قواطع المنصة التشغيلية (٨ قواطع يملكها المستخدم)
+ *   · `source='lvn'`      — مناطق المزوّد المستوردة بالمزامنة (٤١ زوناً)
+ * خريطة «البيانات الحيّة» (`GpsLiveMap`) عالجت الأمر بـ`visibleZones()`، لكن
+ * بقية الخرائط كانت ترسم **الجدول كله** في طبقة واحدة: حدّان ملوّنان متقاطعان
+ * لنفس الشارع، و٤٩ مضلّعاً ملوّناً فوق خريطة واحدة. النتيجة: خريطة لا تُقرأ،
+ * وزونات المنصة تضيع بين زونات المزوّد.
  *
- * ## القرار (طلب المستخدم)
- * «أريد زونات منصتي فقط، لا أريد عرض زونات المزوّد.» ⇒ الافتراضي صار
- * **إخفاء زونات المزوّد** في كل خريطة، مع مفتاح صريح لإظهارها لمن يحتاجها
- * (مراجعة تطابق الحدود مع LVN) — لا إسقاط للبيانات ولا حذفها، عرض فقط.
+ * الشاشات المفحوصة التي كانت مكسورة (قبل هذا الملف):
+ *   `TripRoutesPage` (خريطة نقطة المسار) · `OpsStationOutboundPage` (زونات الوجهة)
+ *   `GpsDataPage` → `ZoneMapEditor` و`LandmarkMapPicker` · `features/gbs/GbsMap`
+ *   (٣ شاشات حاويات) · `features/live-tracking/LiveMap` (تسمّي كل شيء زوناً)
  *
- * ## ما لا تفعله
- * لا تغيّر `gps_geofences` ولا منطق التنبيهات (`outside_zone`) — الزونات
- * المستوردة تبقى صالحة للإسناد والمراقبة كما هي؛ هذا قرار رسم على الخريطة.
+ * ═══ القرار ═══
+ * لا نُكرّر الشروط في كل شاشة. هذه الوحدة تحمل:
+ *   ① `splitZones()`  — فصل الزونات إلى صنفين مرة واحدة
+ *   ② `zoneLayerStyle()` — شكل بصري **مختلف جذرياً** لكل صنف: زونات المنصة
+ *      صلبة بخلفية خفيفة؛ زونات المزوّد خط متقطّع بلا تعبئة — فلا تُشتبه أبداً
+ *   ③ `ZoneSourceToggle` — مفتاح واحد موحّد بنفس النص والموضع في كل خريطة
+ *
+ * ═══ ما لا تفعله ═══
+ * لا تحذف بيانات ولا تغيّر `gps_geofences`: زونات المزوّد تبقى صالحة للإسناد
+ * والمراقبة (`outside_zone`) — القرار قرار **رسم** فقط. ولا تُطبَّق على محرّر
+ * زونات المنصة (`ZoneMapEditor`) الذي يعرض زونات المنصة حصراً بحكم وظيفته.
  */
 import type { GpsMapGeofence } from '@sdk/gps-lvn.sdk'
 
-/** زونات المنصة التشغيلية فقط — الافتراضي في كل خريطة */
-export const isPlatformZone = (zone: Pick<GpsMapGeofence, 'source'>) => zone.source === 'platform'
+export type ZoneSource = 'platform' | 'provider'
 
-/**
- * ترشيح الزونات المعروضة على الخريطة.
- * @param zones كل الزونات القادمة من `gps_lvn_map_geofences`
- * @param showProviderZones إظهار زونات المزوّد أيضاً (مطفأ افتراضياً)
- */
-export function visibleZones<T extends Pick<GpsMapGeofence, 'source'>>(
-  zones: readonly T[],
-  showProviderZones: boolean,
-): T[] {
+/** أقل شكل مشترك: كل مصادر الخرائط (GPS · GBS · البث المباشر) تعطي هذه الحقول */
+export interface ZoneLike {
+  id: string
+  name: string
+  source?: string | null
+  color?: string | null
+}
+
+export const PLATFORM_ZONE_COLOR = '#0e7490'
+export const PROVIDER_ZONE_COLOR = '#94a3b8'
+
+/** زون المنصة التشغيلية؟ (أي مصدر غير `lvn` يُعدّ منصةً — لا نخترع صنفاً ثالثاً) */
+export function isPlatformZone(zone: Pick<GpsMapGeofence, 'source'> | ZoneLike): boolean {
+  return zone.source !== 'lvn'
+}
+
+/** ترشيح الزونات المعروضة. الافتراضي: زونات المنصة فقط. */
+export function visibleZones<T extends ZoneLike>(zones: readonly T[], showProviderZones: boolean): T[] {
   return showProviderZones ? [...zones] : zones.filter(isPlatformZone)
 }
+
+/** فصل كامل — يُغني عن مرّرين في كل شاشة */
+export function splitZones<T extends ZoneLike>(zones: readonly T[]): { platform: T[]; provider: T[] } {
+  const platform: T[] = []
+  const provider: T[] = []
+  for (const zone of zones) (isPlatformZone(zone) ? platform : provider).push(zone)
+  return { platform, provider }
+}
+
+/** نمط Leaflet — شكل مختلف تماماً لكل صنف حتى لا يُشتبه أحدهما بالآخر */
+export function zoneLayerStyle(zone: ZoneLike): {
+  color: string
+  weight: number
+  fillOpacity: number
+  dashArray?: string
+  opacity: number
+  className: string
+} {
+  // `className` يُطبَّق على `<path>` الذي يرسمه Leaflet فعلياً — فهو خطّاف
+  // اختبار حقيقي في المتصفح (لا سمة وهمية على مكوّن React) ومرساة تنسيق مستقبلية.
+  const base = isPlatformZone(zone) ? 'zone-layer zone-layer--platform' : 'zone-layer zone-layer--provider'
+  if (isPlatformZone(zone)) {
+    return { color: zone.color || PLATFORM_ZONE_COLOR, weight: 2.5, fillOpacity: 0.1, opacity: 0.95, className: base }
+  }
+  // زونات المزوّد: خط متقطّع رمادي، بلا تعبئة — «مرجع للمراجعة» لا «حديقة أخرى»
+  return { color: zone.color || PROVIDER_ZONE_COLOR, weight: 1.5, fillOpacity: 0, dashArray: '6 5', opacity: 0.7, className: base }
+}
+
+/** مفتاح صريح لزونات المزوّد — نص واحد في كل شاشة */
+export const providerZoneToggleLabel = (count: number): string =>
+  count > 0 ? `إظهار زونات المزوّد (${count})` : 'إظهار زونات المزوّد'
+
+/** وصف قصير يُعرض في نافذة الزون ليعرف المستخدم أصل الحدّ */
+export const zoneSourceLabel = (zone: ZoneLike): string =>
+  isPlatformZone(zone) ? 'قاطع منصة' : 'منطقة مزوّد GPS — مرجع للمراجعة'

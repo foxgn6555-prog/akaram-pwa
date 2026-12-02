@@ -15,6 +15,19 @@ import { ErrorBoundary } from '@components/feedback/ErrorBoundary'
 
 const ForbiddenPage = lazy(() => import('@portals/public/pages/Forbidden/ForbiddenPage'))
 const NotFoundPage = lazy(() => import('@portals/public/pages/NotFound/NotFoundPage'))
+/**
+ * 00411 — معاينة فصل الزونات: صفحة تطوير تُثبت بصرياً أن قواطع المنصة لا تُشتبه
+ * بزونات المزوّد (يقرأها `tests/e2e/zones-separation.spec.ts` من `<path>` الحقيقي).
+ *
+ * · **ليست في `PUBLIC_ROUTES`** عمداً: تلك قائمة عقد إنتاجي يفحصها اختبار
+ *   `session-watch` («كل مسار عام مصرَّح»)، ومسار تطويري فيها يكسر ذلك العقد.
+ * · **الشرط الثلاثي** ضروري: مع `DEV=false` يستبدل Vite الشرط بـ`false`، فيُسطَّح
+ *   إلى `null` ويُحذف `import()` من الحزمة. حشره داخل `.map()` لا يكفي —
+ *   أخرج Rollup الحزمة فعلاً رغم صفر مراجع لها (تحقق من `dist/assets`).
+ */
+const ZonesPreviewPage = import.meta.env.DEV
+  ? lazy(() => import('@portals/public/pages/ZonesPreview/ZonesPreviewPage'))
+  : null
 
 export const router = createBrowserRouter([
   // ── الجذر: موجّه ذكي حسب الجلسة ──
@@ -31,6 +44,18 @@ export const router = createBrowserRouter([
       return redirect('/403')
     },
   },
+
+  // ── معاينة تطويرية (لا وجود لها في الإنتاج) ──
+  ...(ZonesPreviewPage
+    ? [{
+        path: '/zones-preview',
+        element: (
+          <Suspense fallback={<LoadingSpinner fullScreen />}>
+            <ZonesPreviewPage />
+          </Suspense>
+        ),
+      }]
+    : []),
 
   // ── المسارات العامة (تسجيل دخول/استعادة) ──
   ...PUBLIC_ROUTES.map((r) => ({

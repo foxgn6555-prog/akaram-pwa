@@ -17,6 +17,8 @@ import {
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import type { GbsContainer, GbsZone } from './types'
+import { splitZones, zoneLayerStyle } from '@features/gps-lvn/zone-source'
+import { ProviderZoneToggle } from '@features/gps-lvn/components/ProviderZoneToggle'
 import { GBS_STATUS_META, GBS_STATUS_ORDER } from './statusMeta'
 import { useMapTheme } from '@features/map-theme/useMapTheme'
 import MapTiles, { MapThemeToggle, useInjectMapThemeStyle } from '@features/map-theme/MapTiles'
@@ -148,6 +150,9 @@ export default function GbsMap({
   const [tileFailed, setTileFailed] = useState(false)
   const [full, setFull] = useState(false)
   const [showZones, setShowZones] = useState(true)
+  // 00411: زونات المزوّد منفصلة تماماً — مطفأة افتراضياً مثل خريطة البيانات الحيّة
+  const [showProviderZones, setShowProviderZones] = useState(false)
+  const { platform: platformZones, provider: providerZones } = useMemo(() => splitZones(zones), [zones])
   const [zoomLevel, setZoomLevel] = useState(zoom ?? 12)
   const selected = containers.find((c) => c.id === selectedId) ?? null
   // 00388-أ: تجميع شبكي عند التصغير (لا تجميع في وضع الالتقاط كي تبقى كل حاوية قابلة للمقارنة)
@@ -177,8 +182,15 @@ export default function GbsMap({
             showZones ? 'bg-violet-700 text-white' : ui.chip
           }`}
         >
-          ▧ الزونات ({zones.length})
+          ▧ زونات المنصة ({platformZones.length})
         </button>
+        <ProviderZoneToggle
+          testId="gbs-provider-zones"
+          count={providerZones.length}
+          shown={showProviderZones}
+          onToggle={() => setShowProviderZones((v) => !v)}
+          chipClass={ui.chip}
+        />
         <button
           type="button"
           aria-pressed={full}
@@ -233,22 +245,25 @@ export default function GbsMap({
         <FlyTo container={selected} />
         {onPick && <PickCapture onPick={onPick} />}
         {showZones &&
-          zones.map((zone) => {
+          [...platformZones, ...(showProviderZones ? providerZones : [])].map((zone) => {
             const positions = zone.polygon.map((p) =>
               Array.isArray(p) ? p : ([p.lat, p.lng] as [number, number]),
             )
+            const isProvider = zone.source === 'lvn'
             return (
               <Polygon
                 key={zone.id}
                 positions={positions}
                 interactive={!onPick}
-                pathOptions={{ color: zone.color || '#7c3aed', fillOpacity: 0.08, weight: 2 }}
+                pathOptions={zoneLayerStyle(zone)}
               >
                 {!onPick && (
                   <Popup>
                     <b>{zone.name}</b>
                     <br />
-                    {zone.source === 'lvn' ? 'منطقة مستوردة من LVN' : 'منطقة المنصة'}
+                    <span className={isProvider ? 'text-slate-500' : 'text-cyan-700'}>
+                      {isProvider ? 'منطقة مزوّد GPS — مرجع للمراجعة' : 'قاطع منصة'}
+                    </span>
                   </Popup>
                 )}
               </Polygon>

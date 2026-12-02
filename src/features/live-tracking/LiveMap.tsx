@@ -13,6 +13,8 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import type { LiveMapRow, LiveZoneRow } from '@sdk/live-tracking.sdk'
 import { LIVE_KIND_LABEL, liveMarkerStyle, minutesAgoLabel, sectorColor, timeHM, zoneOf, zoneStatusLabel } from './live-map.logic'
+import { splitZones, zoneLayerStyle } from '@features/gps-lvn/zone-source'
+import { ProviderZoneToggle } from '@features/gps-lvn/components/ProviderZoneToggle'
 
 const BAGHDAD: [number, number] = [33.3152, 44.3661]
 
@@ -67,6 +69,13 @@ export default function LiveMap({ rows, zones, selectedId, onSelect, heightClass
   const [tileFailed, setTileFailed] = useState(false)
   const [full, setFull] = useState(false)
   const [showZones, setShowZones] = useState(true)
+  // 00411: زونات المزوّد طبقة منفصلة مطفأة افتراضياً — لا تتداخل مع قواطع المنصة
+  const [showProviderZones, setShowProviderZones] = useState(false)
+  const { platform: platformZones, provider: providerZones } = useMemo(() => splitZones(zones), [zones])
+  const drawnZones = useMemo(
+    () => (showProviderZones ? [...platformZones, ...providerZones] : platformZones),
+    [platformZones, providerZones, showProviderZones],
+  )
   const selected = rows.find((r) => r.user_id === selectedId) ?? null
   // وسيلة الإيضاح: الأقسام الظاهرة الآن بألوانها
   const sectorLegend = useMemo(() => {
@@ -82,8 +91,15 @@ export default function LiveMap({ rows, zones, selectedId, onSelect, heightClass
         <MapThemeToggle theme={theme} onToggle={toggleTheme} testId="live-map-theme" />
         <button type="button" aria-pressed={showZones} data-testid="live-toggle-zones" onClick={() => setShowZones((v) => !v)}
           className={`rounded-xl px-3 py-2 text-[10px] font-black transition ${showZones ? 'bg-violet-700 text-white' : ui.chip}`}>
-          ▧ الزونات ({zones.length})
+          ▧ زونات المنصة ({platformZones.length})
         </button>
+        <ProviderZoneToggle
+          testId="live-provider-zones"
+          count={providerZones.length}
+          shown={showProviderZones}
+          onToggle={() => setShowProviderZones((v) => !v)}
+          chipClass={ui.chip}
+        />
         <button type="button" aria-pressed={full} data-testid="live-map-fullscreen" onClick={() => setFull((v) => !v)}
           className="rounded-xl bg-slate-950 px-3 py-2 text-[10px] font-black text-white transition hover:bg-slate-800">
           {full ? '✕ إنهاء ملء الشاشة' : '⛶ ملء الشاشة'}
@@ -114,13 +130,16 @@ export default function LiveMap({ rows, zones, selectedId, onSelect, heightClass
       <MapContainer center={BAGHDAD} zoom={11} className="h-full w-full" scrollWheelZoom style={{ height: '100%', width: '100%' }}>
         <MapTiles theme={theme} onFailed={setTileFailed} preferOsmDark />
         <FlyTo row={selected} />
-        {showZones && zones.map((zone) => (
+        {showZones && drawnZones.map((zone) => (
           <Polygon key={zone.id} positions={zone.polygon.map((p) => [p.lat, p.lng] as [number, number])}
-            pathOptions={{ color: zone.color || '#7c3aed', fillOpacity: 0.08, weight: 2 }}>
+            pathOptions={zoneLayerStyle(zone)}>
             <Popup>
               <b>{zone.name}</b>{zone.area_name ? ` — ${zone.area_name}` : ''}
               <br />مسؤول القسم: {zone.manager_names || '—'}
               <br />المتعهد: {zone.contractor_name || '—'}
+              <br /><span className={zone.source === 'lvn' ? 'text-slate-500' : 'text-cyan-700'}>
+                {zone.source === 'lvn' ? 'منطقة مزوّد GPS — مرجع للمراجعة' : 'قاطع منصة'}
+              </span>
             </Popup>
           </Polygon>
         ))}

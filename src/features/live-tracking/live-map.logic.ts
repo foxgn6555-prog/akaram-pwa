@@ -78,3 +78,22 @@ export function zoneOf(zones: LiveZoneRow[], row: LiveMapRow): LiveZoneRow | nul
 }
 
 export const LIVE_MAP_REFRESH_MS = 60_000
+
+/**
+ * 00411 — إسناد صنف الزون (`platform` / `lvn`) لزونات البث المباشر.
+ *
+ * `live_zones_list()` لا تُعيد عمود `source` (الترحيل 00247 سبق هذه القاعدة).
+ * بدل تعديل الترحيل — والترحيلات غير مطبَّقة هنا — نُثري الصفوف من
+ * `gps_geofences` بنفس المعرّف، وهو ما يقرأه كل شيء آخر أصلاً. المطابقة
+ * بالمعرّف لا بالاسم: بعض الأسماء متشابهة بين الصنفين.
+ *
+ * زون لم يوجد في الخريطة يبقى `platform` (الافتراض الآمن: لا نُخفي زوناً
+ * لا نعرف أصله، وإخفاؤه يعني فقدان مرجع بصري بلا إشعار).
+ */
+export function tagZoneSources<T extends { id: string }>(
+  zones: readonly T[],
+  geofences: readonly { id: string; source: string }[],
+): Array<T & { source: string }> {
+  const byId = new Map(geofences.map((g) => [g.id, g.source]))
+  return zones.map((zone) => ({ ...zone, source: byId.get(zone.id) ?? 'platform' }))
+}

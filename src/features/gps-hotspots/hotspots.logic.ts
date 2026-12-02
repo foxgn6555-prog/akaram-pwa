@@ -47,6 +47,8 @@ export interface HotspotGeofence {
   name: string
   polygon: Array<{ lat: number; lng: number } | [number, number]>
   sector_id?: number | null
+  /** 00411: `lvn` = منطقة مزوّد مستوردة — **لا تُستخدم** لإسناد البقع إلى قواطع المنصة */
+  source?: string | null
 }
 
 const normalizeArabicSectorName = (value: string): string => value.trim().toLocaleLowerCase('ar').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ـ/g, ' ')
@@ -80,7 +82,9 @@ export function locateHotspotsFromGeofences<T extends { id: number; name: string
     const key = normalizeArabicSectorName(sector.name)
     sectorsByName.set(key, [...(sectorsByName.get(key) ?? []), sector.id])
   }
-  const mappedFences = geofences.map((fence) => {
+  // 00411: البقعة تُنسب إلى **قاطع منصة** لا إلى منطقة مزوّد. الخلط بينهما كان
+  // يُنتج «القاطع: منطقة LVN» في تقرير النظافة، وهو إسناد خاطئ إدارياً لا مجرّد خطأ رسم.
+  const mappedFences = geofences.filter((fence) => fence.source !== 'lvn').map((fence) => {
     const nameMatches = sectorsByName.get(normalizeArabicSectorName(fence.name)) ?? []
     const sectorId = fence.sector_id ?? (nameMatches.length === 1 ? nameMatches[0]! : null)
     return { fence, sectorId, sectorName: sectorId == null ? null : sectorNames.get(sectorId) ?? String(sectorId) }
