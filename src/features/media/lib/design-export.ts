@@ -520,8 +520,93 @@ export function adaptivePixelRatio(width: number, height: number, desired = 2): 
   return Math.max(Math.min(1.25, maxRatio), rounded)
 }
 
-async function rasterizePage(page: HTMLElement, scale = 2): Promise<HTMLCanvasElement> {
+/**
+ * ══ العلة الجذرية: «الملف يُفتح مباشرة في العارض فيظهر فارغاً» (٢٠٢٦-١٢-٠٣) ══
+ *
+ * على iPhone كان التصدير يُنتج PDF من ١٣ صفحة بحجم 1.5MB — أي ببنية كاملة —
+ * لكن بكسلاته **بيضاء**. الملف يُشارَك على واتساب ويُفتح على حاسوب آخر فيبقى
+ * فارغاً، فالعلة في الملف لا في العارض.
+ *
+ * الميكانيزم (مؤكَّد من كود المكتبة، `html-to-image@1.11.11`):
+ *
+ *   `toCanvas` تبني SVG بـ`<foreignObject>` ثم ترسمه على canvas عبر صورة،
+ *   وفي `util.js:createImage` يوجد هذا السطر:
+ *
+ *       img.decode = function () { return resolve(img); }
+ *
+ *   أي أن **انتظار فك ترميز الصورة مُلغى ويُحلّ فوراً**. والرسم يُنفَّذ في
+ *   السطر التالي مباشرة (`context.drawImage(img, ...)`). على Chrome يحدث
+ *   الرسم قبل الحل فيصادف صورة جاهزة. وعلى **WebKit/iPhone** — حيث رسم
+ *   `foreignObject` غير متزامن — تُرسم الصورة **قبل** أن تُرسم محتوياتها،
+ *   فيخرج canvas بأبعاد صحيحة و**بكسلات بيضاء**. ثم يُرمَّز إلى JPEG بنجاح:
+ *   ملف سليم البنية، فارغ المحتوى. وهو بالضبط ما رآه المستخدم.
+ *
+ * الإصلاح: لا نثق بالرسم الأول — **نقيسه**. إن كان أبيض نعيد الرسم على canvas
+ * خاص بنا بعد انتظار رسم حقيقي (إطاران + مهلة قصيرة). وبعد محاولتين نفشل
+ * برسالة صريحة بدل تسليم ملف فارغ.
+ */
+async function rasterizeWithInk(
+  page: HTMLElement,
+  opts: () => Record<string, unknown>,
+  ratio: number,
+  skipFonts: boolean,
+): Promise<HTMLCanvasElement> {
   const { toCanvas } = await import('html-to-image')
+  const first = await toCanvas(page, opts() as never)
+  if (!isBlankCanvas(first)) return first
+
+  // الرسم الأول خرج أبيض — نعيد على canvas نملكه ونتحكّم في توقيته
+  for (const wait of [120, 400]) {
+    const drawn = await redrawFromSvg(page, opts() as never, ratio, skipFonts, wait)
+    if (drawn && !isBlankCanvas(drawn)) return drawn
+  }
+  // أعِد الأول كما هو: الحارس `assertPageNotBlank` هو من يقرّر الفشل ورسالته
+  return first
+}
+
+/** يبني الـSVG بنفس خيارات المكتبة ثم يرسمه على canvas مملوك لنا بعد انتظار حقيقي */
+async function redrawFromSvg(
+  page: HTMLElement,
+  options: Record<string, unknown>,
+  ratio: number,
+  _skipFonts: boolean,
+  waitMs: number,
+): Promise<HTMLCanvasElement | null> {
+  try {
+    const mod = (await import('html-to-image')) as unknown as {
+      toSvg?: (node: HTMLElement, o: Record<string, unknown>) => Promise<string>
+    }
+    if (typeof mod.toSvg !== 'function') return null
+    const dataUri = await mod.toSvg(page, options)
+    if (!dataUri) return null
+
+    const img = new Image()
+    const loaded = new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve()
+      img.onerror = () => reject(new Error('SVG_LOAD_FAILED'))
+    })
+    img.src = dataUri
+    await withTimeout(loaded, 15_000, 'SVG_LOAD_TIMEOUT')
+    // ★ هنا الفرق: ننتظر **رسم الـforeignObject فعلاً** بدل الوثوق بالتحميل
+    await new Promise<void>((r) => window.setTimeout(r, waitMs))
+
+    const w = page.offsetWidth
+    const h = page.offsetHeight
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(w * ratio))
+    canvas.height = Math.max(1, Math.round(h * ratio))
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+    return canvas
+  } catch {
+    return null
+  }
+}
+
+async function rasterizePage(page: HTMLElement, scale = 2): Promise<HTMLCanvasElement> {
   const inlined = await inlineImages(page)
   const opts = (pixelRatio: number, skipFonts: boolean) => ({
     width: page.offsetWidth,
@@ -543,15 +628,16 @@ async function rasterizePage(page: HTMLElement, scale = 2): Promise<HTMLCanvasEl
   const ratio = adaptivePixelRatio(page.offsetWidth, page.offsetHeight, scale)
   try {
     try {
+      // لا نثق بأول رسم: نقيس البكسلات ونعيد الرسم إن خرجت بيضاء (WebKit)
       return await withTimeout(
-        toCanvas(page, opts(ratio, false)),
+        rasterizeWithInk(page, () => opts(ratio, false), ratio, false),
         PAGE_RENDER_TIMEOUT_MS,
         'PAGE_RENDER_TIMEOUT',
       )
     } catch {
       // محاولة ثانية أخف: بلا تضمين خطوط وبدقة أقل — تنجح حيث تعلق الأولى على الأجهزة الضعيفة
       return await withTimeout(
-        toCanvas(page, opts(Math.min(ratio, 1.25), true)),
+        rasterizeWithInk(page, () => opts(Math.min(ratio, 1.25), true), Math.min(ratio, 1.25), true),
         PAGE_RENDER_TIMEOUT_MS,
         'PAGE_RENDER_TIMEOUT',
       )
@@ -713,6 +799,111 @@ function assertImagesMostlyLoaded(): void {
 
 export const IMAGE_STATS_EXPORT = { limit: IMAGE_FAILURE_RATIO_LIMIT }
 
+/**
+ * ══ حارس «ورقة بيضاء» (٢٠٢٦-١٢-٠٣) ══
+ *
+ * بلاغ المستخدم على iPhone: الملف يُفتح مباشرة في العارض فيظهر **فارغاً** —
+ * ثم يُشارَك على واتساب ويُفتح على جهاز آخر فيبقى فارغاً. أي أن العلة في الملف
+ * نفسه لا في العارض. (PDF من ١٣ صفحة بحجم 1.5MB وأوراق بيضاء.)
+ *
+ * ولم يكن في المسار أي قياس يقول «هل رسمت الورقة شيئاً فعلاً؟». كل الحُرّاس
+ * تقيس **الصور** فقط، فإن كانت الصفحة بلا صور — أو فشل الرسم كله — يمرّ ملف
+ * أبيض كأنه نجاح. وهذا أسوأ من الفشل: المستخدم يعتمده رسمياً.
+ *
+ * المقياس هنا مباشر ولا يعتمد على أي فرضية عن السبب: نأخذ عيّنة من بكسلات
+ * الـcanvas ونقيس التباين عن الأبيض. ورقة تقرير حقيقية (نص أسود + رأس ملوّن +
+ * صور) لا يمكن أن تكون بيضاء بالكامل.
+ */
+
+/** نسبة البكسلات غير البيضاء التي نعتبر دونها الورقة «فارغة» */
+export const BLANK_PAGE_PIXEL_RATIO = 0.0005
+
+/**
+ * هل الورقة المرسومة فارغة (بيضاء)؟
+ *
+ * نفحص شبكة عيّنات موزّعة (حتى ٦٤×٦٤ نقطة) عبر `getImageData` — رخيص جداً
+ * مقارنة بالرسم نفسه، ولا يحتاج تحليل الملف الناتج. أي عيّنة «داكنة» أو
+ * «ملوّنة» (تباعد عن الأبيض > ٢٤ في أي قناة) تُحتسب حبراً.
+ *
+ * تعيد `false` (أي «ليست فارغة») عند أي شكّ — قراءة canvas قد ترمي SecurityError
+ * إن كان ملوّثاً، ولا نريد أن نمنع تصديراً سليماً بسبب حارس.
+ */
+export function isBlankCanvas(canvas: HTMLCanvasElement): boolean {
+  const w = canvas.width
+  const h = canvas.height
+  // أبعاد معلومة وصفرية ⇒ فشل ذاكرة حقيقي (iPhone) ⇒ فارغة.
+  // أما أبعاد غير معلومة أصلاً (كائن لا يشبه canvas) ⇒ «لا نعرف» فلا نمنع التصدير.
+  if (!Number.isFinite(w) || !Number.isFinite(h)) return false
+  if (w <= 0 || h <= 0) return true
+  let ctx: CanvasRenderingContext2D | null = null
+  try {
+    ctx = canvas.getContext('2d', { willReadFrequently: true })
+  } catch {
+    return false
+  }
+  if (!ctx) return false
+
+  const STEPS = 64
+  const sx = Math.max(1, Math.floor(w / STEPS))
+  const sy = Math.max(1, Math.floor(h / STEPS))
+  let total = 0
+  let ink = 0
+  try {
+    for (let y = 0; y < h; y += sy) {
+      for (let x = 0; x < w; x += sx) {
+        const d = ctx.getImageData(x, y, 1, 1).data
+        total++
+        // ٢٤ نقطة تباعد: يتجاوز ضجيج الضغط ويقبل النص الرمادي الخفيف
+        if (
+          Math.abs((d[0] ?? 255) - 255) > 24 ||
+          Math.abs((d[1] ?? 255) - 255) > 24 ||
+          Math.abs((d[2] ?? 255) - 255) > 24
+        )
+          ink++
+      }
+    }
+  } catch {
+    return false // canvas مسموم/غير قابل للقراءة — لا نمنع التصدير
+  }
+  if (total === 0) return false
+  const ratio = ink / total
+  lastRenderedInkRatio = ratio
+  return ratio < BLANK_PAGE_PIXEL_RATIO
+}
+
+/** نسبة «الحبر» في آخر ورقة قيست — للتشخيص وللاختبارات */
+let lastRenderedInkRatio = -1
+export const lastInkRatio = (): number => lastRenderedInkRatio
+
+/**
+ * يرمي خطأً عربياً واضحاً بدل تسليم ملف بأوراق بيضاء.
+ * يُستدعى بعد رسم كل ورقة في مساري PDF وPowerPoint.
+ */
+export function assertPageNotBlank(canvas: HTMLCanvasElement, index: number): void {
+  if (!isBlankCanvas(canvas)) return
+  throw new Error(`BLANK_PAGE:${index + 1}`)
+}
+
+/**
+ * حارس نظير لمسار HTML: الملف يُبنى من HTML مُسطّح لا من canvas، فنقيس المحتوى
+ * النصي/المصوّر فيه. ورقة تقرير حقيقية تحتوي نصاً على الأقل (اسم الجهة، العنوان،
+ * الشهر…). خلوّها من أي نص **و** أي صورة يعني أن الالتقاط فشل.
+ */
+export function assertHtmlHasContent(captured: Array<{ html: string }>): void {
+  const hasInk = captured.some(({ html }) => {
+    // نص مرئي (نستثني الوسوم والأنماط)
+    const text = html
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/g, ' ')
+      .trim()
+    if (text.length > 8) return true
+    // أو صورة مضمّنة فعلاً (لا البكسل الشفاف البديل)
+    return /<img[^>]+src="data:image\/(?!gif)/i.test(html) && !html.includes('R0lGODlhAQABAIAAAAAAAP')
+  })
+  if (!hasInk) throw new Error('BLANK_PAGES')
+}
+
 /** إحصاء الصور في التصدير الأخير — للمقارنة ورسالة الواجهة */
 export const imageStatsInLastExport = (): { seen: number; failed: number } => ({
   seen: imagesSeenInExport,
@@ -773,6 +964,8 @@ export async function exportDesign(
     // لا نُسلّم ملفاً صورُه كلها بدائل فارغة (ينفتح «فارغاً» على المستخدم)
     assertNotAllImagesFailed()
     assertImagesMostlyLoaded()
+    // ولا ملفاً بلا أي محتوى نصي/مصور — ورقة واحدة فارغة تماماً تعني فشل التقاط
+    assertHtmlHasContent(captured)
     downloadBlob(htmlBlob, name)
     return { blob: htmlBlob, name }
   }
@@ -788,6 +981,8 @@ export async function exportDesign(
       } catch (e) {
         throw pageError(i, e)
       }
+      // لا نُسلّم ورقة بيضاء: نقيس البكسلات فعلاً بدل الافتراض أن الرسم نجح
+      assertPageNotBlank(canvas, i)
       if (i > 0) pdf.addPage('a4', 'portrait')
       // الورقة المعروضة 190×277مم داخل A4 بهامش 10مم — نضعها في موضعها الطبيعي
       pdf.addImage(
@@ -821,6 +1016,7 @@ export async function exportDesign(
     } catch (e) {
       throw pageError(i, e)
     }
+    assertPageNotBlank(canvas, i)
     const bytes = await canvasToBytes(canvas, 'image/jpeg', 0.92)
     const pngName = `page${i + 1}.jpg`
     const slide = pageSlide(i, pngName)
