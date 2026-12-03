@@ -40,12 +40,12 @@ describe('applyStatusBarColor', () => {
     applyStatusBarColor(STATUS_BAR_COLOR.portal)
 
     expect(metaTags()).toHaveLength(1)
-    expect(metaTags()[0]?.content).toBe('#ffffff')
+    expect(metaTags()[0]?.content).toBe('#005f8d')
   })
 
   it('يُنشئ الوسم إن غاب، ويحذفه عند التراجع (لا يبقى أثر)', () => {
     const undo = applyStatusBarColor(STATUS_BAR_COLOR.citizen)
-    expect(metaTags()[0]?.content).toBe('#ffffff')
+    expect(metaTags()[0]?.content).toBe('#005f8d')
 
     undo()
     expect(metaTags()).toHaveLength(0)
@@ -65,12 +65,13 @@ describe('applyStatusBarColor', () => {
     expect(metaTags()[0]).not.toHaveAttribute(STATUS_BAR_ATTR)
   })
 
-  it('كل شاشة لها لون مطابق لما هو مرسوم فعلاً تحتها', () => {
-    // هيدر البوابة bg-white/95 · الدخول #041936 · المواطن رأس أبيض · bg-surface
-    expect(STATUS_BAR_COLOR.portal).toBe('#ffffff')
+  it('كل شاشة لها لون مطابق لهوية البوابة (٢٠٢٦-١٢-٠٣: أزرق بدل أبيض)', () => {
+    // #005f8d = أزرق الشعار نفسه (قِيس من icon-192.png)، والدخول يبقى كحلياً
+    // لأن خلفيته داكنة. الأبيض كان «يذوب» مع الهيدر لكنه بدا فراغاً لا شريطاً.
+    expect(STATUS_BAR_COLOR.portal).toBe('#005f8d')
     expect(STATUS_BAR_COLOR.auth).toBe('#041936')
-    expect(STATUS_BAR_COLOR.citizen).toBe('#ffffff')
-    expect(STATUS_BAR_COLOR.surface).toBe('#f5f8fa')
+    expect(STATUS_BAR_COLOR.citizen).toBe('#005f8d')
+    expect(STATUS_BAR_COLOR.surface).toBe('#005f8d')
   })
 })
 

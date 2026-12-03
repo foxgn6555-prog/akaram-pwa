@@ -102,28 +102,46 @@ describe('شريط الحالة — بلا black-translucent، ولون لكل �
     expect(tagsOnly).not.toMatch(/apple-mobile-web-app-status-bar-style/)
   })
 
-  it('theme-color موجود وقيمته الأولية سطح الصفحة لا الأزرق', () => {
+  it('theme-color موجود وقيمته الأولية سطح الصفحة (نقطة البداية قبل React)', () => {
+    // النقطة الأولية تبقى سطح الصفحة: أول ما يُرسم هو حارس الإقلاع لا الهيدر.
+    // اللون الحيّ لكل شاشة يأتي من status-bar.ts بعد التركيب.
     const tagsOnly = html.replace(/<!--[\s\S]*?-->/g, '')
     expect(tagsOnly).toMatch(/name="theme-color" content="#f5f8fa"/)
-    expect(tagsOnly).not.toMatch(/name="theme-color" content="#005f8d"/)
   })
 
-  it('مانيفست PWA لا يفرض الأزرق (يُنتج شريطاً أزرق فوق واجهة بيضاء)', () => {
+  it('مانيفست PWA يحمل أزرق الهوية (٢٠٢٦-١٢-٠٣: بدل الأبيض الذي بدا فراغاً)', () => {
     const config = read('src/config/pwa.config.ts')
-    expect(config).toMatch(/theme_color: '#ffffff'/)
-    expect(config).not.toMatch(/theme_color: '#005f8d'/)
+    expect(config).toMatch(/theme_color: '#005f8d'/)
+    expect(config).not.toMatch(/theme_color: '#ffffff'/)
   })
 
-  it('طبقة شريط الحالة بلا زيادة ثابتة (0.5rem كانت شريطاً أبيض منفصلاً)', () => {
+  it('طبقة شريط الحالة بلا زيادة ثابتة وبأزرق الهوية', () => {
     const portals = read('src/styles/portals.css')
-    const start = portals.indexOf('.portal-status-strip,')
+    const start = portals.indexOf('.portal-status-strip {')
     const block = portals.slice(start, portals.indexOf('}', start) + 1)
-    // أبيض = خلفية الهيدر (قرار الجولة السادسة، لم يتغيّر)
-    expect(block).toContain('background: #ffffff')
-    expect(block).not.toContain('var(--portal-color')
+    // أبيض كان يذوب مع الهيدر لكنه بدا فراغاً — صار أزرق الهوية
+    expect(block).toContain('background: #005f8d')
     // ارتفاعها = المنطقة الآمنة وحدها
     expect(block).toMatch(/height:\s*env\(safe-area-inset-top/)
     expect(block).not.toMatch(/height:\s*calc\(/)
+    // شاشة الدخول وحدها كحلية (خلفيتها داكنة)
+    const loginStart = portals.indexOf('.login-status-strip {')
+    const loginBlock = portals.slice(loginStart, portals.indexOf('}', loginStart) + 1)
+    expect(loginBlock).toContain('background: #041936')
+  })
+
+  it('شريط هوية حقيقي على الحاسوب (لا فراغ أبيض فوق التطبيق)', () => {
+    const portals = read('src/styles/portals.css')
+    const start = portals.indexOf('.portal-brand-band {')
+    expect(start).toBeGreaterThan(-1)
+    const block = portals.slice(start, portals.indexOf('}', start) + 1)
+    // لون البوابة لا لون واحد ثابت
+    expect(block).toMatch(/var\(--portal-color/)
+    expect(block).toMatch(/height:\s*12px/)
+    const shell = read('src/components/layout/AppShell.tsx')
+    expect(shell).toContain('portal-brand-band')
+    // الحاسوب وحده — الهاتف عنده شريط نظام حقيقي (لا ازدواج)
+    expect(shell).toContain('portal-brand-band max-lg:hidden')
   })
 
   it('هوية البوابة خط رفيع في تدفّق العمود — لا يطفو فوق الهيدر', () => {
@@ -160,8 +178,12 @@ describe('شريط الحالة — بلا black-translucent، ولون لكل �
 
   it('لا لون شريط حالة سداسي مكتوب في مكوّن — المصدر الوحيد هو status-bar.ts', () => {
     const src = read('src/lib/ui/status-bar.ts')
-    expect(src).toContain("portal: '#ffffff'")
+    // ٢٠٢٦-١٢-٠٣: أزرق الهوية بدل الأبيض (الأبيض بدا فراغاً لا شريطاً)
+    expect(src).toContain("portal: '#005f8d'")
+    expect(src).toContain("citizen: '#005f8d'")
+    expect(src).toContain("surface: '#005f8d'")
     expect(src).toContain("auth: '#041936'")
+    expect(src).not.toContain("portal: '#ffffff'")
     // الطبقة الاحتياطية للدخول في CSS تطابق نفس اللون (وإلا ظهر خط فاصل)
     expect(read('src/styles/portals.css')).toContain('background: #041936')
   })
