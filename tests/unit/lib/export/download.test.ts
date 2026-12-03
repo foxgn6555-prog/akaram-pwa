@@ -262,3 +262,82 @@ describe('needsSharePath — متى نُوجّه إلى ورقة المشارك�
     expect(needsSharePath()).toBe(false)
   })
 })
+
+/**
+ * علة «الملف لا يظهر في تطبيق الملفات» على iPhone (٢٠٢٦-١٢-٠٣):
+ * كان `shareFile` يمرّر `{ files, title, text }` معاً. و WebKit على iOS
+ * **لا يقبل مشاركة ملف مع نص** — يُسقط الملف ويشارك النص وحده بلا خطأ.
+ * الاختبار يثبّت: على iOS تُمرَّر الملفات وحدها؛ على غير iOS يبقى العنوان.
+ */
+describe('shareFile — iOS لا يقبل الملفات مع نص', () => {
+  /** يسجّل الحمولة التي وصلت إلى navigator.share فعلاً */
+  const payloads: Array<ShareData | undefined> = []
+  const calls: string[] = []
+  let accept: (d?: ShareData) => boolean = () => true
+
+  const withUA = async (
+    agent: string,
+    run: () => Promise<void>,
+  ): Promise<void> => {
+    const nav = navigator as unknown as Record<string, unknown>
+    const prev = { ua: nav.userAgent, canShare: nav.canShare, share: nav.share, mtp: nav.maxTouchPoints }
+    Object.defineProperty(nav, 'userAgent', { configurable: true, value: agent })
+    Object.defineProperty(nav, 'maxTouchPoints', { configurable: true, value: 5 })
+    nav.canShare = (d?: ShareData) => accept(d)
+    nav.share = (d?: ShareData) => {
+      payloads.push(d)
+      calls.push('share')
+      return Promise.resolve()
+    }
+    try {
+      await run()
+    } finally {
+      Object.defineProperty(nav, 'userAgent', { configurable: true, value: prev.ua })
+      Object.defineProperty(nav, 'maxTouchPoints', { configurable: true, value: prev.mtp })
+      nav.canShare = prev.canShare
+      nav.share = prev.share
+    }
+  }
+
+  beforeEach(() => {
+    payloads.length = 0
+    calls.length = 0
+    accept = () => true
+  })
+
+  it('iPhone: الحمولة ملفات فقط — بلا title ولا text', async () => {
+    await withUA('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)', async () => {
+      await expect(shareFile(new File(['x'], 'a.pdf'), 'تقرير')).resolves.toBe(true)
+    })
+    expect(payloads).toHaveLength(1)
+    expect(payloads[0]!.files).toHaveLength(1)
+    expect(payloads[0]!.title).toBeUndefined()
+    expect(payloads[0]!.text).toBeUndefined()
+  })
+
+  it('أندرويد: يبقى العنوان مرافقاً (موضوع البريد) وبلا text مكرّر', async () => {
+    await withUA('Mozilla/5.0 (Linux; Android 14)', async () => {
+      await expect(shareFile(new File(['x'], 'a.pdf'), 'تقرير')).resolves.toBe(true)
+    })
+    expect(payloads[0]!.title).toBe('تقرير')
+    expect(payloads[0]!.text).toBeUndefined()
+  })
+
+  it('canShare ترفض الحمولة الكاملة لكن تقبل الملفات وحدها ⇒ نُنقذ المشاركة', async () => {
+    accept = (d) => !d?.title
+    await withUA('Mozilla/5.0 (Linux; Android 14)', async () => {
+      await expect(shareFile(new File(['x'], 'a.pdf'), 'تقرير')).resolves.toBe(true)
+    })
+    expect(payloads).toHaveLength(1)
+    expect(payloads[0]!.title).toBeUndefined()
+    expect(payloads[0]!.files).toHaveLength(1)
+  })
+
+  it('canShare ترفض كل الصيغ ⇒ false بلا نداء (فلا يُسقط الملف بصمت)', async () => {
+    accept = () => false
+    await withUA('Mozilla/5.0 (Linux; Android 14)', async () => {
+      await expect(shareFile(new File(['x'], 'a.pdf'), 'تقرير')).resolves.toBe(false)
+    })
+    expect(calls).toHaveLength(0)
+  })
+})

@@ -5,12 +5,13 @@ import PublicLoginSupport from '../Login/PublicLoginSupport'
 import PublicBrandHeader from '../../components/PublicBrandHeader'
 import { useStatusBar } from '@lib/ui/useStatusBar'
 import { PAGE_CANVAS_COLOR, STATUS_BAR_COLOR } from '@lib/ui/status-bar'
+import { applyDocumentTitle } from '@lib/ui/document-title'
 
 /** لا يوجد رابط استعادة ذاتي للموظفين؛ يفتح طلباً للدعم بعد التحقق الهاتفي. */
 export default function ForgotPassword() {
   const navigate = useNavigate()
   const [supportOpen, setSupportOpen] = useState(false)
-  useEffect(() => { document.title = 'جزيرة الأكارم — استعادة كلمة المرور' }, [])
+  useEffect(() => applyDocumentTitle('استعادة كلمة المرور'), [])
   // شريط الحالة: كحلي مطابق للخلفية الداكنة (bg-slate-950)
   useStatusBar(STATUS_BAR_COLOR.auth, PAGE_CANVAS_COLOR.auth)
   return (

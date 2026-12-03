@@ -95,6 +95,56 @@ describe('عامل الخدمة والصور الموقّعة', () => {
  *  البديل: حذف الوسم + لون لكل شاشة من src/lib/ui/status-bar.ts.
  * ══════════════════════════════════════════════════════════════════════════ */
 
+/**
+ * العلة (٢٠٢٦-١٢-٠٣): تبويب البوابة كان يعرض «تسجيل الدخول».
+ *
+ * شاشة الدخول تكتب `document.title` — والباقي لم يكن يكتبه أبداً، فالعنوان
+ * **يبقى كما تركه آخر من كتبه**. تدخل من الدخول ⇒ تصل البوابة ⇒ التبويب ما زال
+ * «جزيرة الأكارم — تسجيل الدخول». وصف المستخدم له: «النص متكرر أو فيه خلل».
+ *
+ * الحارس: كل بوابة تضبط عنوانها من portalThemes[portal].label.
+ */
+describe('عنوان التبويب داخل البوابات — لا يبقى عنوان شاشة الدخول', () => {
+  /**
+   * وُسِّع هذا الحارس (٢٠٢٦-١٢-٠٣) بعد علة «النص متكرر» في التطبيق المثبَّت.
+   *
+   * الحارس القديم كان يُثبّت **نمطاً خاطئاً**: `document.title = \`${appConfig.name} — ${label}\``.
+   * وهو نفسه سبب التكرار، لأن PWA على الحاسوب تعرض اسم المانيفست **قبل** العنوان
+   * فتصير: «جزيرة الأكارم — النظام الإلكتروني - جزيرة الأكارم — البوابة العامة».
+   *
+   * لم يُحذف الفحص بل وُسِّع ليقبل النمطين الصحيحين معاً:
+   *  ① الكتابة عبر `applyDocumentTitle` (الحالي) — والاسم يأتي من المانيفست.
+   *  ② النمط القديم (يبقى مقبولاً كي لا يسقط حارس تسميات البوابات).
+   * وفي الحالتين: لا عنوان ثابت ولا كتابة بلا استعادة.
+   */
+  it('AppShell يضبط عنوان كل بوابة ويستعيد السابق', () => {
+    const shell = read('src/components/layout/AppShell.tsx')
+    const viaHelper = /applyDocumentTitle\(theme\.label\)/.test(shell)
+    const viaInline = /document\.title = `\$\{appConfig\.name\} — \$\{theme\.label\}`/.test(shell)
+    // لا بد من أحد النمطين — وإلا صار العنوان بلا مالك
+    expect(viaHelper || viaInline).toBe(true)
+    // الاستعادة مضمونة: إما من الدالة (تُعيد دالة استعادة يعيدها useEffect) أو صراحةً
+    if (viaHelper) expect(shell).toMatch(/useEffect\(\(\) => applyDocumentTitle\(theme\.label\)/)
+    if (viaInline) expect(shell).toContain('return () => { document.title = previous }')
+    // اسم الشركة لا يُكرَّر داخل العنوان (القاعدة في document-title.ts)
+    if (viaHelper) {
+      expect(shell).not.toMatch(/document\.title = `\$\{appConfig\.name\}/)
+      expect(shell).toMatch(/import \{ applyDocumentTitle \} from '@lib\/ui\/document-title'/)
+    } else {
+      // appConfig مستورد (وإلا صار العنوان undefined)
+      expect(shell).toMatch(/import \{ appConfig \} from '@config\/app\.config'/)
+    }
+  })
+
+  it('كل بوابة لها label غير فارغ في portalThemes', () => {
+    const cfg = read('src/config/portals.config.ts')
+    // عدّ التسميات: يجب أن تغطي كل البوابات المعلنة
+    const labels = cfg.match(/label: '[^']+'/g) ?? []
+    expect(labels.length).toBeGreaterThanOrEqual(18)
+    expect(cfg).not.toMatch(/label: ''/)
+  })
+})
+
 describe('شريط الحالة — بلا black-translucent، ولون لكل شاشة', () => {
   it('لا نضع وسم apple-mobile-web-app-status-bar-style إطلاقاً', () => {
     // الشرح في index.html يذكر الوسم بالاسم، فنتجاهل الشروح ونفحص الوسم الحقيقي

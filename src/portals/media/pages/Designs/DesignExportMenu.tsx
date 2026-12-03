@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AnchoredPanel } from '@components/ui/AnchoredPanel'
 import { Download, FileCode2, FileText, FileType2, Presentation, Loader2, Share2, TriangleAlert, X } from 'lucide-react'
 import { DESIGN_EXPORT_LABEL, exportDesign, failedImagesInLastExport, imageStatsInLastExport, type DesignExportFormat } from '@features/media/lib/design-export'
-import { shareFile, saveBlob, needsSharePath } from '@lib/export/download'
+import { shareFile, saveBlob, needsSharePath, canShareFiles } from '@lib/export/download'
 import { WordExportError } from '@features/media/lib/design-word'
 import type { WordReportData } from '@features/media/lib/design-word'
 
@@ -74,6 +74,12 @@ export default function DesignExportMenu({ title, wordData }: { title: string; w
   /** إحصاء الصور في التصدير الأخير — نُظهره لنقول للمستخدم صراحةً ما ينقص ملفه */
   const [stats, setStats] = useState<{ seen: number; failed: number }>({ seen: 0, failed: 0 })
   const [shareNote, setShareNote] = useState<string | null>(null)
+  /**
+   * هل ورقة المشاركة متاحة فعلاً لهذا الملف؟ تُحسب عند اكتساب الـFile.
+   * السبب: على iOS لا تُفي بعرض زر «مشاركة» لا يفعل شيئاً — الزرّ الذي لا يعمل
+   * أسوأ من غيابه، لأنه يجعل المستخدم يظن أن العلة في جهازه لا في التطبيق.
+   */
+  const [shareable, setShareable] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   /** زر التصدير — نقطة الارتساء الحقيقية للوحة */
   const btnRef = useRef<HTMLButtonElement>(null)
@@ -87,12 +93,19 @@ export default function DesignExportMenu({ title, wordData }: { title: string; w
     setShare(null)
     setShareNote(null)
     setMissing(0)
+    setShareable(false)
     setStats({ seen: 0, failed: 0 })
     setBusy(format)
     setProgress(null)
     try {
       const bundle = await exportDesign(format, title, (done, total) => setProgress({ done, total }), () => wordData?.current?.() ?? null)
       setShare(bundle ?? null)
+      // نسأل النظام الآن لا عند النقر: الورقة تُبنى من الحدث نفسه، والفحص هنا لا يكلّف شيئاً
+      setShareable(
+        bundle
+          ? canShareFiles(new File([bundle.blob], bundle.name, { type: bundle.blob.type || 'application/octet-stream' }))
+          : false,
+      )
       setMissing(failedImagesInLastExport())
       setStats(imageStatsInLastExport())
     } catch (e) {
@@ -107,9 +120,13 @@ export default function DesignExportMenu({ title, wordData }: { title: string; w
   const doShare = async () => {
     if (!share) return
     setShareNote(null)
+    // بناء الملف **قبل** أي await كي يبقى النداء داخل إيماءة المستخدم
     const file = new File([share.blob], share.name, { type: share.blob.type || 'application/octet-stream' })
     const ok = await shareFile(file, share.name)
-    if (!ok) setShareNote('تعذّر فتح نافذة المشاركة — استخدم زر التنزيل أو أعد المحاولة.')
+    if (!ok)
+      setShareNote(
+        'لم تُفتح نافذة المشاركة. إن أغلقتها بنفسك فلا شيء ناقص — الملف جاهز، اضغط الزرّ مرة أخرى.',
+      )
   }
 
   /**
@@ -217,15 +234,27 @@ export default function DesignExportMenu({ title, wordData }: { title: string; w
               </button>
             </div>
             <div className="space-y-1 px-1 pb-1">
-              <button
-                type="button"
-                data-testid="design-export-share"
-                onClick={() => void doShare()}
-                className="flex w-full items-center gap-2 rounded-lg bg-indigo-700 px-3 py-2.5 text-xs font-black text-white"
-              >
-                <Share2 size={14} /> مشاركة / حفظ في الملفات
-                <span className="ms-auto rounded bg-white/20 px-1.5 py-0.5 text-[10px]">موصى به</span>
-              </button>
+              {shareable ? (
+                <button
+                  type="button"
+                  data-testid="design-export-share"
+                  onClick={() => void doShare()}
+                  className="flex w-full items-center gap-2 rounded-lg bg-indigo-700 px-3 py-2.5 text-xs font-black text-white"
+                >
+                  <Share2 size={14} /> مشاركة / حفظ في الملفات
+                  <span className="ms-auto rounded bg-white/20 px-1.5 py-0.5 text-[10px]">موصى به</span>
+                </button>
+              ) : (
+                /* المتصفح لا يدعم مشاركة الملفات: نُخفي الزرّ ونشرح المسار الصحيح
+                   بدل عرض زرّ لا يستجيب فيظن المستخدم أن العلة في جهازه. */
+                <p
+                  data-testid="design-export-share-unsupported"
+                  className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-[11px] font-bold leading-5 text-amber-900"
+                >
+                  هذا المتصفح لا يدعم مشاركة الملفات — استخدم «تنزيل مباشر» ثم افتح الملف
+                  من تطبيق «الملفات» أو «التنزيلات».
+                </p>
+              )}
               <button
                 type="button"
                 data-testid="design-export-direct-download"

@@ -262,13 +262,25 @@ export async function flattenPage(page: HTMLElement): Promise<string> {
     while (btn.firstChild) span.appendChild(btn.firstChild)
     btn.replaceWith(span)
   }
-  // الصور → Base64 حتى يبقى الملف مستقلاً عن الروابط الموقعة المؤقتة
-  const imgs = Array.from(clone.querySelectorAll('img'))
+  /**
+   * الصور → Base64 حتى يبقى الملف مستقلاً عن الروابط الموقعة المؤقتة.
+   *
+   * نمرّر **العنصر الأصلي المعروض** (`srcNodes`) لا النسخة: بكسلاته مرسومة
+   * بالفعل في الجهاز، فتُقرأ بلا شبكة إطلاقاً — وهذا ما يمنع «الصور الفارغة».
+   *
+   * و`crossorigin` يُزال من النسخة **دائماً**:
+   *  · عند النجاح ⇒ المصدر صار `data:` ولا يحتاج CORS أصلاً.
+   *  · عند الفشل ⇒ يبقى المصدر بعيداً، ووجوده **بلا** `crossorigin` أرجح للعرض
+   *    (العرض لا يخضع لـCORS، القراءة فقط). فإزالته أسوأ حالة = سلوك ما قبل الإصلاح.
+   */
+  const srcImgs = srcNodes.filter((n): n is HTMLImageElement => n.tagName === 'IMG')
+  const dstImgs = Array.from(clone.querySelectorAll('img'))
   await Promise.all(
-    imgs.map(async (img) => {
+    dstImgs.map(async (img, i) => {
       const src = img.getAttribute('src')
+      img.removeAttribute('crossorigin')
       if (!src || src.startsWith('data:')) return
-      const data = await toDataUrl(src, 2000)
+      const data = await toDataUrl(src, 2000, srcImgs[i])
       if (data) img.setAttribute('src', data)
     }),
   )
@@ -289,18 +301,56 @@ export const EMBED_MAX_EDGE = 1600
 const dataUrlCache = new Map<string, Promise<string | null>>()
 const DATA_URL_CACHE_MAX = 60
 
-/** يجلب الصورة (بمهلة) ويصغّرها إلى EMBED_MAX_EDGE ويعيدها JPEG Base64 — مع تخزين مؤقت لكل رابط (الغلاف/الشعارات تتكرر في كل ورقة) */
-async function toDataUrl(url: string, maxEdge = EMBED_MAX_EDGE): Promise<string | null> {
+/**
+ * ══ سبب «الصور تظهر في التطبيق وتختفي في الملف» (٢٠٢٦-١٢-٠٣) ══
+ *
+ * الصورة تُعرض عبر `<img>` — وهذا **لا يخضع لـCORS** (يُسمح بالعرض لا بالقراءة).
+ * ثم كان التصدير يجلبها **من جديد** بـ`fetch` ليُضمّنها — وهذا يخضع لـCORS كاملاً.
+ * فعلى iPhone (WebKit أشدّ، وذاكرة أضيق) يفشل الجلب لبعض الصور، فتُستبدل ببكسل
+ * شفاف ⇒ التقرير يُصدَّر وصوره فارغة. نفس الصورة: تظهر على الشاشة وتغيب في الملف.
+ *
+ * ══ الإصلاح: لا نُعيد الجلب أصلاً — نأخذ ما رسمه المتصفح فعلاً ══
+ * ترتيب المحاولات الآن:
+ *
+ *   ① **الشبكة المحلية**: الـService Worker خزّن الصورة التي عُرضت للتو
+ *      (`caches.match` — طلب نفس-الأصل، بلا CORS، ناجح دائماً بعد العرض).
+ *   ② **canvas من العنصر نفسه**: نعيد رسم `<img>` المعروض على canvas فتكون
+ *      البكسلات «نظيفة» (لا تُسمّمها CORS لأن الصورة عُرِضت بلا crossOrigin)
+ *      ⇒ `toDataURL` ينجح بلا شبكة إطلاقاً.
+ *   ③ **fetch**: كما كان — احتياط أخير.
+ *
+ * وبقيت الحمايات: مهلة، تصغير، تخزين مؤقت، وبكسل بديل بلا تعليق.
+ */
+async function toDataUrl(
+  url: string,
+  maxEdge = EMBED_MAX_EDGE,
+  liveImg?: HTMLImageElement,
+): Promise<string | null> {
   const key = `${maxEdge}|${url}`
   const hit = dataUrlCache.get(key)
   if (hit) return hit
   const job = (async (): Promise<string | null> => {
+    // ① نسخة عامل الخدمة (بلا شبكة ولا CORS)
+    const cached = await fromCacheStorage(url)
+    if (cached) {
+      const shrunkC = await shrinkBlob(cached, maxEdge)
+      const outC = await readBlobAsDataUrl(shrunkC ?? cached)
+      if (outC) return outC
+    }
+
+    // ② العنصر المعروض نفسه (أدقّ مورد: بكسلات مرسومة فعلاً)
+    if (liveImg) {
+      const drawn = await fromLiveImage(liveImg, maxEdge)
+      if (drawn) return drawn
+    }
+
+    // ③ الشبكة — احتياط أخير
     try {
       const ctrl = new AbortController()
       const timer = window.setTimeout(() => ctrl.abort(), IMAGE_FETCH_TIMEOUT_MS)
       let blob: Blob
       try {
-        const res = await fetch(url, { mode: 'cors', credentials: 'omit', signal: ctrl.signal })
+        const res = await fetch(url, { mode: 'cors', signal: ctrl.signal })
         if (!res.ok) return null
         blob = await res.blob()
       } finally {
@@ -325,6 +375,81 @@ async function toDataUrl(url: string, maxEdge = EMBED_MAX_EDGE): Promise<string 
     () => dataUrlCache.delete(key),
   )
   return job
+}
+
+/**
+ * ① يحاول قراءة الصورة من ذاكرة عامل الخدمة — بلا شبكة وبلا CORS.
+ *
+ * لماذا ينجح: الصور التي عُرضت في الصفحة مرّت عبر الـService Worker (مسار
+ * CacheFirst للصور في sw.ts)، فهي **مخزّنة محلياً بالفعل**. قراءتها من الكاش
+ * طلب نفس-الأصل ⇒ لا CORS ولا شبكة ⇒ لا فشل على iPhone.
+ * يعيد null إن لم تكن مخزّنة (أول عرض بلا عامل خدمة، أو صورة خارجة عن القاعدة).
+ */
+async function fromCacheStorage(url: string): Promise<Blob | null> {
+  if (typeof caches === 'undefined') return null
+  try {
+    const res = await withTimeout(caches.match(url), 3000, 'CACHE_MATCH_TIMEOUT')
+    if (!res || !res.ok) return null
+    const blob = await res.blob()
+    return blob.size > 0 ? blob : null
+  } catch {
+    return null // لا كاش / محجوب / مهلة — ننتقل للمحاولة التالية
+  }
+}
+
+/**
+ * ② يرسم `<img>` **المعروض فعلاً** على canvas ويعيده Base64.
+ *
+ * ══ تصحيح (٢٠٢٦-١٢-٠٣) ══
+ * كان الشرط هنا «نفس-الأصل فقط»، لأن صور التقرير كانت تُعرض بلا `crossOrigin`
+ * فتُسمّم الـcanvas. **تغيّر ذلك**: مكوّن `ExportableImage` يعرضها الآن بـ
+ * `crossOrigin='anonymous'`، و Supabase يُعيد `Access-Control-Allow-Origin`،
+ * فصارت البكسلات **نظيفة** حتى وهي خارجية.
+ *
+ * ولهذا صار الشرط هو **الحقيقة الفعلية** لا النطاق: صورة `crossOrigin` مضبوطة
+ * واكتسبت أبعاداً ⇒ المتصفح جلبها بطلب CORS ناجح ⇒ `toDataURL` لن يرمي.
+ * هذا هو المسار الأدقّ والأسرع: **لا شبكة إطلاقاً**، ونفس البكسلات التي رآها
+ * المستخدم على الشاشة — وهي بالتحديد العلّة التي كانت تُنتج ملفاً بصور فارغة.
+ *
+ * ولو أخطأنا التقدير فالـ`try/catch` يلتقط SecurityError ويعيد null فننتقل
+ * إلى `fetch`. أي أن أسوأ حالة = سلوك اليوم، لا كسر.
+ */
+async function fromLiveImage(img: HTMLImageElement, maxEdge: number): Promise<string | null> {
+  try {
+    if (!img.complete || !img.naturalWidth) return null
+    /**
+     * هل بكسلات هذه الصورة «نظيفة» (يمكن قراءتها)؟
+     *  · نفس-الأصل ⇒ نظيفة دائماً.
+     *  · خارجية مع `crossOrigin` مضبوطة وقد اكتمل تحميلها ⇒ جُلبت بطلب CORS
+     *    ناجح ⇒ نظيفة. (هذا ما يفعله ExportableImage للصور الموقّعة.)
+     *  · خارجية بلا `crossOrigin` ⇒ **ملوّثة** ⇒ لا نحاول، فننتقل لـfetch.
+     */
+    let clean = false
+    try {
+      clean = new URL(img.src, window.location.href).origin === window.location.origin
+    } catch {
+      clean = false
+    }
+    if (!clean) clean = Boolean(img.crossOrigin)
+    if (!clean) return null
+
+    const w = img.naturalWidth
+    const h = img.naturalHeight
+    if (!w || !h) return null
+    const k = Math.min(1, maxEdge / Math.max(w, h))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(w * k))
+    canvas.height = Math.max(1, Math.round(h * k))
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+    const out = canvas.toDataURL('image/jpeg', 0.9)
+    return out.length > 1024 ? out : null
+  } catch {
+    return null // canvas مسموم — ننتقل للاحتياط
+  }
 }
 
 /** يصغّر الصورة النقطية إلى ضلع أقصى ويعيدها JPEG؛ null إن لم يلزم أو تعذّر (نستخدم الأصل عندها) */
@@ -477,23 +602,52 @@ async function inlineImages(
     (i) => i.getAttribute('src') && !i.src.startsWith('data:'),
   )
   const restored: Array<{ img: HTMLImageElement; src: string }> = []
-  await Promise.all(
-    imgs.map(async (img) => {
-      const src = img.getAttribute('src') ?? ''
-      const data = await toDataUrl(src)
-      if (!data) {
-        // فشل الجلب (شبكة/انتهاء صلاحية الرابط/سلوك WebKit): بديل شفاف يمنع التعليق.
-        restored.push({ img, src })
-        img.setAttribute('src', BLANK_PIXEL)
-        return
-      }
+  await runWithConcurrency(imgs, INLINE_CONCURRENCY, async (img) => {
+    const src = img.getAttribute('src') ?? ''
+    // نمرّر العنصر الحيّ: التصدير يأخذ ما رُسم فعلاً بدل إعادة جلبه من الشبكة
+    const data = await toDataUrl(src, EMBED_MAX_EDGE, img)
+    if (!data) {
+      // فشل (شبكة/انتهاء صلاحية الرابط/سلوك WebKit): بديل شفاف يمنع التعليق.
       restored.push({ img, src })
-      img.setAttribute('src', data)
-      // `decode()` قد لا ينتهي على Safari — مهلة قصيرة ثم نكمل
-      await safeDecode(img)
-    }),
-  )
+      img.setAttribute('src', BLANK_PIXEL)
+      return
+    }
+    restored.push({ img, src })
+    img.setAttribute('src', data)
+    // `decode()` قد لا ينتهي على Safari — مهلة قصيرة ثم نكمل
+    await safeDecode(img)
+  })
   return restored
+}
+
+/**
+ * حدّ تزامن لجلب الصور — **٣ في المرة** بدل كل صور الورقة دفعة واحدة.
+ *
+ * لماذا: `Promise.all` على ١٥–٣٠ صورة كبيرة كان يطلب كل الصور في اللحظة نفسها.
+ * على iPhone (ذاكرة أضيق) يُقتل بعضها في المنتصف بلا خطأ ⇒ صور فارغة في الملف.
+ * التزامن المحدود يُبقي الضغط منخفضاً بلا إبطاء محسوس (كل صورة صغيرة بعد التصغير).
+ */
+export const INLINE_CONCURRENCY = 3
+
+async function runWithConcurrency<T>(
+  items: T[],
+  limit: number,
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  let cursor = 0
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (cursor < items.length) {
+      const index = cursor++
+      const item = items[index]
+      if (item === undefined) break
+      try {
+        await worker(item)
+      } catch {
+        /* عنصر واحد فشل — لا يُسقط بقية الصور */
+      }
+    }
+  })
+  await Promise.all(runners)
 }
 
 /** يحوّل الـcanvas إلى بايتات — بمهلة ورفض صريح (لا وعد معلّق على iOS) */

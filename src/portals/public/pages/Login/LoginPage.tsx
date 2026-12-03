@@ -21,13 +21,14 @@ import { PAGE_CANVAS_COLOR, STATUS_BAR_COLOR } from '@lib/ui/status-bar'
 import LoginBackground from './kyvzon-style/LoginBackground'
 import LoginForm from './kyvzon-style/LoginForm'
 import './kyvzon-style/login.css'
+import { applyDocumentTitle } from '@lib/ui/document-title'
 
 export default function LoginPage() {
   const navigate = useNavigate()
   const login = useLogin()
 
   // V-25: عنوان التبويب يخصّ الصفحة (كان ثابتاً من index.html)
-  useEffect(() => { document.title = 'جزيرة الأكارم — تسجيل الدخول' }, [])
+  useEffect(() => applyDocumentTitle('تسجيل الدخول'), [])
   // شريط الحالة كحلي = خلفية الشاشة الداكنة. بعد إزالة black-translucent صار
   // النظام يأخذ اللون من theme-color، فلو تُرك أبيض لظهر شريط أبيض فوق شاشة داكنة
   // وساعة سوداء عليه (قياس: الأبيض على rgb(114,126,144) = تباين 4.1:1 دون الحد).
