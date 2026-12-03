@@ -16,6 +16,7 @@ import { Navigate, Outlet, useLocation } from 'react-router'
 import clsx from 'clsx'
 import { PORTALS, type PortalId } from '@lib/constants/portals.constants'
 import { portalThemes } from '@config/portals.config'
+import { appConfig } from '@config/app.config'
 import { useUiStore } from '@stores/ui.store'
 import { Toaster } from '@components/ui'
 import { ActivityReminderBanner } from '@components/feedback/ActivityReminderBanner'
@@ -88,9 +89,30 @@ export function AppShell({ portal }: AppShellProps) {
   // 00413: قفل الخمول (30 دقيقة) للبوابات الحساسة فقط — المالية و/admin
   const idleLock = portal === PORTALS.FINANCE || portal === PORTALS.ADMIN
 
-  // شريط الحالة: أبيض = خلفية الهيدر، فيذوب فيه على iOS وأندرويد.
+  // شريط الحالة: أزرق الهوية (٢٠٢٦-١٢-٠٣).
   // (placeStatusBarColor في src/lib/ui/status-bar.ts — لا لون سداسي في مكوّن آخر.)
   useStatusBar(STATUS_BAR_COLOR.portal, PAGE_CANVAS_COLOR.portal)
+
+  /**
+   * عنوان التبويب/النافذة داخل البوابات.
+   *
+   * ⚠️ العلة التي أصلحها (٢٠٢٦-١٢-٠٣): لم يكن أي مكوّن داخل البوابات يضبط
+   * `document.title`، فالعنوان كان **يبقى كما تركه آخر من كتبه**. عملياً:
+   * تدخل من شاشة الدخول (تكتب `جزيرة الأكارم — تسجيل الدخول`) ثم تنتقل للبوابة
+   * فلا يتغيّر شيء ⇒ **تبويب البوابة يعرض «تسجيل الدخول»**، وترى تبويباً يقول
+   * «تسجيل الدخول» وأنت داخلها. (المستخدم أبلغ عن خلل في نص شريط العنوان.)
+   *
+   * الآن لكل بوابة عنوانها من `portalThemes[portal].label` — ثم تضبطه الصفحة
+   * نفسها إن أرادت (ExecEventsPage · MediaDesigns · المواطن تفعل ذلك، وهي
+   * تُنفَّذ **بعد** هذا الأثر فتفوز).
+   *
+   * يُستعاد العنوان السابق عند مغادرة البوابة فلا يتسرّب عنوان بوابة لأخرى.
+   */
+  useEffect(() => {
+    const previous = document.title
+    document.title = `${appConfig.name} — ${theme.label}`
+    return () => { document.title = previous }
+  }, [theme.label])
 
   if (!allowed) return <Navigate to="/403" replace />
 

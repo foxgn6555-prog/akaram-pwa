@@ -95,6 +95,35 @@ describe('عامل الخدمة والصور الموقّعة', () => {
  *  البديل: حذف الوسم + لون لكل شاشة من src/lib/ui/status-bar.ts.
  * ══════════════════════════════════════════════════════════════════════════ */
 
+/**
+ * العلة (٢٠٢٦-١٢-٠٣): تبويب البوابة كان يعرض «تسجيل الدخول».
+ *
+ * شاشة الدخول تكتب `document.title` — والباقي لم يكن يكتبه أبداً، فالعنوان
+ * **يبقى كما تركه آخر من كتبه**. تدخل من الدخول ⇒ تصل البوابة ⇒ التبويب ما زال
+ * «جزيرة الأكارم — تسجيل الدخول». وصف المستخدم له: «النص متكرر أو فيه خلل».
+ *
+ * الحارس: كل بوابة تضبط عنوانها من portalThemes[portal].label.
+ */
+describe('عنوان التبويب داخل البوابات — لا يبقى عنوان شاشة الدخول', () => {
+  it('AppShell يكتب document.title لكل بوابة ويستعيد السابق', () => {
+    const shell = read('src/components/layout/AppShell.tsx')
+    // يُكتب من اسم التطبيق + اسم البوابة، لا نصّاً ثابتاً
+    expect(shell).toMatch(/document\.title = `\$\{appConfig\.name\} — \$\{theme\.label\}`/)
+    // استعادة عند المغادرة (وإلا تسرّب عنوان بوابة إلى أخرى)
+    expect(shell).toContain('return () => { document.title = previous }')
+    // appConfig مستورد (وإلا صار العنوان undefined)
+    expect(shell).toMatch(/import \{ appConfig \} from '@config\/app\.config'/)
+  })
+
+  it('كل بوابة لها label غير فارغ في portalThemes', () => {
+    const cfg = read('src/config/portals.config.ts')
+    // عدّ التسميات: يجب أن تغطي كل البوابات المعلنة
+    const labels = cfg.match(/label: '[^']+'/g) ?? []
+    expect(labels.length).toBeGreaterThanOrEqual(18)
+    expect(cfg).not.toMatch(/label: ''/)
+  })
+})
+
 describe('شريط الحالة — بلا black-translucent، ولون لكل شاشة', () => {
   it('لا نضع وسم apple-mobile-web-app-status-bar-style إطلاقاً', () => {
     // الشرح في index.html يذكر الوسم بالاسم، فنتجاهل الشروح ونفحص الوسم الحقيقي
