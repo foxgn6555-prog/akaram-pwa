@@ -144,6 +144,12 @@ describe('اللقطة النقطية (PDF/PowerPoint) — لا انزياح و�
     vi.doMock('html-to-image', () => ({
       toCanvas: vi.fn(async (_n: HTMLElement, o: Record<string, unknown>) => {
         calls.push(o)
+        /**
+         * canvas وهمي لا يشبه HTMLCanvasElement (بلا width/height رقميين).
+         * حارس «الورقة البيضاء» يتحقق من `BLANK_PAGE` فقط حين تكون الأبعاد
+         * معلومة؛ ومع أبعاد مجهولة يمتنع عن المنع — وهذا مقصود: الحارس يقيس
+         * الواقع ولا يخمّن. (سلوكه الحقيقي مختبَر في design-export-blank-page.)
+         */
         return { toDataURL: () => 'data:image/jpeg;base64,AAAA', toBlob: (cb: (b: Blob) => void) => cb(new Blob(['x'])) }
       }),
     }))
@@ -197,5 +203,148 @@ describe('00202 — Word في قائمة التصدير', () => {
     await waitFor(() => expect(h.exportDesign).toHaveBeenCalled())
     const getter = h.exportDesign.mock.calls[0]![3] as () => unknown
     expect(getter()).toBeNull()
+  })
+})
+
+/**
+ * ══ «الملف فارغ تماماً» — إعادة الرسم حين يخرج أبيض ══
+ *
+ * الميكانيزم: `html-to-image` تُلغي انتظار فك ترميز الصورة (`img.decode`
+ * يُحلّ فوراً) وترسم في السطر التالي. على WebKit تُرسم الصورة قبل أن تُرسم
+ * محتويات الـ`foreignObject`، فيخرج canvas بأبعاد صحيحة **وبكسلات بيضاء**،
+ * ثم يُرمَّز إلى JPEG/PDF بنجاح — ملف سليم البنية، فارغ المحتوى.
+ *
+ * الحارس: أول رسم أبيض ⇒ نعيد الرسم على canvas نملكه بعد انتظار فعلي.
+ */
+describe('إعادة الرسم حين يخرج الأول أبيض (WebKit)', () => {
+  const PAGE_W = 200
+  const PAGE_H = 300
+
+  /** canvas بيضاء فعلياً بأبعاد صحيحة — تحاكي مخرج WebKit */
+  const blankCanvas = () => {
+    const c = document.createElement('canvas')
+    c.width = PAGE_W
+    c.height = PAGE_H
+    c.getContext = (() => ({
+      fillStyle: '',
+      fillRect: () => {},
+      drawImage: () => {},
+      getImageData: () => ({ data: [255, 255, 255, 255] }),
+    })) as never
+    return c
+  }
+
+  /** canvas فيها حبر — تحاكي إعادة الرسم الناجحة */
+  const inkedCanvas = () => {
+    const c = document.createElement('canvas')
+    c.width = PAGE_W
+    c.height = PAGE_H
+    let first = true
+    c.getContext = (() => ({
+      fillStyle: '',
+      fillRect: () => {},
+      drawImage: () => {},
+      getImageData: () => {
+        if (first) {
+          first = false
+          return { data: [0, 95, 141, 255] } // رأس ملوّن
+        }
+        return { data: [17, 17, 17, 255] } // نص
+      },
+    })) as never
+    return c
+  }
+
+  it('الأول أبيض والثاني فيه حبر ⇒ الصفحة تُصدَّر (لا ملف فارغ)', async () => {
+    let call = 0
+    vi.doMock('html-to-image', () => ({
+      toCanvas: vi.fn(async () => {
+        call++
+        return call === 1 ? blankCanvas() : inkedCanvas()
+      }),
+      // إعادة الرسم تمرّ عبر toSvg ثم <img> — نُهيّئه للنجاح
+      toSvg: vi.fn(async () => 'data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E'),
+    }))
+    HTMLImageElement.prototype.decode = vi.fn(() => Promise.resolve()) as never
+    Object.defineProperty(HTMLImageElement.prototype, 'src', {
+      configurable: true,
+      set(this: HTMLImageElement) {
+        // الصورة تُعتبر محمّلة فوراً في الاختبار
+        setTimeout(() => this.onload?.(new Event('load')), 0)
+      },
+      get(this: HTMLImageElement) {
+        return ''
+      },
+    })
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => PAGE_W })
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => PAGE_H })
+    URL.createObjectURL = vi.fn(() => 'blob:x'); URL.revokeObjectURL = vi.fn()
+    HTMLAnchorElement.prototype.click = vi.fn()
+
+    const addImage = vi.fn(); const addPage = vi.fn()
+    vi.doMock('jspdf', () => ({
+      jsPDF: vi.fn(function () {
+        return { addImage, addPage, setProperties: vi.fn(), output: () => new Blob(['pdf']) }
+      }),
+    }))
+    /**
+     * canvas التي تُنشئها **إعادة الرسم** تُبنى عبر `document.createElement`
+     * (لا نتحكّم بها مباشرة)، فنجعل كل سياق 2d يُرجع بكسلاً فيه حبر — أي أن
+     * إعادة الرسم تنجح. أما الأول فيبقى أبيض لأن كائن `toCanvas` يتجاوز هذا
+     * بسياقه الخاص.
+     */
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
+      fillStyle: '',
+      fillRect: () => {},
+      drawImage: () => {},
+      getImageData: () => ({ data: [0, 95, 141, 255] }),
+    })) as never
+
+    const { exportDesign: realExport } = await vi.importActual<{
+      exportDesign: (f: 'pdf', t: string) => Promise<unknown>
+    }>('@features/media/lib/design-export')
+
+    document.body.innerHTML = '<div id="design-report"><section class="rp-page">1</section></div>'
+    await realExport('pdf', 'ت')
+    // رُسمت الصفحة فعلاً ولم يُرفض التصدير
+    expect(addImage).toHaveBeenCalled()
+  })
+
+  it('كل المحاولات بيضاء ⇒ يرمي BLANK_PAGE ولا يُسلّم ملفاً', async () => {
+    vi.doMock('html-to-image', () => ({
+      toCanvas: vi.fn(async () => blankCanvas()),
+      toSvg: vi.fn(async () => 'data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E'),
+    }))
+    Object.defineProperty(HTMLImageElement.prototype, 'src', {
+      configurable: true,
+      set(this: HTMLImageElement) {
+        setTimeout(() => this.onload?.(new Event('load')), 0)
+      },
+      get() {
+        return ''
+      },
+    })
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => PAGE_W })
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => PAGE_H })
+    URL.createObjectURL = vi.fn(() => 'blob:x'); URL.revokeObjectURL = vi.fn()
+    HTMLAnchorElement.prototype.click = vi.fn()
+    // كل سياق 2d أبيض — إعادة الرسم تفشل أيضاً، فيجب أن يُرفض التصدير
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
+      fillStyle: '',
+      fillRect: () => {},
+      drawImage: () => {},
+      getImageData: () => ({ data: [255, 255, 255, 255] }),
+    })) as never
+    vi.doMock('jspdf', () => ({
+      jsPDF: vi.fn(function () {
+        return { addImage: vi.fn(), addPage: vi.fn(), setProperties: vi.fn(), output: () => new Blob(['pdf']) }
+      }),
+    }))
+    const { exportDesign: realExport } = await vi.importActual<{
+      exportDesign: (f: 'pdf', t: string) => Promise<unknown>
+    }>('@features/media/lib/design-export')
+
+    document.body.innerHTML = '<div id="design-report"><section class="rp-page">1</section></div>'
+    await expect(realExport('pdf', 'ت')).rejects.toThrow('BLANK_PAGE:1')
   })
 })

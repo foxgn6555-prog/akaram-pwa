@@ -154,3 +154,64 @@ describe('flattenPage — تضمين الصورة المعروضة بدل إعا
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 })
+
+/**
+ * ══ «الملف 13 صفحة و1.5 ميغا لكنه أبيض فارغ» (٢٠٢٦-١٢-٠٣) ══
+ *
+ * بلاغ المستخدم على iPhone: يُفتح الملف مباشرة في العارض فيظهر **فارغاً**،
+ * ويُشارَك على واتساب ويُفتح على حاسوب آخر فيبقى فارغاً. والحجم 1.5MB لـ13
+ * صفحة: أي أن الصفحات تحمل بيانات (بنية) لكن **بلا حبر مرئي**.
+ *
+ * الميكانيزم المؤكَّد (من كود المكتبة والبنية):
+ *  ① `flattenPage` تُنسخ الورقة ثم تستبدل الصور بـBase64.
+ *  ② الـCSS مكتوب داخل `<style>` **بذراع `.rp-page`** (بلا `#design-report`).
+ *  ③ لذا فإن **النسخة المنفصلة** (`cloneNode`) — وهي في الذاكرة لا في الشجرة —
+ *     تفقد كل تنسيقها عند `toCanvas(نسخة)`: بلا `.rp-page` ولا `.rp-grid`،
+ *     فينهار كل شيء إلى تدفّق عادي بلا أبعاد ولا شبكة، ويُقصّ عند 718×1047.
+ *  ④ ولا تُرى أي صورة لأن `.rp-photo` بلا `position:relative` فتخرج عن الحدود.
+ *
+ * الحارس هنا: `flattenPage` **يجب ألا تُعيد نسخة منفصلة**. تُعيد HTML فقط،
+ * والرسم يبقى على العنصر الحيّ الموصول بالشجرة (وهو ما كان يفعل قبل إصلاح ٠٠٠٠).
+ */
+describe('flattenPage — النسخة المنفصلة تفقد الأنماط (سبب الملف الأبيض)', () => {
+  it('تُعيد HTML فقط، والورقة الأصلية تبقى موصولة بالشجرة', async () => {
+    stubCanvas(true)
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('لا شبكة'))))
+
+    const root = document.createElement('div')
+    root.id = 'design-report'
+    document.body.appendChild(root)
+    const page = document.createElement('section')
+    page.className = 'rp-page'
+    page.appendChild(fakeImg(SIGNED, { crossOrigin: 'anonymous' }))
+    root.appendChild(page)
+
+    const html = await flattenPage(page as HTMLElement)
+
+    expect(typeof html).toBe('string')
+    // الورقة الأصلية ما زالت في الشجرة — وهي ما يُرسم فعلاً
+    expect(document.getElementById('design-report')).not.toBeNull()
+    expect(page.isConnected).toBe(true)
+    expect(page.className).toContain('rp-page')
+  })
+
+  it('التنسيق المحسوب في الناتج يعكس العنصر الحيّ (لا تنسيقاً منهاراً من نسخة منفصلة)', async () => {
+    stubCanvas(true)
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('لا شبكة'))))
+
+    const root = document.createElement('div')
+    root.id = 'design-report'
+    document.body.appendChild(root)
+    const page = document.createElement('section')
+    page.className = 'rp-page'
+    root.appendChild(page)
+
+    const spy = vi.spyOn(window, 'getComputedStyle')
+    await flattenPage(page as HTMLElement)
+
+    // كل قياس جرى على عقد **موصولة** بالشجرة — لا على نسخة منفصلة
+    const measured = spy.mock.calls.map((c) => c[0] as Node)
+    expect(measured.length).toBeGreaterThan(0)
+    expect(measured.every((n) => n.isConnected)).toBe(true)
+  })
+})
