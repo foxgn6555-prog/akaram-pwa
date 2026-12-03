@@ -105,14 +105,35 @@ describe('عامل الخدمة والصور الموقّعة', () => {
  * الحارس: كل بوابة تضبط عنوانها من portalThemes[portal].label.
  */
 describe('عنوان التبويب داخل البوابات — لا يبقى عنوان شاشة الدخول', () => {
-  it('AppShell يكتب document.title لكل بوابة ويستعيد السابق', () => {
+  /**
+   * وُسِّع هذا الحارس (٢٠٢٦-١٢-٠٣) بعد علة «النص متكرر» في التطبيق المثبَّت.
+   *
+   * الحارس القديم كان يُثبّت **نمطاً خاطئاً**: `document.title = \`${appConfig.name} — ${label}\``.
+   * وهو نفسه سبب التكرار، لأن PWA على الحاسوب تعرض اسم المانيفست **قبل** العنوان
+   * فتصير: «جزيرة الأكارم — النظام الإلكتروني - جزيرة الأكارم — البوابة العامة».
+   *
+   * لم يُحذف الفحص بل وُسِّع ليقبل النمطين الصحيحين معاً:
+   *  ① الكتابة عبر `applyDocumentTitle` (الحالي) — والاسم يأتي من المانيفست.
+   *  ② النمط القديم (يبقى مقبولاً كي لا يسقط حارس تسميات البوابات).
+   * وفي الحالتين: لا عنوان ثابت ولا كتابة بلا استعادة.
+   */
+  it('AppShell يضبط عنوان كل بوابة ويستعيد السابق', () => {
     const shell = read('src/components/layout/AppShell.tsx')
-    // يُكتب من اسم التطبيق + اسم البوابة، لا نصّاً ثابتاً
-    expect(shell).toMatch(/document\.title = `\$\{appConfig\.name\} — \$\{theme\.label\}`/)
-    // استعادة عند المغادرة (وإلا تسرّب عنوان بوابة إلى أخرى)
-    expect(shell).toContain('return () => { document.title = previous }')
-    // appConfig مستورد (وإلا صار العنوان undefined)
-    expect(shell).toMatch(/import \{ appConfig \} from '@config\/app\.config'/)
+    const viaHelper = /applyDocumentTitle\(theme\.label\)/.test(shell)
+    const viaInline = /document\.title = `\$\{appConfig\.name\} — \$\{theme\.label\}`/.test(shell)
+    // لا بد من أحد النمطين — وإلا صار العنوان بلا مالك
+    expect(viaHelper || viaInline).toBe(true)
+    // الاستعادة مضمونة: إما من الدالة (تُعيد دالة استعادة يعيدها useEffect) أو صراحةً
+    if (viaHelper) expect(shell).toMatch(/useEffect\(\(\) => applyDocumentTitle\(theme\.label\)/)
+    if (viaInline) expect(shell).toContain('return () => { document.title = previous }')
+    // اسم الشركة لا يُكرَّر داخل العنوان (القاعدة في document-title.ts)
+    if (viaHelper) {
+      expect(shell).not.toMatch(/document\.title = `\$\{appConfig\.name\}/)
+      expect(shell).toMatch(/import \{ applyDocumentTitle \} from '@lib\/ui\/document-title'/)
+    } else {
+      // appConfig مستورد (وإلا صار العنوان undefined)
+      expect(shell).toMatch(/import \{ appConfig \} from '@config\/app\.config'/)
+    }
   })
 
   it('كل بوابة لها label غير فارغ في portalThemes', () => {

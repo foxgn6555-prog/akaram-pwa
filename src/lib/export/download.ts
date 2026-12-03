@@ -163,12 +163,44 @@ export function isIOSDevice(): boolean {
  * يعيد true إن أُكملت المشاركة، وfalse إن أُلغيت السلة أو كانت غير مدعومة.
  *
  * تحذير: يجب أن يُستدعى **من داخل إيماءة المستخدم مباشرة** — أي قبل أي `await` طويل.
+ *
+ * ══ علة «الملف لا يظهر في تطبيق الملفات» (٢٠٢٦-١٢-٠٣) ══
+ * كان النداء: `share({ files: [file], title, text: title })`.
+ * و**WebKit على iOS يقبل مشاركة الملفات وحدها**: أي محاولة لمشاركة ملف مع
+ * title/text/url تُسقط الملف بصمت وتعرض نصاً فقط (سلوك موثَّق منذ Safari 15
+ * ولم يُصلَح). فتفتح ورقة المشاركة، يضغط المستخدم «حفظ في الملفات»، فيُحفظ
+ * **النص** لا الملف — أو لا يُحفظ شيء إطلاقاً. ومع ذلك لا يظهر أي خطأ.
+ *
+ * الإصلاح: على iOS نُشارك `{ files }` **وحدها**. على أندرويد/الحاسوب يبقى
+ * العنوان مرافقاً (يفيد كموضوع بريد) بلا `text` المكرّر.
  */
 export async function shareFile(file: File, title?: string): Promise<boolean> {
   if (!canShareFiles(file)) return false
   const nav = navigator as Navigator & { share?: (data?: ShareData) => Promise<void> }
+
+  /** iOS يرفض خلط الملفات بأي بيانات أخرى — الملفات وحدها */
+  const data: ShareData = isIOSDevice() || !title ? { files: [file] } : { files: [file], title }
+
+  // نتحقّق من الحمولة النهائية نفسها: canShare على `{files}` قد تنجح بينما
+  // `{files,title}` تُرفض، فيُسقط WebKit الملف بلا استثناء.
+  if (typeof nav.canShare === 'function') {
+    try {
+      if (!nav.canShare(data)) {
+        // جرّب الصيغة المضمونة قبل الاستسلام
+        if (!nav.canShare({ files: [file] })) return false
+        return await doShare(nav, { files: [file] })
+      }
+    } catch {
+      return false
+    }
+  }
+  return await doShare(nav, data)
+}
+
+/** نداء المشاركة نفسه — التمييز هنا كي لا يتكرّر فحص الإلغاء */
+async function doShare(nav: Navigator & { share?: (data?: ShareData) => Promise<void> }, data: ShareData): Promise<boolean> {
   try {
-    await nav.share?.({ files: [file], title, text: title })
+    await nav.share?.(data)
     return true
   } catch (e) {
     // AbortError = المستخدم أغلق الورقة — ليس فشلاً يحتاج رسالة

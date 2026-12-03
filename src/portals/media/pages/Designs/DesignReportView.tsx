@@ -10,6 +10,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Maximize2, Minimize2, ZoomIn, ZoomOut } from 'lucide-react'
+import ExportableImage from '@components/ui/ExportableImage'
 import '@fontsource/cairo/400.css'
 import '@fontsource/cairo/700.css'
 import '@fontsource/cairo/900.css'
@@ -754,7 +755,7 @@ export default function DesignReportView({
             {builtinDef ? (
               <CoverTemplate def={builtinDef} ctx={coverCtxForPath(coverCtx, coverPath)} className="rp-cover-img" />
             ) : coverUrl ? (
-              <img src={coverUrl} alt="غلاف التقرير" className="rp-cover-img" />
+              <ExportableImage src={coverUrl} alt="غلاف التقرير" className="rp-cover-img" />
             ) : (
               <div className="rp-sheet-inner" data-style={sty.sheetStyle}>
                 <p className="rp-sheet-text">{title}</p>
@@ -979,8 +980,8 @@ export default function DesignReportView({
                           />
                           <div className="rp-photo">
                             {urls[p.path] ? (
-                              <img
-                                src={urls[p.path]}
+                              <ExportableImage
+                                src={urls[p.path] ?? ''}
                                 alt={captions[p.rowId] ?? g.workType}
                                 loading="lazy"
                                 style={{

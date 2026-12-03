@@ -5,6 +5,7 @@ import PublicLoginSupport from '../Login/PublicLoginSupport'
 import PublicBrandHeader from '../../components/PublicBrandHeader'
 import { useStatusBar } from '@lib/ui/useStatusBar'
 import { PAGE_CANVAS_COLOR, STATUS_BAR_COLOR } from '@lib/ui/status-bar'
+import { applyDocumentTitle } from '@lib/ui/document-title'
 
 /**
  * Reset links no longer expose a self-service password form for staff.
@@ -13,7 +14,7 @@ import { PAGE_CANVAS_COLOR, STATUS_BAR_COLOR } from '@lib/ui/status-bar'
 export default function ResetPassword() {
   const navigate = useNavigate()
   const [supportOpen, setSupportOpen] = useState(false)
-  useEffect(() => { document.title = 'جزيرة الأكارم — إعادة ضبط كلمة المرور' }, [])
+  useEffect(() => applyDocumentTitle('إعادة ضبط كلمة المرور'), [])
   // شريط الحالة: كحلي مطابق للخلفية الداكنة (bg-slate-950)
   useStatusBar(STATUS_BAR_COLOR.auth, PAGE_CANVAS_COLOR.auth)
   return (

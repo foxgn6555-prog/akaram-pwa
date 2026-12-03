@@ -16,7 +16,7 @@ import { Navigate, Outlet, useLocation } from 'react-router'
 import clsx from 'clsx'
 import { PORTALS, type PortalId } from '@lib/constants/portals.constants'
 import { portalThemes } from '@config/portals.config'
-import { appConfig } from '@config/app.config'
+import { applyDocumentTitle } from '@lib/ui/document-title'
 import { useUiStore } from '@stores/ui.store'
 import { Toaster } from '@components/ui'
 import { ActivityReminderBanner } from '@components/feedback/ActivityReminderBanner'
@@ -106,13 +106,12 @@ export function AppShell({ portal }: AppShellProps) {
    * نفسها إن أرادت (ExecEventsPage · MediaDesigns · المواطن تفعل ذلك، وهي
    * تُنفَّذ **بعد** هذا الأثر فتفوز).
    *
-   * يُستعاد العنوان السابق عند مغادرة البوابة فلا يتسرّب عنوان بوابة لأخرى.
+   * ⚠️ (٢٠٢٦-١٢-٠٣) لا نكتب اسم الشركة هنا: تطبيق PWA المثبَّت يعرض اسم
+   * التطبيق من المانيفست قبل العنوان، فكتابته هنا تُنتج «جزيرة الأكارم —
+   * النظام الإلكتروني - جزيرة الأكارم — البوابة العامة». القاعدة والشرح
+   * الكامل في src/lib/ui/document-title.ts.
    */
-  useEffect(() => {
-    const previous = document.title
-    document.title = `${appConfig.name} — ${theme.label}`
-    return () => { document.title = previous }
-  }, [theme.label])
+  useEffect(() => applyDocumentTitle(theme.label), [theme.label])
 
   if (!allowed) return <Navigate to="/403" replace />
 
