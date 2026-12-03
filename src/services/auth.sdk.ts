@@ -7,6 +7,7 @@ import { sdkGuard, sdkMaybe, sdkVoid, supabase } from './client'
 import { ROLE_PRIORITY, type Role } from '@lib/constants/roles.constants'
 import { AuthError } from '@lib/errors/AuthError'
 import { getLoginSourceId } from '@features/auth/security/login-source'
+import { withTimeout, TimeoutError } from '@lib/async/withTimeout'
 
 export interface SessionUser {
   id: string
@@ -22,6 +23,28 @@ export interface ActiveSessionInfo {
   user_agent?: string | null
   created_at?: string | null
 }
+
+/**
+ * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ *  لماذا مهلتان صريحتان على مسار الدخول؟
+ * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ * عطل الإنتاج: «عندما أسجل الدخول يستمر بالتحميل ولا يدخل».
+ *
+ * مسار الدخول ينتظر نداءين شبكيين متتاليين بلا سقف زمني:
+ *  ① staff-login (POST) — يُنتظر حتى يُعيد الخادم أو ترفض الشبكة.
+ *  ② buildSessionUser → قراءة `user_roles` من PostgREST.
+ *
+ * عند تعثّر PostgREST تبقى الطلبات معلّقة (لا استجابة ولا خطأ) بدل أن
+ * تُرفض سريعاً، فيبقى `isLoading` صحيحاً إلى الأبد: الشاشة دوّارة، ولا رسالة،
+ * ولا يُفكّ الزر. واختفت الرسالة التي كانت تظهر لأن `503` كانت تُرفض فوراً.
+ *
+ * الحل: سقف زمني صريح يُحوّل «تعليقاً أبدياً» إلى فشل مفهوم قابل لإعادة
+ * المحاولة — وهو نمط `withTimeout` المعتمد في المشروع لعمليات المتصفح التي
+ * لا تحسم وعدها أبداً.
+ */
+export const LOGIN_REQUEST_TIMEOUT_MS = 20_000
+/** قراءة الأدوار بعد نجاح الدخول — أسرع من النداء نفسه لكن لها سقف أيضاً */
+export const SESSION_BOOT_TIMEOUT_MS = 15_000
 
 export class LoginGatewayError extends AuthError {
   readonly lockedUntil?: string
@@ -97,6 +120,8 @@ async function toLoginGatewayError(error: unknown): Promise<LoginGatewayError> {
     )
   }
   if (code === 'AUTH_THROTTLED') return new LoginGatewayError('الخدمة قيّدت المحاولات مؤقتاً — انتظر قليلاً ثم أعد المحاولة', code)
+  if (code === 'AUTH_TIMEOUT') return new LoginGatewayError('لم تستجب خدمة الدخول في الوقت المتوقع — تحقق من الشبكة ثم أعد المحاولة', code)
+  if (code === 'AUTH_SESSION_TIMEOUT') return new LoginGatewayError('تأخر تثبيت الجلسة على هذا الجهاز — أعد المحاولة', code)
   if (code === 'LOGIN_GUARD_UNAVAILABLE' || code === 'CONFIGURATION') return new LoginGatewayError('تعذر التحقق الآمن من حالة الدخول — حاول لاحقاً', code)
   if (code === 'INVALID_INPUT') return new LoginGatewayError('تحقق من البريد الإلكتروني وكلمة المرور', code)
   return new LoginGatewayError('تعذر الاتصال بخدمة الدخول — حاول مرة أخرى', 'AUTH_NETWORK')
@@ -113,19 +138,26 @@ export const auth = {
     let error: unknown = null
 
     try {
-      const result = await supabase.functions.invoke<{ session?: { access_token: string; refresh_token: string; user?: { id: string; email?: string | null } } }>('staff-login', {
-        body: {
-          email: normalizedEmail,
-          password,
-          source_id: getLoginSourceId(),
-          ...(options.switchDevice ? { switch: true } : {}),
-          ...(options.deviceCode ? { device_code: options.deviceCode.trim() } : {}),
-        },
-      })
+      const result = await withTimeout(
+        supabase.functions.invoke<{ session?: { access_token: string; refresh_token: string; user?: { id: string; email?: string | null } } }>('staff-login', {
+          body: {
+            email: normalizedEmail,
+            password,
+            source_id: getLoginSourceId(),
+            ...(options.switchDevice ? { switch: true } : {}),
+            ...(options.deviceCode ? { device_code: options.deviceCode.trim() } : {}),
+          },
+        }),
+        LOGIN_REQUEST_TIMEOUT_MS,
+        'LOGIN_TIMEOUT',
+      )
       data = result.data
       error = result.error
-    } catch {
+    } catch (thrown) {
       // لا نمرر خطأ الشبكة الخام إلى logger؛ قد يحوي تفاصيل طلب المصادقة.
+      if (thrown instanceof TimeoutError) {
+        throw new LoginGatewayError('لم تستجب خدمة الدخول خلال 20 ثانية — تحقق من الشبكة ثم أعد المحاولة', 'AUTH_TIMEOUT')
+      }
       throw new LoginGatewayError('تعذر الاتصال بخدمة الدخول — تحقق من الشبكة ثم أعد المحاولة', 'AUTH_NETWORK')
     }
 
@@ -133,11 +165,25 @@ export const auth = {
       throw await toLoginGatewayError(error)
     }
 
-    const { data: sessionData, error: sessionError } = await supabase.auth.setSession({
-      access_token: data.session.access_token,
-      refresh_token: data.session.refresh_token,
-    })
-    if (sessionError || !sessionData.user) {
+    let sessionData: Awaited<ReturnType<typeof supabase.auth.setSession>>['data']
+    try {
+      const setResult = await withTimeout(
+        supabase.auth.setSession({
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token,
+        }),
+        SESSION_BOOT_TIMEOUT_MS,
+        'AUTH_SESSION_TIMEOUT',
+      )
+      sessionData = setResult.data
+      if (setResult.error || !sessionData?.user) {
+        throw new LoginGatewayError('تعذر حفظ جلسة الدخول — أعد المحاولة', 'AUTH_SESSION_FAILED')
+      }
+    } catch (thrown) {
+      if (thrown instanceof LoginGatewayError) throw thrown
+      if (thrown instanceof TimeoutError) {
+        throw new LoginGatewayError('تأخر تثبيت الجلسة على هذا الجهاز — أعد المحاولة', 'AUTH_SESSION_TIMEOUT')
+      }
       throw new LoginGatewayError('تعذر حفظ جلسة الدخول — أعد المحاولة', 'AUTH_SESSION_FAILED')
     }
 
@@ -189,8 +235,14 @@ export const auth = {
    * قراءتها فعلاً فشل — لا نُخفيه.
    */
   async buildSessionUser(userId: string, email: string | null): Promise<SessionUser> {
+    // سقف زمني صريح: تعثّر PostgREST كان يُبقي الوعد معلّقاً ⇒ دوّارة أبدية.
     const rolesData = await sdkGuard(
-      supabase.from('user_roles').select('role').eq('user_id', userId),
+      withTimeout(
+        // المُنشئ thenable لا Promise — يُغلَّف ليصلح للمهلة بلا تغيير سلوكه.
+        Promise.resolve(supabase.from('user_roles').select('role').eq('user_id', userId)),
+        SESSION_BOOT_TIMEOUT_MS,
+        'ROLES_TIMEOUT',
+      ),
     )
     const roles = (rolesData as Array<{ role: Role }>).map((r) => r.role)
 
