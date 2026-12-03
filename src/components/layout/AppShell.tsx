@@ -102,6 +102,16 @@ export function AppShell({ portal }: AppShellProps) {
           أبيض منفصلاً فوق الهيدر على أندرويد (قِيس 24px = 8.7px منطقية).
           الطبقة الباقية احتياط للأجهزة التي تُرجع env غير صفرية. تفاصيل: portals.css. */}
       <div aria-hidden="true" className="portal-status-strip" data-testid="portal-status-strip" />
+      {/* ═══ شريط الهوية العلوي — الحاسوب وحده (٢٠٢٦-١٢-٠٣) ═══
+          على الحاسوب لا يوجد شريط حالة نظام تلوّنه، فبقي أعلى التطبيق فراغاً أبيض
+          ٦٤ بكسل بلا معنى (قياس صورة المستخدم: `#ffffff` نقياً ثم خط ٢ بكسل منفصل).
+          هذا شريط حقيقي بلون البوابة يربط الشاشة بهويتها. `max-lg:hidden` لأن
+          الهاتف عنده شريط نظام حقيقي يأخذ اللون نفسه من theme-color ⇒ لا ازدواج. */}
+      <div
+        aria-hidden="true"
+        data-testid="desktop-brand-band"
+        className="portal-brand-band max-lg:hidden"
+      />
       {/* 00413: قفل الخمول — لا يرسم شيئًا إلا في البوابتين الحسّاستين (المالية · /admin) */}
       <SessionTimeout enabled={idleLock} />
       <a href="#app-main-content" className="fixed start-3 top-3 z-[100] -translate-y-20 rounded-xl bg-slate-950 px-4 py-2 text-sm font-bold text-white shadow-xl transition-transform focus:translate-y-0">تجاوز التنقل إلى المحتوى</a>

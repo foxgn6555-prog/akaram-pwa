@@ -124,15 +124,14 @@ export function Header({ portal }: HeaderProps) {
       data-testid="app-header"
       className={clsx('relative flex h-16 shrink-0 items-center gap-2 border-b border-slate-200 bg-white/95 px-3 backdrop-blur-md sm:gap-3 sm:px-6', userMenuOpen ? 'z-[80]' : 'z-20')}
     >
-      {/* حشوة شفافة فوق الهيدر بارتفاع منطقة شريط الحالة **لتغطية المحتوى المنزلق فقط**.
-          بعد إزالة `black-translucent` صار شريط الحالة أبيض لا شفافاً، وأي بطاقة تظهر
-          تحته عند التمرير تبدو «مقطوعة» بلا خلفية. الطبقة `-z-10` فتبقى تحت نصوص
-          الهيدر ولا تُخفيه؛ وترث خلفية الهيدر نفسها (أبيض 95% + تمويه) فتذوب فيه.
-          حين تكون env() = 0 (الحالة الشائعة) لا ترسم شيئاً إطلاقاً. */}
+      {/* حشوة فوق الهيدر بارتفاع منطقة شريط الحالة: تغطّي المحتوى المنزلق تحته،
+          وتأخذ **أزرق الهوية** لا الأبيض (٢٠٢٦-١٢-٠٣) لتطابق شريط الحالة أعلاه.
+          الطبقة `-z-10` فتبقى تحت نصوص الهيدر ولا تُخفيه.
+          حين تكون env() = 0 (الحالة الشائعة على الحاسوب وأندرويد) لا ترسم شيئاً. */}
       <div
         aria-hidden="true"
         data-testid="header-status-band"
-        className="pointer-events-none absolute inset-x-0 -top-[env(safe-area-inset-top)] -z-10 h-[env(safe-area-inset-top)] bg-white/95 backdrop-blur-md"
+        className="pointer-events-none absolute inset-x-0 -top-[env(safe-area-inset-top)] -z-10 h-[env(safe-area-inset-top)] bg-brand-600"
       />
       {/* ── القائمة (الموبايل: تفتح الدرج) ── */}
       <button
