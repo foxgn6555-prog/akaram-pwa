@@ -45,6 +45,12 @@ export interface ActiveSessionInfo {
 export const LOGIN_REQUEST_TIMEOUT_MS = 20_000
 /** قراءة الأدوار بعد نجاح الدخول — أسرع من النداء نفسه لكن لها سقف أيضاً */
 export const SESSION_BOOT_TIMEOUT_MS = 15_000
+/**
+ * قراءة الأدوار قراءة قاعدة بيانات رخيصة: إن لم تصل في ٨ ثوانٍ فهي لن تصل
+ * اليوم. انتظار ١٥ ثانية بعد دخول ناجح يطيل التعليق بلا فائدة — والمستخدم
+ * يرى دوّارة بدل بوابة.
+ */
+export const ROLES_TIMEOUT_MS = 8_000
 
 export class LoginGatewayError extends AuthError {
   readonly lockedUntil?: string
@@ -120,10 +126,14 @@ async function toLoginGatewayError(error: unknown): Promise<LoginGatewayError> {
     )
   }
   if (code === 'AUTH_THROTTLED') return new LoginGatewayError('الخدمة قيّدت المحاولات مؤقتاً — انتظر قليلاً ثم أعد المحاولة', code)
-  if (code === 'AUTH_TIMEOUT') return new LoginGatewayError('لم تستجب خدمة الدخول في الوقت المتوقع — تحقق من الشبكة ثم أعد المحاولة', code)
+  // المهلة ليست دليل شبكة سيئة: القياس يُظهر أن خادم المنصّة نفسه يتعثّر بينما
+  // المصادقة سليمة. لذا لا نلوم شبكة المستخدم — نقول ما حدث ونطلب إعادة المحاولة.
+  if (code === 'AUTH_TIMEOUT') return new LoginGatewayError('لم تستجب خدمة الدخول خلال 20 ثانية — قد يكون انقطاعاً مؤقتاً في الخادم. أعد المحاولة بعد لحظات', code)
   if (code === 'AUTH_SESSION_TIMEOUT') return new LoginGatewayError('تأخر تثبيت الجلسة على هذا الجهاز — أعد المحاولة', code)
+  if (code === 'AUTH_UNAVAILABLE') return new LoginGatewayError('خدمة الدخول غير متاحة الآن (انقطاع مؤقت في الخادم) — أعد المحاولة بعد قليل', code)
   if (code === 'LOGIN_GUARD_UNAVAILABLE' || code === 'CONFIGURATION') return new LoginGatewayError('تعذر التحقق الآمن من حالة الدخول — حاول لاحقاً', code)
   if (code === 'INVALID_INPUT') return new LoginGatewayError('تحقق من البريد الإلكتروني وكلمة المرور', code)
+  if (code === 'EMPTY_RESULT' || code === 'ROLES_UNAVAILABLE') return new LoginGatewayError('تعذر قراءة صلاحيات الحساب الآن — أعد المحاولة بعد لحظات', 'ROLES_UNAVAILABLE')
   return new LoginGatewayError('تعذر الاتصال بخدمة الدخول — حاول مرة أخرى', 'AUTH_NETWORK')
 }
 
@@ -235,16 +245,30 @@ export const auth = {
    * قراءتها فعلاً فشل — لا نُخفيه.
    */
   async buildSessionUser(userId: string, email: string | null): Promise<SessionUser> {
+    /** قراءة الأدوار: مهلة قصيرة + محاولة ثانية واحدة قبل الاستسلام */
+    const readRoles = async (): Promise<Array<{ role: Role }>> =>
+      sdkGuard(
+        withTimeout(
+          // المُنشئ thenable لا Promise — يُغلَّف ليصلح للمهلة بلا تغيير سلوكه.
+          Promise.resolve(supabase.from('user_roles').select('role').eq('user_id', userId)),
+          ROLES_TIMEOUT_MS,
+          'ROLES_TIMEOUT',
+        ),
+      )
+
     // سقف زمني صريح: تعثّر PostgREST كان يُبقي الوعد معلّقاً ⇒ دوّارة أبدية.
-    const rolesData = await sdkGuard(
-      withTimeout(
-        // المُنشئ thenable لا Promise — يُغلَّف ليصلح للمهلة بلا تغيير سلوكه.
-        Promise.resolve(supabase.from('user_roles').select('role').eq('user_id', userId)),
-        SESSION_BOOT_TIMEOUT_MS,
-        'ROLES_TIMEOUT',
-      ),
-    )
-    const roles = (rolesData as Array<{ role: Role }>).map((r) => r.role)
+    // محاولة ثانية واحدة لأن تعثّر PostgREST متقطّع بطبيعته (يثبت ويعود في ثوانٍ).
+    let rolesData: unknown
+    try {
+      rolesData = await readRoles()
+    } catch (firstFailure) {
+      if (firstFailure instanceof TimeoutError) rolesData = await readRoles()
+      else throw firstFailure
+    }
+    // دفاع: شكل غير متوقّع لا يجوز أن ينفجر في وجه مستخدم سجّل دخوله للتوّ.
+    const roles = (Array.isArray(rolesData) ? (rolesData as Array<{ role: Role }>) : [])
+      .map((r) => r?.role)
+      .filter((role): role is Role => typeof role === 'string' && role.length > 0)
 
     const fullNameData = await sdkMaybe<{ full_name: string }>(
       supabase.from('employees').select('full_name').eq('user_id', userId).maybeSingle(),

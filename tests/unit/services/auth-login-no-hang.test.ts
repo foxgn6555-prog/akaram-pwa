@@ -135,3 +135,65 @@ describe('مسار الدخول لا يعلّق أبداً', () => {
     await assertion
   })
 })
+
+describe('قراءة الأدوار: مهلة قصيرة ومحاولة ثانية', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+  })
+  afterEach(() => vi.useRealTimers())
+
+  const primeSuccessfulLogin = () => {
+    vi.mocked(supabase.functions.invoke).mockResolvedValueOnce({
+      data: { session: { access_token: 'a', refresh_token: 'r' } },
+      error: null,
+    } as never)
+    vi.mocked(supabase.auth.setSession).mockResolvedValueOnce({
+      data: { user: { id: 'u1', email: 'user@akram.iq' } },
+      error: null,
+    } as never)
+  }
+
+  it('مهلة قراءة الأدوار أقصر من مهلة تثبيت الجلسة (لا انتظار مزدوج)', async () => {
+    const { ROLES_TIMEOUT_MS } = await import('@sdk/auth.sdk')
+    expect(ROLES_TIMEOUT_MS).toBeLessThan(SESSION_BOOT_TIMEOUT_MS)
+    expect(ROLES_TIMEOUT_MS).toBeLessThanOrEqual(10_000)
+  })
+
+  it('تعثّر PostgREST مرة واحدة ⇒ محاولة ثانية تنجح ولا يُفقد الدخول', async () => {
+    vi.useFakeTimers()
+    primeSuccessfulLogin()
+
+    const { sdkGuard, sdkMaybe, supabase: client } = await import('@sdk/client')
+    const { ROLES_TIMEOUT_MS } = await import('@sdk/auth.sdk')
+
+    // المحاولة الأولى: thenable لا يحسم أبداً (تعثّر PostgREST)
+    ;(client.from as unknown as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      select: () => ({ eq: () => new Promise(() => { /* معلّق */ }) }),
+    } as never)
+    // المحاولة الثانية: تنجح
+    ;(client.from as unknown as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      select: () => ({
+        eq: () => ({ then: (res: (v: unknown) => void) => res({ data: [], error: null }) }),
+      }),
+    } as never)
+
+    // sdkGuard الحقيقي يُرجع data؛ نُبقيه على ذلك مع تمرير الوعد المزيّف.
+    vi.mocked(sdkGuard).mockImplementation((async (op: unknown) => {
+      const settled = await (op as Promise<{ data: unknown }>)
+      return settled.data
+    }) as never)
+    vi.mocked(sdkMaybe).mockResolvedValueOnce(null as never)
+
+    const attempt = auth.login('user@akram.iq', 'Password1')
+    await vi.advanceTimersByTimeAsync(ROLES_TIMEOUT_MS + 10)
+    const user = await attempt
+
+    expect(user.id).toBe('u1')
+    // محاولتان لقراءة الأدوار + قراءة الاسم الكامل = ثلاث قراءات
+    expect(client.from).toHaveBeenCalledTimes(3)
+    expect(client.from).toHaveBeenNthCalledWith(1, 'user_roles')
+    expect(client.from).toHaveBeenNthCalledWith(2, 'user_roles')
+    expect(client.from).toHaveBeenNthCalledWith(3, 'employees')
+  })
+})

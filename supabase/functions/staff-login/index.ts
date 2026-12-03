@@ -19,6 +19,42 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const json = (req: Request, body: Record<string, unknown>, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...headersFor(req), 'Content-Type': 'application/json' } })
 
+/**
+ * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ *  سقف زمني لكل نداء إداري — وإلا صار الدخول رهينة نظام لا يخصّه
+ * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ * كل `admin.rpc` يمرّ عبر PostgREST. حين تتعثّر هذه الخدمة على مستوى
+ * المنصّة (قِيس: `rest` = UNHEALTHY بينما `db` و`auth` سليمان) فإن الطلب
+ * **لا يُرفض** بل يبقى معلّقاً حتى يقطع الوسيط الاتصال. تُقاس النتيجة
+ * بالثانية على العميل: «لم تستجب خدمة الدخول خلال 20 ثانية» — مع أن كلمة
+ * المرور صحيحة وGoTrue سليم.
+ *
+ * هذه المساعدات تجعل كل قراءة إدارية **اختيارية بسقف زمني**: تعود
+ * `null` عند الفشل أو التجاوز فوراً. لا نداء إداري واحد يجوز أن يُسقط
+ * دخولاً صحيحاً — المصادقة نفسها (GoTrue) لا تمرّ من هنا.
+ */
+const ADMIN_RPC_TIMEOUT_MS = 2_500
+
+type RpcResult<T> = { data: T | null; error: unknown }
+
+/** نداء RPC إداري بمهلة صريحة: فشل/تجاوز ⇒ { data: null, error } بلا استثناء. */
+async function guardedRpc<T = unknown>(
+  run: PromiseLike<RpcResult<T>>,
+  timeoutMs = ADMIN_RPC_TIMEOUT_MS,
+): Promise<RpcResult<T>> {
+  let timer: number | undefined
+  try {
+    const timeout = new Promise<RpcResult<T>>((resolve) => {
+      timer = setTimeout(() => resolve({ data: null, error: { message: 'ADMIN_RPC_TIMEOUT' } }), timeoutMs)
+    })
+    return await Promise.race([Promise.resolve(run), timeout])
+  } catch (error) {
+    return { data: null, error }
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
 // ── الجولة ١: تسجيل الأحداث الأمنية (لا يمنع أي دخول — كل السياسات معطّلة افتراضياً) ──
 const IPV4_RE = /^(\d{1,3}\.){3}\d{1,3}$/
 const IPV6_RE = /^[0-9a-f:]+$/i
@@ -78,14 +114,13 @@ Deno.serve(async (req: Request) => {
     const userAgent = req.headers.get('user-agent') ?? ''
     // تسجيل أمني غير حاجب: أي فشل هنا (ترحيلة غير مطبّقة · شبكة) لا يُفشل الدخول إطلاقاً.
     const logEvent = async (params: Record<string, unknown>): Promise<void> => {
-      try {
-        await admin.rpc('security_event_record', { p_ip: ip, p_user_agent: userAgent, p_source_hash: sourceHash, ...params })
-      } catch { /* لا شيء: التسجيل ليس شرطاً للدخول */ }
+      // سقف زمني: الأحداث الأمنية مهمة لكنها لا تشتري ثانية واحدة من انتظار المستخدم.
+      await guardedRpc(admin.rpc('security_event_record', { p_ip: ip, p_user_agent: userAgent, p_source_hash: sourceHash, ...params }))
     }
     // ── حراسة القفل: **لا تحجب الدخول إن تعذّر فحصها** ──
     //
     // ## العطل الذي أصلحه هذا (بلاغ المستخدم: «تعذر التحقق الآمن من حالة الدخول»)
-    // كان أي خطأ من هذه القراءة يُرجع 503 `LOGIN_GUARD_UNAVAILABLE`، فيرى
+    // كان أي خطأ من هذه القراءة يُرجع 503 برمز حجب العدّاد، فيرى
     // المستخدم «تعذر التحقق الآمن من حالة الدخول» ولا يدخل — **بينما كلمة مروره
     // صحيحة تماماً**. وقد قِيس فعلياً: خدمة PostgREST تتعثّر دقائق ثم تعود
     // (`rest` = UNHEALTHY بينما `db` و`auth` سليمان)، فتتوقف كل عمليات الدخول
@@ -96,10 +131,9 @@ Deno.serve(async (req: Request) => {
     // لأنها قراءة مستقلة. عند تعذّر القراءة نُكمل بلا قفل، ونُسجّل الحدث.
     let current: { failure_count?: number; locked_until?: string | null } | undefined
     try {
-      const { data: statusRows, error: statusError } = await admin.rpc('login_guard_status', {
-        p_email: email,
-        p_source_hash: sourceHash,
-      })
+      const { data: statusRows, error: statusError } = await guardedRpc<Array<{ failure_count?: number; locked_until?: string | null }>>(
+        admin.rpc('login_guard_status', { p_email: email, p_source_hash: sourceHash }),
+      )
       if (statusError) {
         await logEvent({ p_event: 'login_guard_degraded', p_outcome: 'allowed', p_email: email, p_detail: { reason: 'status_unavailable', code: statusError.code ?? null } })
       } else {
@@ -123,10 +157,9 @@ Deno.serve(async (req: Request) => {
         // «تعذر التحقق الآمن». نُبلغ بالخطأ الحقيقي (401) ونُكمل.
         let failure: { failure_count?: number; locked_until?: string | null } | undefined
         try {
-          const { data: failureRows, error: failureError } = await admin.rpc('login_guard_record_failure', {
-            p_email: email,
-            p_source_hash: sourceHash,
-          })
+          const { data: failureRows, error: failureError } = await guardedRpc<Array<{ failure_count?: number; locked_until?: string | null }>>(
+            admin.rpc('login_guard_record_failure', { p_email: email, p_source_hash: sourceHash }),
+          )
           if (!failureError) {
             failure = Array.isArray(failureRows) ? failureRows[0] as { failure_count?: number; locked_until?: string | null } | undefined : undefined
           }
@@ -143,17 +176,19 @@ Deno.serve(async (req: Request) => {
         await logEvent({ p_event: 'login_failed', p_outcome: 'blocked', p_email: email, p_detail: { reason: 'auth_throttled' } })
         return json(req, { error: 'AUTH_THROTTLED' }, 429)
       }
-      return json(req, { error: 'AUTH_UNAVAILABLE' }, 503)
+      // خطأ خدمة لا خطأ بيانات: يُعاد كما هو كي يراه المستخدم فوراً — لا يُترك
+      // الطلب معلّقاً حتى تنتهي مهلة العميل، ولا يُنسب إلى كلمة المرور.
+      // (القيم الشائعة: 401/403 من GoTrue عند تعطيل الدخول بالبريد، 5xx عند سقوطه)
+      return json(req, { error: 'AUTH_UNAVAILABLE', upstream_status: status || null }, 503)
     }
 
     // تصفير العدّاد: **شرط راحة لا شرط دخول**. كان فشله يُلغي جلسة صحيحة تماماً
     // (signOut + 503) فيمنع المستخدم من الدخول بسبب عدّاد إساءة استخدام. الآن
     // تعذّر التصفير يُسجَّل ويُكمل — الجلسة صحيحة وقد تحقّقت كلمة المرور للتوّ.
     try {
-      const { error: clearError } = await admin.rpc('login_guard_record_success', {
-        p_email: email,
-        p_source_hash: sourceHash,
-      })
+      const { error: clearError } = await guardedRpc(
+        admin.rpc('login_guard_record_success', { p_email: email, p_source_hash: sourceHash }),
+      )
       if (clearError) {
         await logEvent({ p_event: 'login_guard_degraded', p_outcome: 'allowed', p_email: email, p_detail: { reason: 'clear_failed', code: clearError.code ?? null } })
       }
@@ -167,10 +202,9 @@ Deno.serve(async (req: Request) => {
     type Gate = { enforce?: boolean; max?: number; active?: number; blocked?: boolean; others?: unknown[] }
     let gate: Gate | null = null
     try {
-      const { data: gateData, error: gateError } = await admin.rpc('session_gate_check', {
-        p_user: data.user.id,
-        p_session: sessionId,
-      })
+      const { data: gateData, error: gateError } = await guardedRpc<Gate>(
+        admin.rpc('session_gate_check', { p_user: data.user.id, p_session: sessionId }),
+      )
       if (!gateError && gateData) gate = gateData as Gate
     } catch { /* تعذّر الفحص لا يحجب الدخول */ }
 
@@ -178,7 +212,7 @@ Deno.serve(async (req: Request) => {
       // الجولة ٣-ب: الحسابات الحساسة لا تنتقل بكلمة المرور وحدها
       let sensitive = false
       try {
-        const { data: sens } = await admin.rpc('session_is_sensitive', { p_user: data.user.id })
+        const { data: sens } = await guardedRpc<boolean>(admin.rpc('session_is_sensitive', { p_user: data.user.id }))
         sensitive = sens === true
       } catch { /* تعذّر الفحص لا يغيّر السلوك الافتراضي */ }
 
@@ -189,17 +223,15 @@ Deno.serve(async (req: Request) => {
         if (sensitive) {
           codeOk = false
           try {
-            const { data: verified } = await admin.rpc('device_switch_code_verify', {
-              p_user: data.user.id,
-              p_code: deviceCode,
-              p_session: sessionId,
-            })
+            const { data: verified } = await guardedRpc<boolean>(
+              admin.rpc('device_switch_code_verify', { p_user: data.user.id, p_code: deviceCode, p_session: sessionId }),
+            )
             codeOk = verified === true
           } catch { codeOk = false }
         }
 
         if (!codeOk) {
-          await admin.rpc('session_revoke_new', { p_user: data.user.id, p_session: sessionId })
+          await guardedRpc(admin.rpc('session_revoke_new', { p_user: data.user.id, p_session: sessionId }))
           await logEvent({
             p_event: 'switch_denied', p_outcome: 'blocked',
             p_user: data.user.id, p_email: email, p_session_id: sessionId,
@@ -213,14 +245,14 @@ Deno.serve(async (req: Request) => {
           }, 403)
         }
 
-        const { data: revoked } = await admin.rpc('session_switch_apply', { p_user: data.user.id, p_keep: sessionId })
+        const { data: revoked } = await guardedRpc<number>(admin.rpc('session_switch_apply', { p_user: data.user.id, p_keep: sessionId }))
         await logEvent({
           p_event: 'switch_approved', p_outcome: 'allowed',
           p_user: data.user.id, p_email: email, p_session_id: sessionId,
           p_detail: { revoked: revoked ?? 0, max: gate.max ?? null, via: sensitive ? 'device_code' : 'password' },
         })
       } else {
-        await admin.rpc('session_revoke_new', { p_user: data.user.id, p_session: sessionId })
+        await guardedRpc(admin.rpc('session_revoke_new', { p_user: data.user.id, p_session: sessionId }))
         await logEvent({
           p_event: 'limit_exceeded', p_outcome: 'blocked',
           p_user: data.user.id, p_email: email, p_session_id: sessionId,
