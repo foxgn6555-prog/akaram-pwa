@@ -82,12 +82,32 @@ Deno.serve(async (req: Request) => {
         await admin.rpc('security_event_record', { p_ip: ip, p_user_agent: userAgent, p_source_hash: sourceHash, ...params })
       } catch { /* لا شيء: التسجيل ليس شرطاً للدخول */ }
     }
-    const { data: statusRows, error: statusError } = await admin.rpc('login_guard_status', {
-      p_email: email,
-      p_source_hash: sourceHash,
-    })
-    if (statusError) return json(req, { error: 'LOGIN_GUARD_UNAVAILABLE' }, 503)
-    const current = Array.isArray(statusRows) ? statusRows[0] as { failure_count?: number; locked_until?: string | null } | undefined : undefined
+    // ── حراسة القفل: **لا تحجب الدخول إن تعذّر فحصها** ──
+    //
+    // ## العطل الذي أصلحه هذا (بلاغ المستخدم: «تعذر التحقق الآمن من حالة الدخول»)
+    // كان أي خطأ من هذه القراءة يُرجع 503 `LOGIN_GUARD_UNAVAILABLE`، فيرى
+    // المستخدم «تعذر التحقق الآمن من حالة الدخول» ولا يدخل — **بينما كلمة مروره
+    // صحيحة تماماً**. وقد قِيس فعلياً: خدمة PostgREST تتعثّر دقائق ثم تعود
+    // (`rest` = UNHEALTHY بينما `db` و`auth` سليمان)، فتتوقف كل عمليات الدخول
+    // طوال تلك الدقائق بلا سبب حقيقي — الحساب غير مقفول أصلاً.
+    //
+    // الموازنة الأمنية: القفل عدّاد إساءة استخدام، وليس بوابة مصادقة. تعذّر
+    // قراءته لا يجوز أن يُقفل الجميع؛ وسياسة حجم الجلسات تبقى مفروضة أدناه
+    // لأنها قراءة مستقلة. عند تعذّر القراءة نُكمل بلا قفل، ونُسجّل الحدث.
+    let current: { failure_count?: number; locked_until?: string | null } | undefined
+    try {
+      const { data: statusRows, error: statusError } = await admin.rpc('login_guard_status', {
+        p_email: email,
+        p_source_hash: sourceHash,
+      })
+      if (statusError) {
+        await logEvent({ p_event: 'login_guard_degraded', p_outcome: 'allowed', p_email: email, p_detail: { reason: 'status_unavailable', code: statusError.code ?? null } })
+      } else {
+        current = Array.isArray(statusRows) ? statusRows[0] as { failure_count?: number; locked_until?: string | null } | undefined : undefined
+      }
+    } catch {
+      await logEvent({ p_event: 'login_guard_degraded', p_outcome: 'allowed', p_email: email, p_detail: { reason: 'status_threw' } })
+    }
     if (current?.locked_until && new Date(current.locked_until).getTime() > Date.now()) {
       await logEvent({ p_event: 'login_failed', p_outcome: 'blocked', p_email: email, p_detail: { reason: 'source_locked' } })
       return json(req, { error: 'SOURCE_LOCKED', locked_until: current.locked_until }, 429)
@@ -99,12 +119,18 @@ Deno.serve(async (req: Request) => {
       // Count only credential rejections. Service errors and Auth throttles are not user failures.
       const status = Number((error as { status?: number } | null)?.status ?? 0)
       if (status === 400 || status === 401 || status === 422) {
-        const { data: failureRows, error: failureError } = await admin.rpc('login_guard_record_failure', {
-          p_email: email,
-          p_source_hash: sourceHash,
-        })
-        if (failureError) return json(req, { error: 'LOGIN_GUARD_UNAVAILABLE' }, 503)
-        const failure = Array.isArray(failureRows) ? failureRows[0] as { failure_count?: number; locked_until?: string | null } | undefined : undefined
+        // عدّاد الإخفاق: تعذّر تسجيله لا يجوز أن يحوّل «كلمة مرور خاطئة» إلى
+        // «تعذر التحقق الآمن». نُبلغ بالخطأ الحقيقي (401) ونُكمل.
+        let failure: { failure_count?: number; locked_until?: string | null } | undefined
+        try {
+          const { data: failureRows, error: failureError } = await admin.rpc('login_guard_record_failure', {
+            p_email: email,
+            p_source_hash: sourceHash,
+          })
+          if (!failureError) {
+            failure = Array.isArray(failureRows) ? failureRows[0] as { failure_count?: number; locked_until?: string | null } | undefined : undefined
+          }
+        } catch { /* العدّاد ليس شرطاً للإبلاغ بالإخفاق */ }
         const failuresLeft = Math.max(0, 10 - Number(failure?.failure_count ?? 0))
         if (failure?.locked_until) {
           await logEvent({ p_event: 'login_failed', p_outcome: 'blocked', p_email: email, p_detail: { reason: 'source_locked_after_failure' } })
@@ -120,13 +146,19 @@ Deno.serve(async (req: Request) => {
       return json(req, { error: 'AUTH_UNAVAILABLE' }, 503)
     }
 
-    const { error: clearError } = await admin.rpc('login_guard_record_success', {
-      p_email: email,
-      p_source_hash: sourceHash,
-    })
-    if (clearError) {
-      await authClient.auth.signOut()
-      return json(req, { error: 'LOGIN_GUARD_UNAVAILABLE' }, 503)
+    // تصفير العدّاد: **شرط راحة لا شرط دخول**. كان فشله يُلغي جلسة صحيحة تماماً
+    // (signOut + 503) فيمنع المستخدم من الدخول بسبب عدّاد إساءة استخدام. الآن
+    // تعذّر التصفير يُسجَّل ويُكمل — الجلسة صحيحة وقد تحقّقت كلمة المرور للتوّ.
+    try {
+      const { error: clearError } = await admin.rpc('login_guard_record_success', {
+        p_email: email,
+        p_source_hash: sourceHash,
+      })
+      if (clearError) {
+        await logEvent({ p_event: 'login_guard_degraded', p_outcome: 'allowed', p_email: email, p_detail: { reason: 'clear_failed', code: clearError.code ?? null } })
+      }
+    } catch {
+      await logEvent({ p_event: 'login_guard_degraded', p_outcome: 'allowed', p_email: email, p_detail: { reason: 'clear_threw' } })
     }
 
     const sessionId = sessionIdFromToken(data.session?.access_token)
