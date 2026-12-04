@@ -109,6 +109,21 @@ export default function OpsWasteMapPage({ readOnly = false, testId = 'ops-waste-
           <HeaderButton onClick={exportPdf} icon="printer" primary={false} testId="waste-export-pdf">طباعة / PDF</HeaderButton>
         </>}
       />
+      {q.data?.warning && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950" data-testid="waste-map-sync-warning" role="status">
+          <b className="block font-black">البيانات المعروضة ليست أحدث نسخة</b>
+          {q.data.warning === 'GPS_HOTSPOTS_STALE' || q.data.warning === 'GPS_HOTSPOTS_INCOMPLETE'
+            ? 'آخر نسخة من المستودع لم تكتمل، لذلك نعرض آخر بيانات صحيحة بدل تفريغ الخريطة. النسخ يُعاد تلقائياً بلا أي إجراء منك.'
+            : q.data.warning === 'GPS_HOTSPOTS_FALLBACK_MONTH'
+              ? `لا توجد نسخة لهذا الشهر بعد؛ نعرض ${shownMonth ? monthLabel(shownMonth) : 'آخر شهر متاح'} بدل عارض فارغ. النسخ يُعاد تلقائياً بلا أي إجراء منك.`
+              : 'لم تُسجَّل نسخة مكتملة بعد. البيانات المعروضة من آخر نسخة متاحة، والنسخ يُعاد تلقائياً بلا أي إجراء منك.'}
+          {q.data.copy_state && q.data.copy_state.length > 0 && (
+            <span className="mt-1 block text-[11px] text-amber-900/80" dir="auto">
+              {q.data.copy_state.slice(0, 3).map((c) => `${c.month}: ${c.last_error ?? 'لم تكتمل'}`).join(' · ')}
+            </span>
+          )}
+        </div>
+      )}
       {comparison && (
         <div className="rounded-2xl border bg-white p-3 text-xs" data-testid="waste-map-comparison">
           <div className="mb-2 font-black text-slate-800">مقارنة {monthLabel(comparison.month)} مع {monthLabel(comparison.previous)}{!comparison.available && <span className="mr-2 font-normal text-slate-500">— لا تتوفر بيانات الشهر السابق بعد (تُحفظ إحصاءات كل شهر عند نسخه)</span>}</div>

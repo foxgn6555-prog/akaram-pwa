@@ -20,9 +20,9 @@ export function useGpsWarehouseAction() {
         : r.action === 'sync_hotspots' ? `نُسخت البقع: ${(r.rows ?? 0).toLocaleString('en')} بقعة${r.pending ? ` · ${r.pending} بانتظار التجميع في الدورة التالية` : ''}`
         : r.action === 'rebuild_hotspots' ? 'أُعيد بناء بقع الشهر — ستُجمَّع من جديد مع دورة الصيانة'
         : r.action === 'hotspots_status' ? (r.result?.ready_to_copy
-            ? `إعادة التجميع اكتملت (نصف القطر ${String(r.result?.radius_m ?? '?')} م) — اضغط «نسخ البقع الآن»`
+            ? `إعادة التجميع اكتملت (نصف القطر ${String(r.result?.radius_m ?? '?')} م) — يُنسخ تلقائياً في الدورة القادمة`
             : `قيد التجميع: ${Number(r.result?.stops_pending ?? 0).toLocaleString('en')} توقف بانتظار الإسناد · ${Number(r.result?.hotspots_dirty ?? 0).toLocaleString('en')} بقعة تُعاد حسابها`)
-        : r.action === 'set_hotspot_radius' ? `نصف القطر الآن ${String(r.result?.radius_m ?? '?')} م (كان ${String(r.result?.old_radius_m ?? '?')} م) — تُعاد بنية بقع ${r.months?.join('، ') ?? 'الأشهر'} وتُجمَّع تلقائياً؛ اتركه حتى ينتهي ثم «نسخ البقع الآن»`
+        : r.action === 'set_hotspot_radius' ? `نصف القطر الآن ${String(r.result?.radius_m ?? '?')} م (كان ${String(r.result?.old_radius_m ?? '?')} م) — تُعاد بنية بقع ${r.months?.join('، ') ?? 'الأشهر'} وتُجمَّع وتُنسخ تلقائياً؛ لا تحتاج أي زر`
         : r.action === 'retry_failed' ? `أُعيدت ${String(r.result?.requeued ?? 0)} مهمة فاشلة إلى الطابور — ستُسحب مع الدورات التالية`
         : r.action === 'pause' ? 'أُوقف السحب مؤقتاً' : 'استُؤنف السحب'
       toast({ type: 'success', message: msg })

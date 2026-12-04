@@ -148,9 +148,20 @@ async function runPull(limit: number) {
 
 /* ───────────── 00383: نسخ ملخص البقع إلى المشروع الأول ───────────── */
 const HOTSPOT_PAGE = 500, HOTSPOT_BUDGET_MS = Number(Deno.env.get('GPS_WAREHOUSE_HOTSPOTS_BUDGET_MS') ?? 100_000)
+// 20261204001100: تقدير محافظ لزمن كتابة الصفحة في المشروع الأول. لا نبدأ صفحة
+// إن لم يتبقَّ لها هذا القدر — وإلا انقطعت الدورة قبل الصفحة النهائية (p_final)
+// التي تكتب شهادة `gps_hotspots_sync`، فتظهر الخريطة صفر بقع بلا رسالة.
+const HOTSPOT_PAGE_COST_MS = 45_000
 type HotspotRefresh = { assigned: number; created: number; aggregated: number; remaining: number; dirty: number }
+type HotspotPage = { total: number; pending?: number; rows: unknown[] }
 async function syncHotspots() {
   const startedAt = Date.now(), deadline = startedAt + HOTSPOT_BUDGET_MS
+  const remainingMs = () => deadline - Date.now()
+  // 20261204001100: نسجّل الفشل في المشروع الأول فيصبح السبب مرئياً في البطاقة
+  // بدل أن يبقى الشهر بلا شهادة تُفرّغ الخريطة بصمت.
+  const failMonth = (month: string, message: string) => {
+    admin.rpc('gps_hotspots_copy_fail', { p_month: month, p_error: message }).then(() => null).catch(() => null)
+  }
   // 1) إكمال الإسناد/التجميع المتبقي في المستودع ضمن الميزانية
   let refresh: HotspotRefresh = { assigned: 0, created: 0, aggregated: 0, remaining: 0, dirty: 0 }, rounds = 0
   do {
@@ -168,31 +179,60 @@ async function syncHotspots() {
   const byMonth: Record<string, number> = {}
   let total = 0
   const skipped: string[] = []
+  const deferred: string[] = []
   for (const month of months) {
     // 00389: أثناء إعادة التجميع بعد تغيير نصف القطر يكون الشهر فارغاً مؤقتاً —
     // نسخه حينها يمسح نسخة المشروع الأول (p_first=true) فتظهر الخريطة فارغة. نترك الشهر كما هو.
-    const probe = await whRpc<{ total: number; pending?: number }>('wh_hotspots_summary', { p_month: month, p_limit: 1, p_offset: 0 })
+    const probe = await whRpc<HotspotPage>('wh_hotspots_summary', { p_month: month, p_limit: 1, p_offset: 0 })
     if (!(probe.total > 0)) {
       skipped.push(month.slice(0, 7))
       continue
     }
+    const sourceTotal = probe.total
+    const monthThresholds = { ...thresholds, source_total: sourceTotal }
     let offset = 0, first = true, copied = 0
+    let wroteFinal = false
     for (;;) {
-      const page = await whRpc<{ total: number; rows: unknown[] }>('wh_hotspots_summary', { p_month: month, p_limit: HOTSPOT_PAGE, p_offset: offset })
+      const page = await whRpc<HotspotPage>('wh_hotspots_summary', { p_month: month, p_limit: HOTSPOT_PAGE, p_offset: offset })
       const rows = Array.isArray(page.rows) ? page.rows : []
-      const final = offset + rows.length >= (page.total ?? 0)
-      const { error } = await admin.rpc('gps_hotspots_replace_month', { p_month: month, p_rows: rows, p_first: first, p_final: final, p_thresholds: thresholds })
-      if (error) throw new Error(`GPS_HOTSPOTS_COPY_FAILED: ${safeError(error.message)}`)
+      const lastPage = offset + rows.length >= (page.total ?? sourceTotal)
+      // 20261204001100: شرط الإنهاء صار **قبل** الكتابة: إن لم يتبقَّ وقتٌ لصفحة
+      // أخرى، نُغلق الشهر الآن بـ p_final=true على ما وصلنا. الشهادة تُكتب دائماً
+      // فلا تُفرَّغ الخريطة، ويُعلَّم الشهر قديماً حتى تكتمل النسخة التالية.
+      const outOfTime = !lastPage && remainingMs() < HOTSPOT_PAGE_COST_MS
+      const final = lastPage || outOfTime || rows.length === 0
+      const { error } = await admin.rpc('gps_hotspots_replace_month', {
+        p_month: month, p_rows: rows, p_first: first, p_final: final, p_thresholds: monthThresholds,
+      })
+      if (error) {
+        failMonth(month, `GPS_HOTSPOTS_COPY_FAILED: ${safeError(error.message)}`)
+        throw new Error(`GPS_HOTSPOTS_COPY_FAILED: ${safeError(error.message)}`)
+      }
+      wroteFinal = final
       copied += rows.length; first = false; offset += rows.length
-      if (final || rows.length === 0) break
-      if (Date.now() > deadline) throw new Error('GPS_HOTSPOTS_BUDGET_EXCEEDED')
+      if (final) break
+      if (remainingMs() < HOTSPOT_PAGE_COST_MS) {
+        // أمان إضافي: لا مخرج من الحلقة بلا p_final
+        const close = await admin.rpc('gps_hotspots_replace_month', {
+          p_month: month, p_rows: [], p_first: false, p_final: true, p_thresholds: monthThresholds,
+        })
+        if (close.error) failMonth(month, `GPS_HOTSPOTS_COPY_FAILED: ${safeError(close.error.message)}`)
+        wroteFinal = true
+        break
+      }
     }
+    if (!wroteFinal) deferred.push(month.slice(0, 7))
+    else if (copied < sourceTotal) deferred.push(month.slice(0, 7))
     byMonth[month.slice(0, 7)] = copied; total += copied
   }
   // 3) حذف الأشهر خارج النافذة في المشروع الأول أيضاً
   const { data: pruned, error: pruneErr } = await admin.rpc('gps_hotspots_prune', { p_keep_months: months })
   if (pruneErr) throw new Error(`GPS_HOTSPOTS_PRUNE_FAILED: ${safeError(pruneErr.message)}`)
-  const result = { months, rows: total, by_month: byMonth, pruned: pruned ?? 0, skipped_empty_months: skipped, refresh, pending: refresh.remaining + refresh.dirty, ms: Date.now() - startedAt }
+  const result = {
+    months, rows: total, by_month: byMonth, pruned: pruned ?? 0,
+    skipped_empty_months: skipped, deferred_months: deferred,
+    refresh, pending: refresh.remaining + refresh.dirty, ms: Date.now() - startedAt,
+  }
   await record('hotspots', true, result)
   return { ok: true, action: 'sync_hotspots' as const, ...result }
 }

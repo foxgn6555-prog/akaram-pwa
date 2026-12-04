@@ -114,6 +114,29 @@ describe('OpsWasteMapPage (00384)', () => {
     wrap(<OpsWasteMapPage />)
     expect((await screen.findByTestId('waste-map-error')).textContent?.length).toBeGreaterThan(5)
   })
+  it('20261204001100: نسخة قديمة (stale) لا تُفرّغ الخريطة — تحذير صريح + بقعة معروضة', async () => {
+    // الجذر: gps_hotspots_list كانت تُفرّغ rows/total حين تغيب شهادة التزامن،
+    // فيظهر عارض فارغ بصفر بقع بلا أي رسالة. الآن تُعرض آخر بيانات جيدة مع تحذير.
+    h.list.mockImplementation((f: { month: string | null }) => Promise.resolve({
+      ...data(f.month ?? '2026-10'),
+      warning: 'GPS_HOTSPOTS_STALE',
+      stale: true,
+      copy_state: [{ month: '2026-10', attempts: 3, last_error: 'GPS_HOTSPOTS_COPY_FAILED: canceling statement due to statement timeout', last_error_at: '2026-12-04T20:30:00Z', completed_at: null }],
+    }))
+    wrap(<OpsWasteMapPage />)
+    const banner = await screen.findByTestId('waste-map-sync-warning')
+    expect(banner.textContent).toContain('ليست أحدث نسخة')
+    expect(banner.textContent).toContain('بدل تفريغ الخريطة')
+    expect(banner.textContent).toContain('statement timeout')
+    // البيانات باقية — لا صفر بقع
+    expect(await screen.findByTestId('waste-map-list')).toBeTruthy()
+    expect(screen.getByTestId('waste-list-3')).toBeTruthy()
+  })
+  it('20261204001100: لا تحذير في النسخة السليمة — الشريط غائب', async () => {
+    wrap(<OpsWasteMapPage />)
+    await waitFor(() => expect(h.list).toHaveBeenCalled())
+    expect(screen.queryByTestId('waste-map-sync-warning')).toBeNull()
+  })
   it('00385: النقر على بقعة يفتح لوحة التفاصيل (آليات، ساعات، أيام، عنوان، خريطة مصغّرة) ويُغلقها ✕', async () => {
     vi.setSystemTime(new Date(2026, 9, 30))
     wrap(<OpsWasteMapPage />)

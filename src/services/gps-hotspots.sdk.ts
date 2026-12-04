@@ -42,7 +42,14 @@ export interface GpsHotspot {
 }
 export interface GpsHotspotsSync { month: string; rows_count: number; thresholds: Record<string, number>; synced_at: string }
 export interface GpsHotspotsMonth { month: string; rows: number; synced_at: string }
-export interface GpsHotspotsList { month: string; rows: GpsHotspot[]; total: number; sync: GpsHotspotsSync | null; months: GpsHotspotsMonth[]; /** 00387-ب: بقع خارج كل الزونات */ unlocated?: number }
+export interface GpsHotspotsCopyIssue { month: string; attempts: number; last_error: string | null; last_error_at: string | null; completed_at: string | null }
+export interface GpsHotspotsList { month: string; rows: GpsHotspot[]; total: number; sync: GpsHotspotsSync | null; months: GpsHotspotsMonth[]; /** 00387-ب: بقع خارج كل الزونات */ unlocated?: number
+  /** 20261204001100: تحذير صريح بدل عارض فارغ — GPS_HOTSPOTS_FALLBACK_MONTH/GPS_HOTSPOTS_STALE/GPS_HOTSPOTS_SYNC_MISSING/GPS_HOTSPOTS_INCOMPLETE */
+  warning?: string | null
+  /** 20261204001100: true = البيانات معروضة من نسخة سابقة لأن آخر نسخة لم تكتمل */
+  stale?: boolean
+  /** 20261204001100: أشهر لم تكتمل نسخها + سبب الفشل — تُعرض للمشغّل بلا فحص يدوي */
+  copy_state?: GpsHotspotsCopyIssue[] }
 export interface GpsHotspotsFilters {
   /** YYYY-MM أو YYYY-MM-DD؛ null = آخر شهر منسوخ */
   month?: string | null
