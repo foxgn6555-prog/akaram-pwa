@@ -75,8 +75,20 @@ describe('20261204000400 — تصحيح جراحي لا إعادة كتابة', 
 
   it('يقرأ التعريف الحيّ ويستبدل مرساة محدّدة', () => {
     expect(sql).toContain("pg_get_functiondef('app.map_build_visits(uuid,timestamptz,timestamptz,uuid,int,int,boolean,boolean)'::regprocedure)")
-    expect(sql).toContain("v_anchor := 'on vb.device_id = h.device_id'")
-    expect(sql).toContain("v_where := 'and h.latitude is not null and h.longitude is not null'")
+    expect(sql).toContain("join public.gps_vehicle_bindings vb on vb.device_id = h.device_id")
+    expect(sql).toContain("and (p_vehicle is null or vb.garage_vehicle_id = p_vehicle)")
+  })
+
+  it('المرساة لا تفترض مسافة بادئة ثابتة (تصلح لقاعدة فارغة وللإنتاج معاً)', () => {
+    // الجذر الفعلي لفشل الفحص: النسخة الأولى رسَت على
+    // "on vb.device_id = h.device_id\n" + ١١ مسافة + "where h.fix_time >= p_from"،
+    // وهي إزاحة الإنتاج وحدها. إعادة البناء من 20261202000500 تضع السطر
+    // بإزاحة ٧ (والشرطين في سطرين منفصلين أيضاً) ⇒ anchor not found.
+    expect(sql).not.toMatch(/v_anchor\s*:=\s*'on vb\.device_id/)
+    expect(sql).not.toContain("'           where h.fix_time >= p_from'")
+    // الإزاحة تُشتقّ من التعريف الحيّ لا من نصّ ثابت
+    expect(sql).toContain('v_ind')
+    expect(sql).toContain("regexp_replace(v_next")
   })
 
   it('يرفض التطبيق إن غابت المرساة — لا تصحيح أعمى', () => {
@@ -84,25 +96,37 @@ describe('20261204000400 — تصحيح جراحي لا إعادة كتابة', 
     expect(sql).toContain("raise exception 'LVN_PATCH: where-clause tail not found — refusing to patch blindly'")
   })
 
+  it('يُرْسِي داخل _map_near فقط — لا على استعلام عدّ النقاط', () => {
+    // نفس نصّ الربط يظهر مرتين في الدالة (عدّ النقاط أولاً، ثم _map_near).
+    // المرساة القديمة كانت تصطاد **الأولى**، وهو الموضع الخطأ.
+    expect(sql).toContain("v_anchor_off := position('insert into _map_near' in v_def)")
+    expect(sql).toContain("in substring(v_def from v_anchor_off)")
+  })
+
   it('لا يُطبَّق مرتين', () => {
     expect(sql).toContain("if position('zb.zb_min_lat' in v_def) > 0 then")
     expect(sql).toContain("raise notice 'LVN_PATCH: already applied — skipping'")
   })
 
-  it('يحفظ التعريف السابق للرجوع الفوري', () => {
+  it('يحفظ التعريف السابق للرجوع الفوري — ولا يكتب فوقه عند إعادة التشغيل', () => {
     expect(sql).toContain('create table if not exists public._def_snapshot')
     expect(sql).toContain("'20261204000400_before'")
+    // do nothing: لو كُتب فوقه لصارت «الصورة» هي المصحَّحة وفقد الذهاب والعودة معناه
+    expect(sql).toContain('on conflict (tag) do nothing')
+    expect(sql).not.toContain('on conflict (tag) do update')
   })
 })
 
 describe('20261204000400 — اختبار الذهاب والعودة بالبصمة', () => {
   it('ينزع الإضافتين ويعيد التعريف السابق حرفياً', () => {
-    expect(sql).toContain('v_after := replace(v_after,')
+    expect(sql).toContain('v_after := regexp_replace(')
     expect(sql).toContain('if md5(v_after) <> md5(v_before) then')
+    // لا يبقى أثر من الإضافة بعد العكس
+    expect(sql).toContain("if position('zb.zb_min_lat' in v_after) > 0 then")
   })
 
-  it('يفشل إن تغيّر الجسم بأكثر من الإضافة المقصودة', () => {
-    expect(sql).toContain("raise exception 'LVN_FIX_CHECK: unexpected body change — grew by % instead of %'")
+  it('يفشل إن لم ينمُ الجسم أصلاً (نجاح صامت بلا إدراج)', () => {
+    expect(sql).toContain("raise exception 'LVN_FIX_CHECK: unexpected body change — body did not grow")
   })
 
   it('يفشل إن كانت الإضافة غير قابلة للعكس', () => {
