@@ -97,13 +97,68 @@ revoke all on function app.notify_by_role_deduped(text[], text, text, text, text
   from public, anon, authenticated;
 
 -- ─────────────────────────────────────────────────────────────────────────────
--- ①② تعديل جراحي على العامل — لا إعادة كتابة جسم الدالة يدوياً
+-- ② مساعدان للسَدّ الجراحي — مستقلان عن المسافات البادئة
+--
+--    ⚠ الجذر الفعلي لفشل السلسلة على قاعدة فارغة (قياس ٢٠٢٦-١٢-٠٥):
+--    المراسي هنا كانت نصّاً حرفياً يحمل **مسافات بادئة ثابتة**:
+--      '     where (' … '           )'   (المرساة الأولى)
+--      '      on conflict (…) do update set' + '        status = ''failed''…'
+--    هذا يطابق التعريف الحيّ على الإنتاج فقط. الجسم المُعاد بناؤه من
+--    20261204000200 يضع نفس الكتل بمسافات مختلفة (٦ بدل ٥، و٧/٩ بدل ٦/٨)
+--    **وputs تعليقات بين أسطره**، فتفشل المطابقة:
+--      ERROR: SEALED_PATCH: selection WHERE anchor not found
+--
+--    الحل: نعمل على **أسطر** التعريف لا على نصّ واحد متّصل. نجد السطر الذي
+--    يحتوي المرساة، نستبدل نطاق الأسطر، ونحافظ على المسافة البادئة الفعلية
+--    لذلك السطر. الناتج مطابق للإنتاج حرفياً، ومستقل عن تنسيق النسخة الحيّة.
+-- ─────────────────────────────────────────────────────────────────────────────
+create or replace function app._patch_line(
+  p_def text, p_anchor text, p_new_body text
+) returns text
+language plpgsql immutable
+as $fn$
+declare
+  v_lines text[]; v_nl text[]; v_out text[] := '{}';
+  v_k int := 0; v_ind text; v_add text; i int;
+begin
+  v_lines := string_to_array(p_def, chr(10));
+
+  for i in 1 .. coalesce(array_length(v_lines, 1), 0) loop
+    if position(p_anchor in v_lines[i]) > 0 then v_k := i; exit; end if;
+  end loop;
+  if v_k = 0 then return null; end if;   -- المرساة غائبة
+
+  v_ind := regexp_replace(v_lines[v_k], '^([ \t]*).*$', '\1');
+
+  v_nl := string_to_array(p_new_body, chr(10));
+  for i in 1 .. coalesce(array_length(v_nl, 1), 0) loop
+    v_add := v_nl[i];
+    -- نُزيل أي إزاحة سابقة ثم نُعيد إزاحة السطر الحيّ (تصحيح ذاتي)
+    v_add := regexp_replace(v_add, '^' || v_ind, '');
+    if btrim(v_add) <> '' then v_add := v_ind || v_add; end if;
+    v_out := v_out || v_add;
+  end loop;
+
+  return array_to_string(
+    coalesce(v_lines[1 : v_k - 1], '{}'::text[]) || v_out
+      || coalesce(v_lines[v_k + 1 :], '{}'::text[]),
+    chr(10));
+end $fn$;
+
+comment on function app._patch_line(text, text, text) is
+  'يستبدل السطر الذي يحتوي المرساة (بكل أسطره الجديدة) ويحافظ على الإزاحة الحيّة. '
+  'يعيد null إن غابت المرساة. غرضه: تصحيح جراحي لا يفترض تنسيقاً واحداً.';
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- ③ تعديل جراحي على العامل — لا إعادة كتابة جسم الدالة يدوياً
 -- ─────────────────────────────────────────────────────────────────────────────
 do $patch$
 declare
   v_def text;
-  v_a_old text; v_a_new text;   -- ① بوابة المختوم
-  v_b_old text; v_b_new text;   -- ② حارس عدم الرجوع
+  v_lines text[];
+  v_k int := 0; v_e int := 0; i int;
+  v_ind text;
+  v_gate text[];
 begin
   v_def := pg_get_functiondef('app.visit_build_run_pending(integer)'::regprocedure);
 
@@ -113,63 +168,114 @@ begin
   end if;
 
   ----------------------------------------------------------------------------
-  -- ① بوابة المختوم — تُضاف إلى WHERE اختيار الصفوف
+  -- ⓪-بِسْ: تحويل إشعار العامل إلى النسخة المانعة للتكرار.
+  --
+  --    ⚠ كان هذا **ناقصاً** في الترحيل: الحارس أدناه يطلب وجود
+  --    `notify_by_role_deduped` في التعريف الحيّ، ولا شيء يحوّل الاستدعاء
+  --    القديم `app.notify_by_role` إليه. على الإنتاج مرّ لأن التعريف هناك
+  --    حُوِّل يدوياً قبل التطبيق؛ وعلى قاعدة فارغة يفشل بـ:
+  --      ERROR: SEALED_PATCH: dedupe call missing before patch
   ----------------------------------------------------------------------------
-  v_a_old := $a$     where (
-             (n.win_end <= now()
-              and (b.id is null
-                   or b.status not in ('built', 'empty')
-                   or (n.last_pt is not null
-                       and coalesce(b.points_at_build, 'epoch'::timestamptz) < n.last_pt)))
-          or (n.win_end > now()
-              and (b.id is null or b.finished_at is null or b.finished_at < now() - interval '5 minutes'))
-           )$a$;
-
-  v_a_new := v_a_old || $a2$
-       -- MAP_BUILD_SEALED_GATE ★ نافذة "مختومة": فيها زيارات مخزّنة لكن صفر
-       -- نقاط ⇒ نقاطها حُذفت بعد بناء ناجح. إعادة البناء مستحيلة هندسياً، وأي
-       -- محاولة تعني فشلاً كل دقيقة وإشعاراً كل دقيقة إلى الأبد. تُستثنى.
-       and not (
-             exists (select 1 from public.map_visits v
-                      where v.zone_id = z.id
-                        and v.entered_at >= n.win_start and v.entered_at < n.win_end)
-             and not exists (select 1
-                               from public.gps_device_position_history h
-                               join public.gps_vehicle_bindings vb on vb.device_id = h.device_id
-                              where h.fix_time >= n.win_start and h.fix_time < n.win_end)
-           )$a2$;
-
-  ----------------------------------------------------------------------------
-  -- ② حارس عدم الرجوع في كتلة الفشل
-  --    (المرساة فريدة — مسار النجاح يستخدم status = 'built' ولا يطابقها)
-  ----------------------------------------------------------------------------
-  v_b_old := $b$      on conflict (zone_id, day, shift_type) do update set
-        status = 'failed', trigger_kind = 'nightly',$b$;
-
-  v_b_new := $b$      on conflict (zone_id, day, shift_type) do update set
-        status = case
-                   when public.gps_visit_builds.status in ('built', 'empty')
-                        and excluded.error like 'MAP_BUILD_GUARD_INSUFFICIENT_POINTS%'
-                     then public.gps_visit_builds.status
-                   else 'failed'
-                 end,
-        trigger_kind = 'nightly',$b$;
-
-  if position(v_a_old in v_def) = 0 then
-    raise exception 'SEALED_PATCH: selection WHERE anchor not found';
+  if position('notify_by_role_deduped' in v_def) = 0 then
+    if position('app.notify_by_role(' in v_def) = 0 then
+      raise exception 'SEALED_PATCH: neither notify_by_role nor its deduped form found';
+    end if;
+    v_def := replace(v_def, 'app.notify_by_role(', 'app.notify_by_role_deduped(');
+    raise notice 'SEALED_PATCH: switched notify_by_role -> notify_by_role_deduped';
   end if;
-  if position(v_b_old in v_def) = 0 then
-    raise exception 'SEALED_PATCH: failure upsert anchor not found';
-  end if;
+
+  -- الحارس: بعد التحويل يجب أن يكون الاستدعاء المانع للتكرار موجوداً فعلاً
   if position('notify_by_role_deduped' in v_def) = 0 then
     raise exception 'SEALED_PATCH: dedupe call missing before patch';
   end if;
 
-  v_def := replace(v_def, v_a_old, v_a_new);
-  v_def := replace(v_def, v_b_old, v_b_new);
+  ----------------------------------------------------------------------------
+  -- ① بوابة المختوم — تُلحَق **بعد** سطر إغلاق شرط الاختيار `)`.
+  --
+  --    ⚠ لماذا لم نعد نرسو على نصّ ثابت (‏`     where (` … `           )`)؟
+  --    لأن ذلك يطابق التعريف الحيّ على الإنتاج فقط. الجسم المُعاد بناؤه من
+  --    20261204000200 بمسافات مختلفة **وبتعليقات بين الأسطر**، فيفشل:
+  --      ERROR: SEALED_PATCH: selection WHERE anchor not found
+  --    الآن نعمل على أسطر: نجد `where (` ثم أول سطر بعده محتواه `)` وحده،
+  --    ونُلحق البوابة هناك بنفس الإزاحة. الأسطر الأصلية لا تُلمس حرفاً،
+  --    فالعكس لاحقاً = حذف الأسطر المُضافة وحدها.
+  ----------------------------------------------------------------------------
+  v_lines := string_to_array(v_def, chr(10));
+
+  for i in 1 .. coalesce(array_length(v_lines, 1), 0) loop
+    if btrim(v_lines[i]) = 'where (' then v_k := i; exit; end if;
+  end loop;
+  if v_k = 0 then
+    raise exception 'SEALED_PATCH: selection WHERE anchor not found';
+  end if;
+
+  for i in v_k + 1 .. coalesce(array_length(v_lines, 1), 0) loop
+    if btrim(v_lines[i]) = ')' then v_e := i; exit; end if;
+  end loop;
+  if v_e = 0 then
+    raise exception 'SEALED_PATCH: selection WHERE end not found';
+  end if;
+
+  -- حارس المحتوى: هذه كتلة الاختيار فعلاً، لا شيء آخر
+  if position('n.win_end <= now()' in array_to_string(v_lines[v_k : v_e], chr(10))) = 0
+     or position('b.status not in' in array_to_string(v_lines[v_k : v_e], chr(10))) = 0 then
+    raise exception 'SEALED_PATCH: the block after `where (` is not the selection block';
+  end if;
+
+  v_ind := regexp_replace(v_lines[v_e], '^([ \t]*).*$', '\1');
+
+  v_gate := string_to_array($gate$-- MAP_BUILD_SEALED_GATE ★ نافذة "مختومة": فيها زيارات مخزّنة لكن صفر
+-- نقاط ⇒ نقاطها حُذفت بعد بناء ناجح. إعادة البناء مستحيلة هندسياً، وأي
+-- محاولة تعني فشلاً كل دقيقة وإشعاراً كل دقيقة إلى الأبد. تُستثنى.
+and not (
+      exists (select 1 from public.map_visits v
+               where v.zone_id = z.id
+                 and v.entered_at >= n.win_start and v.entered_at < n.win_end)
+      and not exists (select 1
+                        from public.gps_device_position_history h
+                        join public.gps_vehicle_bindings vb on vb.device_id = h.device_id
+                       where h.fix_time >= n.win_start and h.fix_time < n.win_end)
+    )$gate$, chr(10));
+
+  -- نُعيد بناء المصفوفة: الأسطر حتى v_e، ثم البوابة بنفس الإزاحة، ثم الباقي
+  declare v_out text[] := '{}';
+  begin
+    v_out := v_lines[1 : v_e];
+    for i in 1 .. coalesce(array_length(v_gate, 1), 0) loop
+      v_out := v_out || (v_ind || v_gate[i]);
+    end loop;
+    v_def := array_to_string(v_out || v_lines[v_e + 1 :], chr(10));
+  end;
+
+  ----------------------------------------------------------------------------
+  -- ② حارس عدم الرجوع — السطر الفاشل في الـupsert (سطر واحد).
+  --
+  --    المرساة القديمة كانت سطرين بمسافة ثابتة. نرسو على محتوى السطر وحده،
+  --    وهو فريد في الدالة، ونستبدله بكتلة CASE كاملة بنفس إزاحته.
+  ----------------------------------------------------------------------------
+  if position('status = ''failed'', trigger_kind = ''nightly''' in v_def) = 0 then
+    raise exception 'SEALED_PATCH: failure upsert anchor not found';
+  end if;
+
+  v_def := app._patch_line(v_def,
+    'status = ''failed'', trigger_kind = ''nightly''',
+    $b$status = case
+           when public.gps_visit_builds.status in ('built', 'empty')
+                and excluded.error like 'MAP_BUILD_GUARD_INSUFFICIENT_POINTS%'
+             then public.gps_visit_builds.status
+           else 'failed'
+         end,
+trigger_kind = 'nightly',$b$);
+
+  if v_def is null then
+    raise exception 'SEALED_PATCH: failure upsert anchor not found';
+  end if;
 
   if position('MAP_BUILD_SEALED_GATE' in v_def) = 0 then
     raise exception 'SEALED_PATCH: gate did not take';
+  end if;
+  if position('public.gps_visit_builds.status in (''built'', ''empty'')' in v_def) = 0 then
+    raise exception 'SEALED_PATCH: no-downgrade guard did not take';
   end if;
 
   execute v_def;
@@ -209,28 +315,79 @@ begin
   if position('map_build_visits' in v_def) = 0 then raise exception 'CHECK: build call lost'; end if;
   if position('nothing_pending' in v_def) = 0 then raise exception 'CHECK: cheap gate lost'; end if;
 
-  -- الذهاب والعودة: عكس البقعتين يجب أن يعيد البصمة السابقة بالضبط
+  -- ───────────────────────────────────────────────────────────────────────────
+  -- الذهاب والعودة: عكس البقع **الثلاث** يجب أن يعيد البصمة السابقة بالضبط.
+  --
+  -- ⚠ النسخة الأولى كانت تعكس بقعتين فقط بنصّ ثابت الإزاحة، وتنسى تحويل
+  -- `notify_by_role` → `notify_by_role_deduped`. فكانت تفشل بـ
+  --   CHECK: round-trip mismatch
+  -- على قاعدة فارغة، بينما تمرّ على الإنتاج (حيث حدث التحويل يدوياً قبل
+  -- التطبيق فصار جزءاً من «قبل»). الآن نعكس الثلاثة بمطابقة مستقلة عن
+  -- الإزاحة: البوابة، كتلة الـCASE، وإعادة تسمية الإشعار.
+  -- ───────────────────────────────────────────────────────────────────────────
   v_rt := v_def;
-  v_rt := replace(v_rt, $a2$
-       -- MAP_BUILD_SEALED_GATE ★ نافذة "مختومة": فيها زيارات مخزّنة لكن صفر
-       -- نقاط ⇒ نقاطها حُذفت بعد بناء ناجح. إعادة البناء مستحيلة هندسياً، وأي
-       -- محاولة تعني فشلاً كل دقيقة وإشعاراً كل دقيقة إلى الأبد. تُستثنى.
-       and not (
-             exists (select 1 from public.map_visits v
-                      where v.zone_id = z.id
-                        and v.entered_at >= n.win_start and v.entered_at < n.win_end)
-             and not exists (select 1
-                               from public.gps_device_position_history h
-                               join public.gps_vehicle_bindings vb on vb.device_id = h.device_id
-                              where h.fix_time >= n.win_start and h.fix_time < n.win_end)
-           )$a2$, '');
-  v_rt := replace(v_rt, $b$        status = case
-                   when public.gps_visit_builds.status in ('built', 'empty')
-                        and excluded.error like 'MAP_BUILD_GUARD_INSUFFICIENT_POINTS%'
-                     then public.gps_visit_builds.status
-                   else 'failed'
-                 end,
-        trigger_kind = 'nightly',$b$, $b2$        status = 'failed', trigger_kind = 'nightly',$b2$);
+
+  -- العكس **سطراً بسطر** — لا نعتمد على عدد أسطر ثابت ولا على نصّ ثابت الإزاحة.
+  -- نمرّ على الأسطر: عند رأس بوابة المختوم نتخطّى حتى سطر `)` الذي يغلقها؛
+  -- وعند `status = case` نتخطّى حتى `end,` ثم نُعيد السطر الأصلي مكان
+  -- `trigger_kind`. الأسطر الأصلية الأخرى لا تُلمس، فالبصمة تعود كما كانت.
+  declare
+    v_l text[] := string_to_array(v_rt, chr(10));
+    v_o text[] := '{}';
+    i int := 1;
+    v_n int;
+    v_ind text;
+  begin
+    v_n := coalesce(array_length(v_l, 1), 0);
+
+    while i <= v_n loop
+      -- (أ) بوابة المختوم
+      if btrim(v_l[i]) = '-- MAP_BUILD_SEALED_GATE ★ نافذة "مختومة": فيها زيارات مخزّنة لكن صفر' then
+        i := i + 1;
+        while i <= v_n and btrim(v_l[i]) <> ')' loop
+          i := i + 1;
+        end loop;
+        i := i + 1;               -- تجاوز سطر `)` الختامي
+        continue;
+      end if;
+
+      -- (ب) كتلة الـCASE في الـupsert
+      if btrim(v_l[i]) = 'status = case' then
+        v_ind := regexp_replace(v_l[i], '^([ \t]*).*$', '\1');
+        -- نتخطّى حتى سطر `end,`
+        while i <= v_n and btrim(v_l[i]) <> 'end,' loop
+          i := i + 1;
+        end loop;
+        i := i + 1;               -- تجاوز `end,`
+        -- السطر التالي هو `trigger_kind = 'nightly',` ⇒ نستبدله بالأصل
+        if i <= v_n and position('trigger_kind = ''nightly''' in v_l[i]) > 0 then
+          v_o := v_o || (v_ind || 'status = ''failed'', trigger_kind = ''nightly'',');
+          i := i + 1;
+        else
+          raise exception 'CHECK: unexpected text after no-downgrade CASE';
+        end if;
+        continue;
+      end if;
+
+      v_o := v_o || v_l[i];
+      i := i + 1;
+    end loop;
+
+    v_rt := array_to_string(v_o, chr(10));
+  end;
+
+  -- (ج) إعادة تسمية الإشعار
+  v_rt := replace(v_rt, 'app.notify_by_role_deduped(', 'app.notify_by_role(');
+
+  if position('MAP_BUILD_SEALED_GATE' in v_rt) > 0 then
+    raise exception 'CHECK: gate not reversed — round-trip cannot be trusted';
+  end if;
+  if position('public.gps_visit_builds.status in' in v_rt) > 0 then
+    raise exception 'CHECK: no-downgrade CASE not reversed';
+  end if;
+  if position('notify_by_role_deduped' in v_rt) > 0 then
+    raise exception 'CHECK: notify rename not reversed';
+  end if;
 
   if md5(v_rt) <> md5(v_before) then
     raise exception 'CHECK: round-trip mismatch (before %, after %)', md5(v_before), md5(v_rt);

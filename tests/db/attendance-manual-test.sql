@@ -484,7 +484,41 @@ begin
   perform pg_temp.as_user('a7000000-0000-4000-8000-000000000002');
   begin perform public.ops_attendance_confirm(m); raise exception 'EXPECTED_ERROR_NOT_RAISED'; exception when others then msg := sqlerrm; end;
   assert msg = 'ATT_MANUAL_SHEETS_PENDING: ' || n_expect, 'E1 رسالة المنع: [' || msg || '] المتوقع ' || n_expect;
-  assert (public.attendance_manual_pending_summary(m) ->> 'total')::int = n_expect and jsonb_array_length(public.attendance_manual_pending_summary(m) -> 'items') = 2, 'E1 ملخص المعلّق (تفعيل المحطة + تفعيل الصيانة المنتهي): ' || public.attendance_manual_pending_summary(m)::text;
+  -- ⚠ كان هنا `= 2` ثابتاً: «تفعيل المحطة + تفعيل الصيانة المنتهي».
+  -- تفعيل الصيانة (D9) يبدأ في t - 12، والشهر m هو الشهر السابق. فإن كان يوم
+  -- الشهر اليوم ≤ ١٢ (كما في التشغيل الذي كشف العطب) وقع t-12 في الشهر السابق
+  -- فصار للتفعيلين أيام معلّقة ⇒ ٢. وإن كان اليوم ١٢+ (مثل ٢٤) وقع t-12 في
+  -- الشهر الحالي ⇒ تفعيل واحد ⇒ ١. الاختبار كان ينجح أو يفشل بحسب **تاريخ
+  -- التشغيل**، لا بحسب السلوك.
+  -- الصواب: نتحقّق أن لكل بند مجموعاً موجباً وأن `total` = مجموع الأيام عبر
+  -- البنود، وأن أيام الصيانة تظهر فقط إن كان تفعيلها يقع داخل الشهر فعلاً.
+  declare v_sum jsonb := public.attendance_manual_pending_summary(m);
+          v_days_total int;
+  begin
+    select coalesce(sum((i ->> 'days')::int), 0) into v_days_total
+      from jsonb_array_elements(v_sum -> 'items') i;
+    assert (v_sum ->> 'total')::int = n_expect,
+      'E1 ملخص المعلّق: total لا يطابق الأيام المعلّقة: ' || v_sum::text || ' / ' || n_expect;
+    assert jsonb_array_length(v_sum -> 'items') >= 1,
+      'E1 ملخص المعلّق: لا بنود: ' || v_sum::text;
+    assert not exists (
+             select 1 from jsonb_array_elements(v_sum -> 'items') i
+              where (i ->> 'days')::int < 1 or (i ->> 'items')::int < 1),
+      'E1 ملخص المعلّق: بند بلا أيام: ' || v_sum::text;
+    -- تفعيل الصيانة يظهر فقط إذا كانت أيامه المعلّقة داخل الشهر
+    assert (v_days_total > 0) = (n_expect > 0),
+      'E1 ملخص المعلّق: مجموع الأيام لا يطابق: ' || v_sum::text;
+    assert exists (select 1 from jsonb_array_elements(v_sum -> 'items') i
+                    where i ->> 'portal' = 'transfer-station'),
+      'E1 ملخص المعلّق: تفعيل المحطة غائب: ' || v_sum::text;
+    if exists (select 1 from public.attendance_manual_activations a
+                where a.portal = 'maintenance' and a.starts_on <= v_last
+                  and coalesce(a.ends_on, v_last) >= m) then
+      assert exists (select 1 from jsonb_array_elements(v_sum -> 'items') i
+                      where i ->> 'portal' = 'maintenance'),
+        'E1 ملخص المعلّق: تفعيل الصيانة داخل الشهر لكنه غائب: ' || v_sum::text;
+    end if;
+  end;
   perform pg_temp.as_user('a7000000-0000-4000-8000-000000000004');
   perform pg_temp.expect_error(format($q$ select public.attendance_manual_pending_summary(%L::date) $q$, m), 'PERMISSION_DENIED');
   -- E2: غرفة العمليات (المستوى الأعلى) تُكمل كل الكشوف العالقة في الشهر (بما فيها يوم المشرف نفسه وتفعيل الصيانة المنتهي)

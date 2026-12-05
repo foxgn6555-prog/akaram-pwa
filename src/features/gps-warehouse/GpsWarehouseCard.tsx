@@ -115,11 +115,11 @@ export default function GpsWarehouseCard() {
                 <button type="button" onClick={checkStatus} disabled={busy} className="rounded-lg border border-amber-400 bg-white px-2 py-1 font-black text-amber-900 disabled:opacity-50" data-testid="gps-warehouse-radius-status">حالة إعادة البناء</button>
                 {status && (
                   <span className={`rounded-full px-2 py-0.5 font-black ${status.ready ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-200 text-amber-950'}`} data-testid="gps-warehouse-radius-progress">
-                    {status.ready ? 'اكتملت — انسخ البقع الآن' : `قيد التجميع: ${status.pending.toLocaleString('en')} توقف متبقٍ`}
+                    {status.ready ? 'اكتملت — تُنسخ تلقائياً في الدورة القادمة' : `قيد التجميع: ${status.pending.toLocaleString('en')} توقف متبقٍ`}
                   </span>
                 )}
               </div>
-              <p className="mt-1 leading-relaxed text-amber-900">كلما صغُر نصف القطر زادت دقة البقع وعددها (البقع المتباعدة ٦٠–٧٩ م تنفصل بدل أن تُدمج). التجميع يجري في المستودع تلقائياً بعد التغيير، ثم اضغط «نسخ البقع الآن» أو انتظر نسخ الـ23:30. أثناء إعادة التجميع لا تُمسّ نسخة المشروع الأول.</p>
+              <p className="mt-1 leading-relaxed text-amber-900">كلما صغُر نصف القطر زادت دقة البقع وعددها (البقع المتباعدة ٦٠–٧٩ م تنفصل بدل أن تُدمج). التجميع يجري في المستودع تلقائياً بعد التغيير، والنسخ إلى المشروع الأول يجري تلقائياً بعد اكتماله (فحص كل دقيقة، ومحاولة الليل ٢٣:٣٠). أثناء إعادة التجميع لا تُمسّ نسخة المشروع الأول — لا تحتاج أي زر.</p>
             </div>
           )}
           {ping.settings.hotspot_radius_m != null && (
@@ -229,6 +229,9 @@ export default function GpsWarehouseCard() {
       <div className="flex flex-wrap items-center gap-2 p-4 text-xs font-black">
         <button type="button" onClick={() => run('ping')} disabled={busy} className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-2 text-white disabled:opacity-50" data-testid="gps-warehouse-ping-btn"><RefreshCw size={14} className={busy ? 'animate-spin' : ''} />فحص الاتصال</button>
         <button type="button" onClick={() => run('sync_registry')} disabled={busy || state !== 'ok'} className="rounded-xl border px-3 py-2 text-slate-800 disabled:opacity-50" data-testid="gps-warehouse-registry-btn">إرسال سجل الآليات</button>
+        <span className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-black text-emerald-900" data-testid="gps-warehouse-hotspots-auto">
+          نسخ البقع آلي بالكامل — لا يحتاج أي زر
+        </span>
         <label className="flex items-center gap-1 text-[11px] font-bold text-slate-600">شهر السحب<input type="month" value={month} max={monthNow()} onChange={(e) => setMonth(e.target.value)} className="rounded-xl border px-2 py-1.5 text-xs" data-testid="gps-warehouse-month" /></label>
         <button type="button" onClick={() => run('enqueue_month')} disabled={busy || state !== 'ok' || !link?.last_registry_sync_at || !month} className="rounded-xl border px-3 py-2 text-slate-800 disabled:opacity-50" data-testid="gps-warehouse-enqueue-btn">جدولة سحب الشهر</button>
         <span className="mx-1 h-5 border-r" />
@@ -237,7 +240,6 @@ export default function GpsWarehouseCard() {
           ? <button type="button" onClick={() => run('resume')} disabled={busy || state !== 'ok'} className="inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-emerald-800 disabled:opacity-50" data-testid="gps-warehouse-resume-btn"><Play size={14} />استئناف السحب</button>
           : <button type="button" onClick={() => run('pause')} disabled={busy || state !== 'ok'} className="inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-rose-800 disabled:opacity-50" data-testid="gps-warehouse-pause-btn"><Pause size={14} />إيقاف مؤقت</button>}
         <button type="button" onClick={() => void copyDiagnostics()} disabled={!link} className="inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-slate-800 disabled:opacity-50" data-testid="gps-warehouse-diag-btn"><ClipboardCopy size={14} />نسخ تقرير التشخيص</button>
-        <button type="button" onClick={() => run('sync_hotspots')} disabled={busy || state !== 'ok'} className="rounded-xl border px-3 py-2 text-slate-800 disabled:opacity-50" data-testid="gps-warehouse-hotspots-btn">نسخ البقع الآن</button>
         <span className="text-[10px] font-normal text-slate-400">السحب يجري تلقائياً كل دقيقة (3 أيام-جهاز في الدقيقة)؛ «سحب دفعة الآن» لا يلزم إلا للتجربة.</span>
       </div>
     </article>

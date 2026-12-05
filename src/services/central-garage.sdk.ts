@@ -75,7 +75,8 @@ function vehicleRow(row: Record<string, unknown>): GarageVehicle {
     modelYear: row.model_year == null ? null : Number(row.model_year),
     vehicleColor: (row.vehicle_color as string | null) ?? null,
     specifications: (row.specifications as string | null) ?? null,
-    imagePath: String(row.image_path),
+    // 20261205001100: `String(null)` ينتج النص 'null' فيُطلب توقيع مسار غير موجود.
+    imagePath: row.image_path == null ? '' : String(row.image_path),
     shift: row.shift as GarageShift,
     driverName: String(row.driver_name),
     driverEmployeeId: (row.driver_employee_id as string | null) ?? null,
@@ -178,7 +179,8 @@ function departureRow(row: Record<string, unknown>): GarageDeparture {
     notes: (row.notes as string | null) ?? null,
     vehicleName: String(row.vehicle_name),
     dbNumber: String(row.db_number),
-    imagePath: String(row.image_path),
+    // 20261205001100: `String(null)` ينتج النص 'null' فيُطلب توقيع مسار غير موجود.
+    imagePath: row.image_path == null ? '' : String(row.image_path),
     areaName: String(row.area_name ?? ''),
     parentSector: row.parent_sector as GarageDeparture['parentSector'],
     tripStatus: resolveTripStatus({
@@ -284,10 +286,21 @@ export const centralGarage = {
       area_name: sector.name,
       parent_sector: sector.parent_sector,
     })
-    const signed = await sdkGuard(
-      supabase.storage.from('garage-vehicles').createSignedUrl(vehicle.imagePath, 600),
-    )
-    vehicle.imageUrl = signed.signedUrl
+    // 20261205001100: الصور المستوردة تحمل مساراً وهمياً `import/no-photo` لا وجود له
+    // في التخزين. طلب توقيع له كان يُرجع خطأً فيُسقط `vehicle.data` كاملاً، فتظهر
+    // رسالة «تعذر العثور على الآلية المطلوبة» رغم أن سطر الآلية موجود وسليم.
+    // الآن: نطلب التوقيع فقط لمسار حقيقي، وأي فشل في الصورة لا يُسقط البيانات.
+    vehicle.imageUrl = undefined
+    if (vehicle.imagePath && !vehicle.imagePath.startsWith('import/')) {
+      try {
+        const signed = await supabase.storage
+          .from('garage-vehicles')
+          .createSignedUrl(vehicle.imagePath, 600)
+        if (!signed.error && signed.data?.signedUrl) vehicle.imageUrl = signed.data.signedUrl
+      } catch {
+        // صورة مفقودة أو صلاحية تخزين ناقصة: نكمل بلا صورة بدل تعطيل الصفحة
+      }
+    }
     return vehicle
   },
 

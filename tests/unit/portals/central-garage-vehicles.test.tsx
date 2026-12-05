@@ -432,6 +432,17 @@ describe('انطلاقية السائقين وتفاصيل الآلية', () => 
     expect(screen.getByTestId('vehicle-card-v1').querySelector('img')).not.toBeNull()
   })
 
+  it('20261205001100: آلية مستوردة بمسار صورة وهمي تُفتح تفاصيلها بدل رسالة «تعذر العثور»', () => {
+    // الجذر المقيس: صور الاستيراد تحمل المسار الوهمي `import/no-photo` الذي لا وجود
+    // له في التخزين. طلب `createSignedUrl` له كان يفشل فيُسقط `vehicle.data`
+    // كاملاً، فتظهر رسالة «تعذر العثور على الآلية المطلوبة» رغم سلامة السطر.
+    h.vehicle = { ...h.vehicle, imagePath: 'import/no-photo' }
+    delete (h.vehicle as { imageUrl?: string }).imageUrl
+    renderDetail()
+    expect(screen.getByTestId('vehicle-detail-page')).toBeInTheDocument()
+    expect(screen.queryByText('تعذر العثور على الآلية المطلوبة.')).toBeNull()
+  })
+
   it('يمرر بارامتر المسار vehicleId إلى استعلام التفاصيل (عقد المسار ↔ الصفحة)', () => {
     renderDetail()
     expect(h.vehicleIdParam).toHaveBeenCalledWith('v1')
