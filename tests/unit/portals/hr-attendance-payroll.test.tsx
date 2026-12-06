@@ -19,6 +19,8 @@ const h = vi.hoisted(() => ({ gate: null as unknown, candidates: undefined as Ar
   adjust: vi.fn(async () => undefined), approve: vi.fn(async () => undefined), evaluateMonth: vi.fn(async () => 30), setSalary: vi.fn(async () => undefined), update: vi.fn(async () => undefined),
 }))
 const mut = (fn: (...a: never[]) => Promise<unknown>) => ({ mutate: (v: never) => void fn(v), mutateAsync: fn, isPending: false })
+/** الحمولة التي وصلت لآخر نداء حفظ (h.update غير مُنمَّط المعاملات) */
+const lastPatch = () => (h.update.mock.calls[0] as unknown as [{ patch: Record<string, unknown> }])[0].patch
 
 vi.mock('@features/branches', () => ({ useBranches: () => ({ data: [{ id: 'b1', name: 'فرع بغداد' }] }) }))
 vi.mock('@features/departments', () => ({ useDepartments: () => ({ data: [{ id: 'd1', name: 'النقل', parent_id: null }, { id: 'd2', name: 'الورشة', parent_id: 'd1' }] }) }))
@@ -149,6 +151,54 @@ describe('HR — بيانات الموظفين', () => {
     fireEvent.click(screen.getByTestId('edit-save'))
     await waitFor(() => expect(h.update).toHaveBeenCalledWith({ id: 'e1', patch: { job_title_id: 't1' } }))
   })
+  it('20261205000200: الحفظ لا يرسل حقولاً غير متغيّرة ولا يفرّغ الأعمدة الإلزامية', async () => {
+    // الجذر: كان `save` يرسل كل مفتاح في `p` بقيمة null للحقول الفارغة،
+    // والخادم يكتب NULL فوق الحقل ⇒ عمود hire_date NOT NULL يرفض الطلب كله
+    // ⇒ «لم يُحفظ شيء». الاختبار يضمن أن الحمولة تحتوي المتغيّر فقط.
+    h.employees = [{ ...emp, hire_date: '2026-11-11', phone: '07701112223', mother_name: null }]
+    render(<MemoryRouter initialEntries={['/hr/employees/e1']}><Routes><Route path="/hr/employees/:employeeId" element={<EmployeeDetail />} /></Routes></MemoryRouter>)
+    fireEvent.click(screen.getByTestId('edit-toggle'))
+    // المحاكاة الحقيقية للعطب: المستخدم يفتح «تاريخ المباشرة» فيُفرَّغ الحقل ('' )،
+    // ويعدّل الهاتف. النسخة المعطوبة كانت تُرسل { hire_date: null } فيرفض الخادم الطلب كله.
+    fireEvent.change(screen.getByTestId('inp-hire_date'), { target: { value: '' } })
+    fireEvent.change(screen.getByTestId('inp-phone'), { target: { value: '07909998877' } })
+    fireEvent.click(screen.getByTestId('edit-save'))
+    await waitFor(() => expect(h.update).toHaveBeenCalledTimes(1))
+    const patch = lastPatch()
+    // الهاتف فقط — تاريخ المباشرة غير الإلزامي لم يُرسَل لأنه إلزامي ولا يُمسَح
+    expect(patch).toEqual({ phone: '07909998877' })
+    expect(Object.keys(patch)).not.toContain('hire_date')
+  })
+
+  it('20261205000200: تعديل تاريخ المباشرة عمداً لا يزال يُرسَل ويُحفظ', async () => {
+    h.employees = [{ ...emp, hire_date: '2026-11-11' }]
+    render(<MemoryRouter initialEntries={['/hr/employees/e1']}><Routes><Route path="/hr/employees/:employeeId" element={<EmployeeDetail />} /></Routes></MemoryRouter>)
+    fireEvent.click(screen.getByTestId('edit-toggle'))
+    fireEvent.change(screen.getByTestId('inp-hire_date'), { target: { value: '2026-11-15' } })
+    fireEvent.click(screen.getByTestId('edit-save'))
+    await waitFor(() => expect(h.update).toHaveBeenCalledTimes(1))
+    expect(lastPatch()).toEqual({ hire_date: '2026-11-15' })
+  })
+
+  it('20261205000200: الحفظ بلا أي تغيير لا يرسل طلباً أصلاً', async () => {
+    h.employees = [{ ...emp, hire_date: '2026-11-11' }]
+    render(<MemoryRouter initialEntries={['/hr/employees/e1']}><Routes><Route path="/hr/employees/:employeeId" element={<EmployeeDetail />} /></Routes></MemoryRouter>)
+    fireEvent.click(screen.getByTestId('edit-toggle'))
+    fireEvent.click(screen.getByTestId('edit-save'))
+    await waitFor(() => expect(screen.getByTestId('edit-toggle')).toBeInTheDocument())
+    expect(h.update).not.toHaveBeenCalled()
+  })
+
+  it('20261205000200: مسح حقل غير إلزامي يبقى ممكناً (يُرسَل null عمداً)', async () => {
+    h.employees = [{ ...emp, hire_date: '2026-11-11', phone: '07701112223' }]
+    render(<MemoryRouter initialEntries={['/hr/employees/e1']}><Routes><Route path="/hr/employees/:employeeId" element={<EmployeeDetail />} /></Routes></MemoryRouter>)
+    fireEvent.click(screen.getByTestId('edit-toggle'))
+    fireEvent.change(screen.getByTestId('inp-phone'), { target: { value: '' } })
+    fireEvent.click(screen.getByTestId('edit-save'))
+    await waitFor(() => expect(h.update).toHaveBeenCalledTimes(1))
+    expect(lastPatch()).toEqual({ phone: null })
+  })
+
   it('00153: قائمة الموظفين تُعلّم «بلا مسمى» وتُظهر شارة السائق', () => {
     h.employees = [{ ...emp, job_title: null }, { ...emp, id: 'e2', employee_number: 'E200', full_name: 'حسن', job_title: 'سائق كابسة', is_driver: true }]
     render(<MemoryRouter><EmployeesList /></MemoryRouter>)

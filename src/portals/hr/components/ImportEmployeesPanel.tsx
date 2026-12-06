@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react'
 import { useBranches } from '@features/branches'
 import { useDepartments } from '@features/departments'
-import { useHrEmployees, useHrShifts, useImportEmployees } from '@features/hr'
+import { useHrEmployees, useHrJobTitles, useHrShifts, useImportEmployees } from '@features/hr'
 import type { ImportEmployeeRow, ImportResult } from '@features/hr'
 import { assignEmployeeNumbers, buildImportTemplate, downloadWorkbook, exportToExcel, IMPORT_COLUMNS, importReportSpec, parseImportFile } from '@features/hr/lib/hrExcel'
 import type { ParsedImport } from '@features/hr/lib/hrExcel'
@@ -17,6 +17,7 @@ export function ImportEmployeesPanel() {
   const { data: departments = [] } = useDepartments()
   const { data: branches = [] } = useBranches()
   const { data: shifts = [] } = useHrShifts()
+  const { data: jobTitles = [] } = useHrJobTitles()
   const { data: existing = [] } = useHrEmployees({})
   const importMut = useImportEmployees()
   const [rows, setRows] = useState<ImportEmployeeRow[]>([])
@@ -28,7 +29,16 @@ export function ImportEmployeesPanel() {
   const [err, setErr] = useState<string | null>(null)
 
   const downloadTemplate = async () => {
-    const wb = await buildImportTemplate({ departments: departments.map((d) => d.name), branches: branches.map((b) => b.name), shifts: shifts.map((s) => s.name) })
+    // المسمّيات الوظيفية تُملأ منفصلة: الاسم الواحد يتكرر في أقسام مختلفة، والقالب
+    // يعرض كل مسمى مع قسمه الأب كي يكتب المستخدم الاختيار الصحيح.
+    // departments تُفلتر إلى الأقسام الحقيقية فقط — المسمّيات ليست أقساماً، والخادم
+    // يرفضها بـHR_IMPORT_DEPT_UNKNOWN (18 مسمى من 28 صفاً في الهيكل الحالي).
+    const wb = await buildImportTemplate({
+      departments: departments.filter((d) => !d.is_job_title).map((d) => d.name),
+      branches: branches.map((b) => b.name),
+      shifts: shifts.map((s) => s.name),
+      jobTitles: jobTitles.map((t) => ({ name: t.name, parent: t.department_name })),
+    })
     await downloadWorkbook(wb, 'قالب-استيراد-الموظفين.xlsx')
   }
   const runCheck = async (parsed: ParsedImport, fileName: string, pfx: string) => {
@@ -70,10 +80,10 @@ export function ImportEmployeesPanel() {
   return (
     <section className="space-y-4" data-testid="import-panel">
       <div className="grid gap-3 sm:grid-cols-3">
-        <Step n={1} title="نزّل القالب" desc="ملف Excel بالأعمدة الرسمية وورقة قيم مرجعية (الأقسام/الفروع/الشفتات الحالية).">
+        <Step n={1} title="نزّل القالب" desc="ملف Excel بأربع أوراق: البيانات (بقوائم منسدلة) · دليل التعبئة · المسميات الوظيفية · القيم المرجعية.">
           <Button size="sm" variant="secondary" onClick={() => void downloadTemplate()} data-testid="imp-template">تنزيل القالب</Button>
         </Step>
-        <Step n={2} title="ارفع الملف" desc="القالب أو أي ملف Excel فيه عمود «الاسم» — تُسحب الأعمدة الموجودة فقط، والناقص أو الفارغ ليس مشكلة. لا يُدخل شيء حتى تؤكد.">
+        <Step n={2} title="ارفع الملف" desc="القالب أو أي ملف Excel فيه عمود «الاسم». تُسحب الأعمدة الموجودة فقط؛ الناقص أو الفارغ ليس مشكلة. لا يُدخل شيء حتى تؤكد.">
           <label className={clsx('inline-block cursor-pointer rounded-xl bg-brand-600 px-3 py-2 text-xs font-bold text-white', busy && 'opacity-50')}>
             {busy ? 'جارٍ التحليل…' : 'اختيار ملف Excel'}<input type="file" accept=".xlsx" className="hidden" onChange={(e) => void onFile(e)} disabled={busy} data-testid="imp-file" />
           </label>
@@ -91,7 +101,7 @@ export function ImportEmployeesPanel() {
         <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3 text-xs shadow-sm" data-testid="imp-mapping">
           <p className="font-bold">قراءة الملف «{parseInfo.fileName}» — صف الرؤوس: {parseInfo.headerRow} · أعمدة متعرَّف عليها: {parseInfo.mapped.length} من {IMPORT_COLUMNS.length}{parseInfo.skippedEmpty > 0 && <span className="text-slate-500"> · تُجوهل {parseInfo.skippedEmpty} صفاً بلا اسم</span>}</p>
           <div className="flex flex-wrap gap-1">
-            {IMPORT_COLUMNS.map((c) => { const m = parseInfo.mapped.find((x) => x.key === c.key); return <span key={c.key} className={clsx('rounded-full px-2 py-0.5', m ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-400')} title={m ? `من عمود «${m.header}»` : 'غير موجود في الملف — سيُترك فارغاً'} data-testid={`imp-map-${c.key}`} data-mapped={String(!!m)}>{c.header}</span> })}
+            {IMPORT_COLUMNS.map((c) => { const m = parseInfo.mapped.find((x) => x.key === c.key); return <span key={c.key} className={clsx('rounded-full px-2 py-0.5', m ? 'bg-emerald-50 text-emerald-700' : c.required ? 'bg-red-50 text-red-600' : 'bg-slate-100 text-slate-400')} title={m ? `من عمود «${m.header}»` : c.required ? 'عمود إلزامي مفقود' : 'غير موجود في الملف — سيُترك فارغاً'} data-testid={`imp-map-${c.key}`} data-mapped={String(!!m)}>{c.header}{c.required && !m ? ' (مفقود)' : ''}</span> })}
           </div>
           {parseInfo.unknownHeaders.length > 0 && <p className="text-amber-700" data-testid="imp-unknown">أعمدة لم أتعرف عليها وتُجوهلت: {parseInfo.unknownHeaders.join('، ')}</p>}
           {!parseInfo.hasEmployeeNumber && (

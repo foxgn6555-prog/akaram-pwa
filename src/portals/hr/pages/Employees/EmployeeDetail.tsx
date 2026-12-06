@@ -118,6 +118,14 @@ function ManagerPicker({ employeeId, value, currentName, onChange }: { employeeI
 
 // ── البيانات ──
 type Full = NonNullable<ReturnType<typeof useHrEmployee>['data']>
+
+/**
+ * 20261205000200: الأعمدة الأربعة NOT NULL في `public.employees` والمسموح
+ * تعديلها من هذه الشاشة. الفراغ فيها لا يعني «امسح» بل «اتركه كما هو» —
+ * ووإلا رفضت قاعدة البيانات الطلب كله (وهو ما حدث: hire_date = null).
+ */
+const NON_NULLABLE = new Set<string>(['full_name', 'hire_date', 'contract_type', 'employment_status'])
+
 function DataTab({ e }: { e: Full }) {
   const [editing, setEditing] = useState(false)
   const [p, setP] = useState<Record<string, string>>({})
@@ -128,7 +136,18 @@ function DataTab({ e }: { e: Full }) {
   const val = (k: keyof Full) => (p[k as string] ?? (e[k] as string | null) ?? '')
   const set = (k: string, v: string) => setP((s) => ({ ...s, [k]: v }))
   const save = async () => {
-    const patch = Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v === '' ? null : v]))
+    // 20261205000200: لا نرسل إلا الحقول التي **تغيّرت فعلاً**.
+    // قبل الإصلاح كان يُرسَل كل مفتاح في `p` ولو بقيمة null، والخادم يكتب NULL
+    // فوق العمود ⇒ عمود NOT NULL يرفض الطلب كله ⇒ «لم يُحفظ شيء» بلا سبب واضح.
+    // وقاعدة ثانية: الحقول غير القابلة للتفريغ لا تُرسَل فارغة أبداً.
+    const patch: Record<string, string | null> = {}
+    for (const [k, v] of Object.entries(p)) {
+      const before = (e[k as keyof Full] as string | null) ?? ''
+      if (v === before) continue                       // لم يتغيّر — لا ترسله
+      if (v === '' && NON_NULLABLE.has(k)) continue    // لا تمسح عموداً إلزامياً
+      patch[k] = v === '' ? null : v                    // الحقول الأخرى تُمسَح بـnull عمداً
+    }
+    if (Object.keys(patch).length === 0) { setEditing(false); setP({}); return }
     await update.mutateAsync({ id: e.id, patch }); setEditing(false); setP({})
   }
   const rows: Array<[string, keyof Full, 'text' | 'date' | 'select-dept' | 'select-branch' | 'select-title' | 'select-gender' | 'select-marital' | 'select-manager' | 'select-contract' | 'select-status' | 'readonly']> = [

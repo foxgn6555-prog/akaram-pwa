@@ -156,55 +156,259 @@ export async function buildEmployeeProfileWorkbook(e: HrEmployeeFull, assignment
 }
 
 // ─── قالب الاستيراد وتحليله ───
-export const IMPORT_COLUMNS: Array<{ key: keyof ImportEmployeeRow; header: string; required?: boolean; hint: string; width?: number }> = [
-  { key: 'employee_number', header: 'الرقم الوظيفي', required: true, hint: 'فريد', width: 13 },
-  { key: 'full_name', header: 'الاسم الرباعي', required: true, hint: 'الاسم الكامل', width: 28 },
-  { key: 'department', header: 'القسم', hint: 'اسم القسم أو رمزه كما في الهيكل التنظيمي', width: 18 },
-  { key: 'branch', header: 'الفرع', hint: 'اسم الفرع أو رمزه', width: 16 },
-  { key: 'shift', header: 'الشفت', hint: 'اسم الشفت كما في قوالب الشفتات', width: 12 },
-  { key: 'contract_type', header: 'نوع التعاقد', hint: 'شهري أو يومي', width: 11 },
-  { key: 'hire_date', header: 'تاريخ المباشرة', hint: 'YYYY-MM-DD', width: 13 },
-  { key: 'job_title', header: 'العنوان الوظيفي', hint: 'كما هو معرَّف في الهيكل التنظيمي (اسم المسمى أو رمزه)', width: 16 },
-  { key: 'biometric_pin', header: 'رقم البصمة', hint: 'PIN جهاز البصمة (فريد)', width: 10 },
-  { key: 'phone', header: 'الهاتف', hint: '', width: 13 },
-  { key: 'phone2', header: 'هاتف 2', hint: '', width: 13 },
-  { key: 'mother_name', header: 'اسم الأم', hint: '', width: 16 },
-  { key: 'gender', header: 'الجنس', hint: 'ذكر أو أنثى', width: 8 },
-  { key: 'birth_date', header: 'تاريخ الولادة', hint: 'YYYY-MM-DD', width: 12 },
-  { key: 'birth_place', header: 'محل الولادة', hint: '', width: 12 },
-  { key: 'marital_status', header: 'الحالة الاجتماعية', hint: 'أعزب / متزوج / مطلق / أرمل', width: 12 },
-  { key: 'education', header: 'التحصيل الدراسي', hint: '', width: 14 },
-  { key: 'national_id_number', header: 'البطاقة الموحدة', hint: 'فريد', width: 15 },
-  { key: 'residence_card_number', header: 'بطاقة السكن', hint: '', width: 13 },
-  { key: 'governorate', header: 'المحافظة', hint: '', width: 11 },
-  { key: 'address', header: 'العنوان', hint: '', width: 24 },
-  { key: 'emergency_contact_name', header: 'قريب الطوارئ', hint: '', width: 16 },
-  { key: 'emergency_contact_phone', header: 'هاتف الطوارئ', hint: '', width: 13 },
-  { key: 'blood_type', header: 'فصيلة الدم', hint: 'A+ O- ...', width: 8 },
-  { key: 'email', header: 'البريد', hint: '', width: 20 },
+export const IMPORT_COLUMNS: Array<{ key: keyof ImportEmployeeRow; header: string; required?: boolean; hint: string; width?: number; note?: string; choices?: 'departments' | 'branches' | 'shifts' | 'jobTitles' | 'contract' | 'gender' | 'marital' | 'blood' }> = [
+  // الرقم الوظيفي ليس إلزامياً في الواقع: الخادم يولّده تلقائياً إن تُرك فارغاً.
+  // كان معلَّماً بالأحمر كإلزامي ⇒ المستخدم يظن أن القالب لا يعمل بلا هذا العمود.
+  { key: 'employee_number', header: 'الرقم الوظيفي', hint: 'اتركه فارغاً ليُولَّد', width: 14, note: 'اختياري. اتركه فارغاً وسيُولَّد تلقائياً (EMP-0001، EMP-0002…). إن كتبته يجب أن يكون فريداً.', choices: undefined },
+  { key: 'full_name', header: 'الاسم الرباعي', required: true, hint: 'الاسم الكامل', width: 28, note: 'إلزامي. اسم الموظف رباعياً كما في هويته.' },
+  { key: 'department', header: 'القسم', hint: 'اختر من القائمة', width: 20, note: 'اختر من القائمة المنسدلة. لا تكتب مسمّى وظيفياً هنا — المسمّى له عموده الخاص.', choices: 'departments' },
+  { key: 'branch', header: 'الفرع', hint: 'اختر من القائمة', width: 16, note: 'اختر من القائمة المنسدلة.', choices: 'branches' },
+  { key: 'shift', header: 'الشفت', hint: 'اختر من القائمة', width: 14, note: 'اختر من القائمة المنسدلة.', choices: 'shifts' },
+  { key: 'contract_type', header: 'نوع التعاقد', hint: 'شهري / يومي', width: 12, note: 'شهري أو يومي. افتراضياً شهري.', choices: 'contract' },
+  { key: 'job_title', header: 'العنوان الوظيفي', hint: 'اختر من القائمة', width: 24, note: 'اختر من القائمة المنسدلة. إن تكرر الاسم في أكثر من قسم فاختر الصيغة «المسمى — القسم».', choices: 'jobTitles' },
+  { key: 'hire_date', header: 'تاريخ المباشرة', hint: 'سنة-شهر-يوم', width: 14, note: 'تاريخ أول يوم عمل. الصيغة: 2026-03-05. يقبل أيضاً 5/3/2026.' },
+  { key: 'biometric_pin', header: 'رقم البصمة', hint: 'اختياري', width: 12, note: 'رقم البصمة في جهاز الحضور. فريد — لا يتكرر بين موظفين.' },
+  { key: 'phone', header: 'الهاتف', hint: '07XXXXXXXXX', width: 14, note: 'رقم الموبايل.' },
+  { key: 'phone2', header: 'هاتف 2', hint: 'اختياري', width: 14 },
+  { key: 'mother_name', header: 'اسم الأم', hint: '', width: 18 },
+  { key: 'gender', header: 'الجنس', hint: 'ذكر / أنثى', width: 10, note: 'ذكر أو أنثى.', choices: 'gender' },
+  { key: 'birth_date', header: 'تاريخ الولادة', hint: 'سنة-شهر-يوم', width: 14, note: 'الصيغة: 1990-01-15.' },
+  { key: 'birth_place', header: 'محل الولادة', hint: '', width: 14 },
+  { key: 'marital_status', header: 'الحالة الاجتماعية', hint: 'اختر', width: 15, note: 'أعزب / متزوج / مطلق / أرمل.', choices: 'marital' },
+  { key: 'education', header: 'التحصيل الدراسي', hint: '', width: 16 },
+  { key: 'national_id_number', header: 'البطاقة الموحدة', hint: 'اختياري', width: 16, note: 'رقم البطاقة الوطنية الموحدة. فريد.' },
+  { key: 'residence_card_number', header: 'بطاقة السكن', hint: '', width: 15 },
+  { key: 'governorate', header: 'المحافظة', hint: '', width: 13 },
+  { key: 'address', header: 'العنوان', hint: '', width: 26 },
+  { key: 'emergency_contact_name', header: 'قريب الطوارئ', hint: '', width: 18 },
+  { key: 'emergency_contact_phone', header: 'هاتف الطوارئ', hint: '', width: 15 },
+  { key: 'blood_type', header: 'فصيلة الدم', hint: 'A+ O- …', width: 11, note: 'مثل A+ أو O- أو B+ أو AB+.', choices: 'blood' },
+  { key: 'email', header: 'البريد', hint: 'اختياري', width: 22 },
 ]
 const CONTRACT_IN_RAW: Record<string, 'monthly' | 'daily'> = { شهري: 'monthly', شهريه: 'monthly', راتب: 'monthly', 'راتب شهري': 'monthly', يومي: 'daily', يوميه: 'daily', 'اجر يومي': 'daily', 'أجر يومي': 'daily', اجور: 'daily', 'اجر': 'daily', monthly: 'monthly', daily: 'daily' }
 const GENDER_IN_RAW: Record<string, 'male' | 'female'> = { ذكر: 'male', رجل: 'male', م: 'male', انثي: 'female', انثى: 'female', أنثى: 'female', امراه: 'female', ف: 'female', male: 'male', female: 'female', m: 'male', f: 'female' }
 const MARITAL_IN_RAW: Record<string, string> = { اعزب: 'single', أعزب: 'single', عزباء: 'single', 'اعزب/عزباء': 'single', متزوج: 'married', متزوجه: 'married', متزوجة: 'married', 'متزوج/ه': 'married', مطلق: 'divorced', مطلقه: 'divorced', مطلقة: 'divorced', 'مطلق/ه': 'divorced', ارمل: 'widowed', أرمل: 'widowed', ارمله: 'widowed', أرملة: 'widowed', 'ارمل/ه': 'widowed', single: 'single', married: 'married', divorced: 'divorced', widowed: 'widowed' }
 
-export async function buildImportTemplate(ctx: { departments: string[]; branches: string[]; shifts: string[] }) {
+/**
+ * علامة صف المثال في القالب.
+ * (حادثة 2026-09-26: E-1001 «أحمد علي حسن محمد» أُنشئ لأن القالب حُمّل بلا تعبئة
+ * فاستُورد صف المثال كموظف حقيقي.) العلامة باقية كحزام أمان: أي خلية تحملها يجعل
+ * الصف يُتجاهل بصمت — فلا يمكن أن يتسرّب صف المثال إلى البيانات.
+ */
+export const SAMPLE_MARKER = '#مثال#'
+/** صفوف العلامة تُتجاهل بصمت عند التحليل */
+const isSampleRow = (rec: Record<string, string>): boolean =>
+  Object.values(rec).some((v) => v.trim() === SAMPLE_MARKER)
+
+export interface ImportTemplateContext {
+  /** أسماء الأقسام الحقيقية (بلا المسمّيات الوظيفية) */
+  departments: string[]
+  branches: string[]
+  shifts: string[]
+  /** المسمّيات الوظيفية، كل واحدة مع قسمها الأب — للاختيار الصحيح عند تكرار الاسم */
+  jobTitles?: Array<{ name: string; parent: string | null }>
+}
+
+/**
+ * واجهة القوائم المنسدلة. exceljs تنفّذ `worksheet.dataValidations` وقت التشغيل
+ * (lib/doc/worksheet.js:111) لكن تعريفات الأنواع في 4.4.0 لا تُصرّح بها ⇒ نُعرّف
+ * الشكل الذي نستخدمه فقط، بدل `any` (rules: لا any بلا سبب).
+ */
+interface ListValidationOptions {
+  type: 'list'
+  allowBlank: boolean
+  formulae: string[]
+  showErrorMessage: boolean
+  errorStyle: 'warning'
+  errorTitle: string
+  error: string
+  showInputMessage: boolean
+}
+interface WorksheetWithValidations { dataValidations: { add: (range: string, opts: ListValidationOptions) => void } }
+
+/** حرف العمود (1 ⇒ A) لبناء مراجع القوائم المنسدلة */
+const colLetter = (n: number): string => {
+  let s = ''; let x = n
+  while (x > 0) { const m = (x - 1) % 26; s = String.fromCharCode(65 + m) + s; x = Math.floor((x - 1) / 26) }
+  return s
+}
+
+/** مرجع نطاق في ورقة أخرى، مع تهريب الاسم لو فيه مسافة */
+const rangeRef = (sheet: string, col: number, count: number): string => {
+  const c = colLetter(col)
+  return `'${sheet}'!$${c}$2:$${c}$${Math.max(count + 1, 2)}`
+}
+
+/**
+ * قالب استيراد الموظفين.
+ *
+ * البنية (بعد مراجعة ٢٠٢٦-١٢-٠٥):
+ *   ورقة ① «الموظفون»: صف الرؤوس + صف تلميحات قصيرة + **بيانات فارغة تبدأ من الصف ٣**
+ *            مع قوائم منسدلة على الأعمدة المرجعية (القسم/الفرع/الشفت/المسمى/الجنس/…).
+ *   ورقة ② «دليل التعبئة»: مثال واحد موسوم + شرح كل عمود كاملاً (التلميحات في صف
+ *            واحد تُقتطع في الخلية، فلا تصلح للشرح الطويل).
+ *   ورقة ③ «المسميات الوظيفية»: كل مسمى مع قسمه الأب والصيغة الصحيحة للكتابة.
+ *   ورقة ④ «القيم المرجعية»: مصادر القوائم المنسدلة.
+ *
+ * لماذا لا يوجد صف مثال في ورقة البيانات: المستخدم كان يكتب موظفاً حقيقياً في صف
+ * المثال ويترك خلايا العلامة (`#مثال#`) كما هي ⇒ الصف يُتجاهل بصمت ويضيع الموظف.
+ * الآن ورقة البيانات نظيفة تماماً، ومثال الشرح في ورقة منفصلة لا يقرأها المحلّل.
+ */
+export async function buildImportTemplate(ctx: ImportTemplateContext) {
   const ExcelJS = await import('exceljs')
   const wb = new ExcelJS.Workbook(); wb.creator = 'شركة جزيرة الأكارم — الموارد البشرية'
-  const ws = wb.addWorksheet('الموظفون', { views: [{ rightToLeft: true, state: 'frozen', ySplit: 2 }] })
+
+  const REF = 'القيم المرجعية'
+  const TITLES = 'المسميات الوظيفية'
+  const GUIDE = 'دليل التعبئة'
+  const DATA = 'الموظفون'
+
+  // مصادر القوائم المنسدلة — تُستخدم في التحقق وفي ورقة «القيم المرجعية»
+  // `clean` ضرورية: القاعدة تحتوي اسماً بمسافة زائدة ('الشركة ') كان يُنسخ في القوائم
+  // ويُرفض عند الاستيراد لأن المطابقة على المدخل تُTrim ولا تُطابق القيمة الفارغة الطرف.
+  const clean = (xs: string[]) => [...new Set(xs.map((x) => x.trim().replace(/\s+/g, ' ')).filter(Boolean))]
+  const lists: Array<string[]> = [
+    clean(ctx.departments),
+    clean(ctx.branches),
+    clean(ctx.shifts),
+    ['شهري', 'يومي'],
+    ['ذكر', 'أنثى'],
+    ['أعزب', 'متزوج', 'مطلق', 'أرمل'],
+    ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'],
+  ]
+
+  const titles = (ctx.jobTitles ?? []).map((t) => ({ name: t.name.trim(), parent: t.parent?.trim() ?? null }))
+  // عند تكرار اسم المسمى نطلب كتابته «المسمى — القسم» لنزيل الالتباس
+  const titleChoices = titles.map((t) => (titles.filter((x) => x.name === t.name).length > 1 ? `${t.name} — ${t.parent ?? ''}` : t.name))
+
+  // ─── ورقة ③ المسمّيات الوظيفية ───
+  const ttl = wb.addWorksheet(TITLES, { views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }] })
+  ttl.addRow(['المسمى الوظيفي', 'القسم التابع له', 'اكتب هذا في عمود «العنوان الوظيفي»'])
+  ttl.getRow(1).eachCell((c) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEAD_FILL } }; c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.alignment = { horizontal: 'center' } })
+  if (titles.length === 0) {
+    ttl.addRow(['— لا مسمّيات معرَّفة بعد —', 'عرّفها من الهيكل التنظيمي', ''])
+  } else {
+    titles.forEach((t, i) => ttl.addRow([t.name, t.parent ?? '—', titleChoices[i]]))
+  }
+  ;[28, 26, 38].forEach((w, i) => { ttl.getColumn(i + 1).width = w })
+
+  // ─── ورقة ① الموظفون: رؤوس + تلميحات + بيانات فارغة + قوائم منسدلة ───
+  const ws = wb.addWorksheet(DATA, { views: [{ rightToLeft: true, state: 'frozen', ySplit: 2 }] })
   const head = ws.addRow(IMPORT_COLUMNS.map((c) => c.header + (c.required ? ' *' : '')))
-  head.eachCell((c, i) => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: IMPORT_COLUMNS[i - 1]?.required ? 'FFB91C1C' : HEAD_FILL } }; c.alignment = { horizontal: 'center' }; c.border = thin() })
-  const hints = ws.addRow(IMPORT_COLUMNS.map((c) => c.hint)); hints.eachCell((c) => { c.font = { italic: true, size: 9, color: { argb: 'FF64748B' } } })
+  head.eachCell((c, i) => {
+    const required = IMPORT_COLUMNS[i - 1]?.required
+    c.font = { bold: true, color: { argb: 'FFFFFFFF' } }
+    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: required ? 'FFB91C1C' : HEAD_FILL } }
+    c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; c.border = thin()
+  })
+  head.height = 34
+  const hints = ws.addRow(IMPORT_COLUMNS.map((c) => c.hint))
+  hints.eachCell((c) => {
+    c.font = { italic: true, size: 9, color: { argb: 'FF64748B' } }
+    c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }
+  })
+  hints.height = 26
   IMPORT_COLUMNS.forEach((c, i) => { ws.getColumn(i + 1).width = c.width ?? 14 })
-  const ex = ws.addRow(['E-1001', 'أحمد علي حسن محمد', ctx.departments[0] ?? '', ctx.branches[0] ?? '', ctx.shifts[0] ?? '', 'شهري', '2026-01-15', 'سائق', '1001', '07701234567', '', 'فاطمة', 'ذكر', '1990-05-01', 'بغداد', 'متزوج', 'إعدادية', '199012345678', '', 'بغداد', 'الكرادة', 'محمد', '07709876543', 'O+', ''])
-  ex.eachCell((c) => { c.font = { color: { argb: 'FF94A3B8' } } })
-  const ref = wb.addWorksheet('القيم المرجعية', { views: [{ rightToLeft: true }] })
-  ref.addRow(['الأقسام', 'الفروع', 'الشفتات', 'نوع التعاقد', 'الجنس', 'الحالة الاجتماعية']).font = { bold: true }
-  const max = Math.max(ctx.departments.length, ctx.branches.length, ctx.shifts.length, 4)
-  for (let i = 0; i < max; i++) ref.addRow([ctx.departments[i] ?? '', ctx.branches[i] ?? '', ctx.shifts[i] ?? '', ['شهري', 'يومي'][i] ?? '', ['ذكر', 'أنثى'][i] ?? '', ['أعزب', 'متزوج', 'مطلق', 'أرمل'][i] ?? ''])
-  ;[22, 18, 14, 12, 10, 16].forEach((w, i) => { ref.getColumn(i + 1).width = w })
+  ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: IMPORT_COLUMNS.length } }
+
+  // القوائم المنسدلة: تمنع الخطأ الإملائي الذي يرفض الصف على الخادم
+  const LAST_ROW = 1001
+  IMPORT_COLUMNS.forEach((col, i) => {
+    if (!col.choices) return
+    let formulae: string[]
+    if (col.choices === 'departments') formulae = [rangeRef(REF, 1, lists[0]!.length)]
+    else if (col.choices === 'branches') formulae = [rangeRef(REF, 2, lists[1]!.length)]
+    else if (col.choices === 'shifts') formulae = [rangeRef(REF, 3, lists[2]!.length)]
+    else if (col.choices === 'contract') formulae = [rangeRef(REF, 4, 2)]
+    else if (col.choices === 'gender') formulae = [rangeRef(REF, 5, 2)]
+    else if (col.choices === 'marital') formulae = [rangeRef(REF, 6, 4)]
+    else if (col.choices === 'blood') formulae = [rangeRef(REF, 7, 8)]
+    else formulae = [rangeRef(TITLES, 3, Math.max(titleChoices.length, 1))]
+    ;(ws as unknown as WorksheetWithValidations).dataValidations.add(`${colLetter(i + 1)}3:${colLetter(i + 1)}${LAST_ROW}`, {
+      type: 'list', allowBlank: true, formulae,
+      showErrorMessage: true, errorStyle: 'warning',
+      errorTitle: 'قيمة غير موجودة في القوائم',
+      error: 'هذه القيمة غير موجودة في ورقة «القيم المرجعية». الأفضل أن تختار من القائمة لتجنّب رفض الصف.',
+      showInputMessage: false,
+    })
+  })
+  // ملاحظة: لا نضبط ارتفاع ٢٠٠ صف — إنشاء الصفوف فارغةً يجعل rowCount=200 ويلخبط
+  // كشف نهاية الجدول. المستخدم يكتب في الصف ٣ فتمدّده Excel تلقائياً.
+
+  // ─── ورقة ② دليل التعبئة ───
+  const g = wb.addWorksheet(GUIDE, { views: [{ rightToLeft: true }] })
+  g.getColumn(1).width = 26; g.getColumn(2).width = 70
+  const title = g.addRow(['دليل تعبئة قالب استيراد الموظفين'])
+  title.font = { bold: true, size: 14, color: { argb: 'FFFFFFFF' } }
+  title.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } }
+  g.mergeCells(title.number, 1, title.number, 2)
+  title.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' }; title.height = 28
+
+  const steps: Array<[string, string]> = [
+    ['① املأ ورقة «الموظفون»', 'اكتب كل موظف في صف مستقل يبدأ من الصف ٣. الصف ١ رؤوس الأعمدة والصف ٢ تلميحات قصيرة — لا تكتب فيهما.'],
+    ['② الأعمدة الحمراء فقط إلزامية', 'الاسم الرباعي فقط لا بد منه. الباقي اختياري: إن تركته فارغاً يُحفظ الموظف بلا هذه البيانات، ويمكن إكمالها لاحقاً من ملف الموظف.'],
+    ['③ الرقم الوظيفي اختياري', 'إن تركته فارغاً يولّد النظام رقماً تلقائياً (EMP-0001، EMP-0002…). إن كتبت رقماً من عندك تأكد أنه غير مستخدم.'],
+    ['④ استخدم القوائم المنسدلة', 'القسم والفرع والشفت والمسمى الوظيفي والجنس والحالة الاجتماعية كلها قوائم. الكتابة اليدوية بخطأ إملائي تُرفض عند التحقق.'],
+    ['⑤ المسمى الوظيفي المتكرر', 'بعض المسمّيات موجودة في أكثر من قسم (مثل «عامل» و«متعهد»). في هذه الحالة اكتب الصيغة الظاهرة في ورقة «المسميات الوظيفية»: المسمى — القسم.'],
+    ['⑥ التاريخ', 'الصيغة المفضلة 2026-03-05. يقبل أيضاً 5/3/2026 و05-03-2026.'],
+    ['⑦ لا تكتب المسمّى في عمود القسم', 'عمود «القسم» للأقسام الحقيقية فقط. كتابة مسمّى وظيفي فيه تُرفض بـ«قسم غير معروف».'],
+    ['⑧ ماذا يحدث عند الرفع', 'لا يُحفظ شيء قبل أن تؤكد. يُعرض أولاً تحقق مسبق: صف صالح وصف مرفوض مع السبب. صحّح المرفوض وأعد الرفع، أو استورد الصالح فقط.'],
+    ['⑨ ملف الراتب', 'لكل موظف يُستورد يُنشأ ملف راتب بحالة «بانتظار المالية». الرواتب يعرّفها القسم المالي — القالب لا يحتوي أي عمود راتب.'],
+  ]
+  g.addRow([])
+  for (const [k, v] of steps) {
+    const r = g.addRow([k, v])
+    r.getCell(1).font = { bold: true, size: 11 }; r.getCell(2).alignment = { wrapText: true, vertical: 'top' }
+    r.height = 34
+  }
+  g.addRow([])
+  const exHead = g.addRow(['مثال على صف واحد (للتفسير فقط — لا تنسخه إلى ورقة البيانات)'])
+  g.mergeCells(exHead.number, 1, exHead.number, 2)
+  exHead.getCell(1).font = { bold: true, color: { argb: 'FFFFFFFF' } }
+  exHead.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEAD_FILL } }
+  // المثال يحمل SAMPLE_MARKER كي يُتجاهل لو نسخه المستخدم إلى ورقة البيانات
+  const example = ['EMP-0001', 'محمد علي حسين عبد', lists[0]![0] ?? '', lists[1]![0] ?? '', lists[2]![0] ?? '', 'شهري', '2026-01-15', titles[0] ? titleChoices[0] : '', SAMPLE_MARKER, '07701234567', '', 'فاطمة', 'ذكر', '1990-01-01', 'بغداد', 'متزوج', 'بكالوريوس', SAMPLE_MARKER, '', 'بغداد', 'الكرادة', 'علي', '07709876543', 'O+', '']
+  IMPORT_COLUMNS.forEach((c, i) => {
+    const r = g.addRow([`${c.header}${c.required ? ' *' : ''}`, c.note ?? (c.choices ? 'اختر من القائمة المنسدلة.' : 'اختياري.')])
+    r.getCell(1).font = { bold: true }
+    r.getCell(2).alignment = { wrapText: true, vertical: 'top' }
+    const sampleCell = r.getCell(3)
+    sampleCell.value = example[i] ?? ''
+    sampleCell.font = { italic: true, color: { argb: 'FF94A3B8' } }
+    sampleCell.alignment = { horizontal: 'right', wrapText: true }
+  })
+  g.getColumn(3).width = 22
+  const exNote = g.addRow(['', 'كل الخلايا التي فيها #مثال# تُتجاهل تلقائياً عند الرفع — لن تدخل موظفاً وهمياً.'])
+  exNote.getCell(2).font = { italic: true, size: 9, color: { argb: 'FF64748B' } }
+
+  // ─── ورقة ④ القيم المرجعية: مصدر القوائم المنسدلة (تُنشأ أخيراً كي تتقدّم ورقة البيانات) ───
+  const ref = wb.addWorksheet(REF, { views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }] })
+  ref.addRow(['الأقسام', 'الفروع', 'الشفتات', 'نوع التعاقد', 'الجنس', 'الحالة الاجتماعية', 'فصيلة الدم'])
+  ref.getRow(1).eachCell((c) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEAD_FILL } }; c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.alignment = { horizontal: 'center' } })
+  const maxRows = Math.max(...lists.map((l) => l.length), 1)
+  for (let i = 0; i < maxRows; i++) ref.addRow(lists.map((l) => l[i] ?? ''))
+  ;[24, 18, 16, 13, 10, 18, 12].forEach((w, i) => { ref.getColumn(i + 1).width = w })
+
+  // الترتيب النهائي للأوراق: البيانات أولاً (هي التي تُفتح عند التنزيل وتُعبّأ)،
+  // ثم الدليل، ثم المسمّيات والقيم المرجعية. الترتيب صريح هنا ولا يعتمد على ترتيب
+  // الإنشاء — لأن ورقة القيم المرجعية لا بد أن تُنشأ قبل القوائم المنسدلة.
+  // exceljs: الترتيب في الملف يُحدَّد بـ`orderNo` على كل ورقة (workbook.js:123 تُرتِّب به
+  // عند الكتابة)، لا بترتيب المصفوفة. الخاصية غير معرَّفة في أنواع 4.4.0 ⇒ واجهة صريحة.
+  wb.worksheets.forEach((sheet) => { (sheet as unknown as { orderNo: number }).orderNo = order(sheet.name) })
   return wb
 }
 
+/** ترتيب أوراق القالب */
+function order(name: string): number {
+  return ({ 'الموظفون': 0, 'دليل التعبئة': 1, 'المسميات الوظيفية': 2, 'القيم المرجعية': 3 } as Record<string, number>)[name] ?? 9
+}
+
+/**
+ * تطبيع نص حر (لا رأس عمود): يوحّد الهمزات والتاء المربوطة والياء ويضغط المسافات.
+ * القيم العربية في Excel تصل غالباً بمسافة زائدة أو همزة مختلفة ⇒ تطابق يفشل ظلماً
+ * (وُجد فرع اسمه «الشركة » بمسافة زائدة، فرفض الاستيراد كل صف يقول «الشركة»).
+ */
+export const normValue = (s: string) => s.replace(/[\u0610-\u061A\u064B-\u065F]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim().toLowerCase()
 const norm = (s: string) => s.replace(/\s*\*$/, '').replace(/[\u0610-\u061A\u064B-\u065F]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim().toLowerCase()
 /** مرادفات شائعة لرؤوس الأعمدة (بعد التطبيع) — تُقبل ملفات المستخدم وليس القالب فقط، وكذلك كشوف التصدير نفسها */
 const HEADER_SYNONYMS_RAW: Record<string, keyof ImportEmployeeRow> = {
@@ -283,15 +487,23 @@ export async function parseImportFile(file: Blob | ArrayBuffer | Uint8Array): Pr
   const wb = new ExcelJS.Workbook()
   const buf = file instanceof Blob ? await file.arrayBuffer() : file
   await wb.xlsx.load(buf as ArrayBuffer)
-  const ws = wb.worksheets.find((w) => w.rowCount > 0) ?? wb.worksheets[0]
   const base: ParsedImport = { rows: [], unknownHeaders: [], missingRequired: ['الاسم'], mapped: [], headerRow: 0, skippedEmpty: 0, hasEmployeeNumber: false, localErrors: [] }
-  if (!ws) return base
-  // ① اكتشاف صف الرؤوس: أول 15 صفاً، الصف الذي يطابق أكبر عدد من الرؤوس المعروفة (ويتضمن الاسم)
+  if (wb.worksheets.length === 0) return base
+  // ① اكتشاف ورقة البيانات وصف الرؤوس: نفحص **كل** الأوراق، في كل ورقة أول 15 صفاً،
+  // ونختار الصف الذي يطابق أكبر عدد من الرؤوس المعروفة (ويتضمن الاسم).
+  // فحص الورقة الأولى وحدها كان يخفق حين يسبق ورقة البيانات ورقة مرجعية (القالب
+  // الرسمي نفسه صار يبدأ بورقة «القيم المرجعية» كي تعمل القوائم المنسدلة).
+  // عند التعادل تُقدَّم ورقة البيانات المعروفة، ثم الورقة الأسبق.
+  let ws = wb.worksheets[0]!
   let best = { row: 0, score: 0, map: [] as Array<keyof ImportEmployeeRow | null>, headers: [] as string[] }
-  for (let rn = 1; rn <= Math.min(15, ws.rowCount); rn++) {
-    const row = ws.getRow(rn); const map: Array<keyof ImportEmployeeRow | null> = []; const headers: string[] = []; let score = 0
-    row.eachCell({ includeEmpty: true }, (c, col) => { const h = cellText(c.value); headers[col] = h; const k = matchHeader(h); map[col] = k; if (k) score++ })
-    if (score > best.score && map.includes('full_name')) best = { row: rn, score, map, headers }
+  for (const sheet of wb.worksheets) {
+    const preferred = sheet.name === 'الموظفون' || sheet.name.toLowerCase() === 'employees' ? 1 : 0
+    for (let rn = 1; rn <= Math.min(15, sheet.rowCount); rn++) {
+      const row = sheet.getRow(rn); const map: Array<keyof ImportEmployeeRow | null> = []; const headers: string[] = []; let score = 0
+      row.eachCell({ includeEmpty: true }, (c, col) => { const h = cellText(c.value); headers[col] = h; const k = matchHeader(h); map[col] = k; if (k) score++ })
+      if (score > best.score && map.includes('full_name')) { best = { row: rn, score, map, headers }; ws = sheet }
+      else if (score === best.score && score > 0 && preferred && ws.name !== 'الموظفون') { best = { row: rn, score, map, headers }; ws = sheet }
+    }
   }
   if (!best.row) return base
   const { map, headers } = best
@@ -310,6 +522,7 @@ export async function parseImportFile(file: Blob | ArrayBuffer | Uint8Array): Pr
     if (Object.keys(rec).length === 0) return
     const vals = Object.values(rec); if (vals.length >= 3 && new Set(vals).size === 1) return // صف مدمج (عنوان/تذييل) تتكرر قيمته في كل الخلايا
     if (rn === best.row + 1 && Object.entries(rec).every(([k, v]) => IMPORT_COLUMNS.find((c) => c.key === k)?.hint === v)) return // صف تلميحات القالب
+    if (isSampleRow(rec)) return // صف مثال القالب — ليس بيانات
     if (!rec.full_name) { skipped++; return }
     const errs: string[] = []
     if (rec.contract_type) { const v = CONTRACT_IN[norm(rec.contract_type)]; if (v) rec.contract_type = v; else errs.push('HR_CONTRACT_INVALID') }
