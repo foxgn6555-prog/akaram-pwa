@@ -1,7 +1,17 @@
 /** Excel الموارد البشرية: قالب الاستيراد ↔ التحليل (تطبيع القيم العربية)، أعمدة التصدير بلا رواتب، ترويسة وفلاتر */
 import { describe, expect, it } from 'vitest'
 import ExcelJS from 'exceljs'
+import type { Row } from 'exceljs'
 import { assignEmployeeNumbers, attendanceSpec, buildImportTemplate, buildWorkbook, EMPLOYEE_COLUMNS, EMPLOYEE_DEFAULT_COLUMNS, employeesSpec, IMPORT_COLUMNS, importReportSpec, leavesSpec, normalizeDate, normValue, parseImportFile, SAMPLE_MARKER } from '@features/hr/lib/hrExcel'
+
+/** يكتب القيم بأعمدتها الحقيقية (حسب رأس العمود) لا بترتيب مصفوفة يدوي */
+function setByKey(row: Row, values: Record<string, string>) {
+  for (const [key, v] of Object.entries(values)) {
+    const idx = IMPORT_COLUMNS.findIndex((c) => c.key === key)
+    if (idx < 0) throw new Error(`عمود غير معروف في الاختبار: ${key}`)
+    row.getCell(idx + 1).value = v
+  }
+}
 
 async function sheetBuffer(headers: string[], rows: unknown[][]) {
   const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('x')
@@ -10,43 +20,80 @@ async function sheetBuffer(headers: string[], rows: unknown[][]) {
 }
 
 describe('قالب الاستيراد', () => {
-  it('يحتوي كل الأعمدة الرسمية (الإلزامية بعلامة *) وورقة قيم مرجعية بالأقسام والفروع والشفتات', async () => {
+  it('يحتوي كل الأعمدة الرسمية، والرقم الوظيفي وحده غير إلزامي مع الاسم', async () => {
     const wb = await buildImportTemplate({ departments: ['النقل', 'الورشة'], branches: ['بغداد'], shifts: ['صباحي'] })
     const ws = wb.getWorksheet('الموظفون')!
     const headers = (ws.getRow(1).values as string[]).slice(1)
     expect(headers).toHaveLength(IMPORT_COLUMNS.length)
-    expect(headers[0]).toBe('الرقم الوظيفي *'); expect(headers[1]).toBe('الاسم الرباعي *')
+    // الرقم الوظيفي يولّده النظام ⇒ لا يُعلَّم إلزامياً (كان * ويوهم المستخدم بخلاف الواقع)
+    expect(headers[0]).toBe('الرقم الوظيفي')
+    expect(headers[1]).toBe('الاسم الرباعي *')
+    expect(headers.filter((h) => String(h).endsWith('*'))).toHaveLength(1)
     const ref = wb.getWorksheet('القيم المرجعية')!
     expect(ref.getRow(2).getCell(1).value).toBe('النقل'); expect(ref.getRow(3).getCell(1).value).toBe('الورشة'); expect(ref.getRow(2).getCell(3).value).toBe('صباحي')
   })
+  it('ورقة البيانات خالية تماماً: لا صف مثال ولا بيانات — الكتابة تبدأ من الصف ٣', async () => {
+    const wb = await buildImportTemplate({ departments: ['النقل'], branches: ['بغداد'], shifts: ['صباحي'] })
+    const ws = wb.getWorksheet('الموظفون')!
+    expect(ws.rowCount).toBe(2)                 // رؤوس + تلميحات فقط
+    for (let r = 3; r <= 5; r++) expect(ws.getRow(r).values).toEqual([])
+    const parsed = await parseImportFile((await wb.xlsx.writeBuffer()) as ArrayBuffer)
+    expect(parsed.rows).toEqual([]); expect(parsed.localErrors).toEqual([]); expect(parsed.skippedEmpty).toBe(0)
+  })
   it('رفع القالب كما نُزّل (بلا تعبئة) لا يُنتج أي صف — لا يدخل موظف وهمي', async () => {
     // حادثة 2026-09-26: القالب نُزّل ثم رُفع بلا تعبئة فاستُورد صف المثال كموظف حقيقي
-    // (E-1001 «أحمد علي حسن محمد»). صف المثال الآن موسوم بـSAMPLE_MARKER ويُتجاهل.
+    // (E-1001 «أحمد علي حسن محمد»). الآن لا يوجد صف مثال في ورقة البيانات أصلاً،
+    // والعلامة SAMPLE_MARKER باقية كحزام أمان ثانٍ.
     const wb = await buildImportTemplate({ departments: ['النقل'], branches: ['بغداد'], shifts: ['صباحي'] })
     const parsed = await parseImportFile((await wb.xlsx.writeBuffer()) as ArrayBuffer)
     expect(parsed.missingRequired).toEqual([]); expect(parsed.unknownHeaders).toEqual([])
     expect(parsed.rows).toEqual([]); expect(parsed.localErrors).toEqual([])
     expect(parsed.skippedEmpty).toBe(0)
   })
-  it('القالب يبقى قابلاً للاستخدام: صف يُضاف تحته يُقرأ بقيم مطبَّعة', async () => {
-    const wb = await buildImportTemplate({ departments: ['النقل'], branches: ['بغداد'], shifts: ['صباحي'] })
+  it('القالب يبقى قابلاً للاستخدام: صف يُكتب في الصف ٣ مباشرة يُقرأ بقيم مطبَّعة', async () => {
+    // الجذر الأصلي: المستخدم كتب في صف المثال فتُجوهل صفه بصمت. الآن الصف ٣ نظيف
+    // ويُقرأ كبيانات عادية — لا علامة تُسقطه.
+    const wb = await buildImportTemplate({ departments: ['النقل'], branches: ['بغداد'], shifts: ['صباحي'], jobTitles: [{ name: 'سائق', parent: 'النقل' }] })
     const ws = wb.getWorksheet('الموظفون')!
-    ws.getRow(4).values = ['EMP-9', 'سارة علي حسن محمد', 'النقل', 'بغداد', 'صباحي', 'يومي', '2026-03-05', 'سائق', '9009', '07701112223']
+    setByKey(ws.getRow(3), {
+      employee_number: 'EMP-9', full_name: 'سارة علي حسن محمد', department: 'النقل', branch: 'بغداد',
+      shift: 'صباحي', contract_type: 'يومي', hire_date: '2026-03-05', job_title: 'سائق',
+      biometric_pin: '9009', phone: '07701112223',
+    })
     const parsed = await parseImportFile((await wb.xlsx.writeBuffer()) as ArrayBuffer)
     expect(parsed.rows).toHaveLength(1)
     expect(parsed.rows[0]).toMatchObject({ employee_number: 'EMP-9', full_name: 'سارة علي حسن محمد', department: 'النقل', branch: 'بغداد', shift: 'صباحي', contract_type: 'daily', hire_date: '2026-03-05', job_title: 'سائق', biometric_pin: '9009', phone: '07701112223' })
     expect(parsed.localErrors).toEqual([])
   })
-  it('صف المثال لا يُستورد حتى لو مُسحت العلامة من بعض خلاياه', async () => {
+  it('صف يحمل علامة المثال يُتجاهل ولو كان في ورقة البيانات (حزام أمان)', async () => {
     const wb = await buildImportTemplate({ departments: ['النقل'], branches: ['بغداد'], shifts: ['صباحي'] })
     const ws = wb.getWorksheet('الموظفون')!
-    ws.getRow(3).getCell(9).value = '5555'   // المستخدم عبّأ رقم بصمة في صف المثال
+    ws.getRow(3).values = [SAMPLE_MARKER, 'اسم منسوخ من الدليل', 'النقل', 'بغداد', 'صباحي']
     const parsed = await parseImportFile((await wb.xlsx.writeBuffer()) as ArrayBuffer)
-    expect(parsed.rows).toEqual([])          // بقية خلاياه ما زالت موسومة
+    expect(parsed.rows).toEqual([])
+  })
+  it('القوائم المنسدلة مربوطة بأوراق المرجع على كل عمود قابل للاختيار', async () => {
+    const wb = await buildImportTemplate({
+      departments: ['النقل', 'الورشة'], branches: ['بغداد'], shifts: ['صباحي'],
+      jobTitles: [{ name: 'سائق', parent: 'النقل' }],
+    })
+    const ws = wb.getWorksheet('الموظفون')!
+    // كل عمود معلَّم بـchoices يجب أن يحمل تحققاً من نوع list
+    const needsList = IMPORT_COLUMNS.map((c, i) => ({ c, i })).filter((x) => x.c.choices)
+    expect(needsList.length).toBeGreaterThanOrEqual(8)   // قسم/فرع/شفت/تعاقد/جنس/حالة/دم/مسمى
+    for (const { i } of needsList) {
+      const letter = String.fromCharCode(65 + i)
+      const dv = (ws as unknown as { dataValidations: { find: (r: string) => unknown } }).dataValidations.find(`${letter}3:${letter}1001`)
+      expect(dv, `القائمة المنسدلة مفقودة على العمود ${letter}`).toBeTruthy()
+    }
   })
 })
 
 describe('قالب الاستيراد — أوراق المرجع', () => {
+  it('يحتوي أوراقاً أربعاً: البيانات أولاً (الورقة المفتوحة) ثم الدليل والمسمّيات والقيم المرجعية', async () => {
+    const wb = await buildImportTemplate({ departments: ['النقل'], branches: ['بغداد'], shifts: ['صباحي'] })
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['الموظفون', 'دليل التعبئة', 'المسميات الوظيفية', 'القيم المرجعية'])
+  })
   it('يفصل المسمّيات الوظيفية عن الأقسام ويعرض كل مسمى مع قسمه الأب', async () => {
     // الخادم يرفض مسمى وظيفياً كقسم (HR_IMPORT_DEPT_UNKNOWN)، واسم المسمى يتكرر
     // في أقسام مختلفة ⇒ ورقة مستقلة تحمل القسم الأب ونص الكتابة الصحيح.
@@ -54,7 +101,6 @@ describe('قالب الاستيراد — أوراق المرجع', () => {
       departments: ['الكراج المركزي', 'المحطة والمكبس'], branches: ['فرع الكرادة'], shifts: ['صباحي'],
       jobTitles: [{ name: 'سائق', parent: 'الكراج المركزي' }, { name: 'عامل', parent: 'المحطة والمكبس' }, { name: 'عامل', parent: 'العمليات الميدانية' }],
     })
-    expect(wb.worksheets.map((w) => w.name)).toEqual(['الموظفون', 'المسميات الوظيفية', 'القيم المرجعية'])
     const t = wb.getWorksheet('المسميات الوظيفية')!
     expect(t.getRow(1).getCell(1).value).toBe('المسمى الوظيفي')
     expect(t.getRow(2).getCell(1).value).toBe('سائق'); expect(t.getRow(2).getCell(2).value).toBe('الكراج المركزي')
@@ -62,21 +108,18 @@ describe('قالب الاستيراد — أوراق المرجع', () => {
     expect(t.getRow(2).getCell(3).value).toBe('سائق')
     expect(t.getRow(3).getCell(3).value).toBe('عامل — المحطة والمكبس')
     expect(t.getRow(4).getCell(3).value).toBe('عامل — العمليات الميدانية')
-    // الأقسام في ورقة القيم المرجعية هي الأقسام الحقيقية فقط
     const ref = wb.getWorksheet('القيم المرجعية')!
     expect(ref.getRow(2).getCell(1).value).toBe('الكراج المركزي')
   })
-  it('صف المثال موسوم كي لا يدخل موظف وهمي، ويحمل أرقاماً غير حقيقية', async () => {
+  it('دليل التعبئة يشرح كل عمود، ومثاله موسوم كي لا يدخل موظفاً وهمياً', async () => {
     const wb = await buildImportTemplate({ departments: [], branches: [], shifts: [] })
-    const ws = wb.getWorksheet('الموظفون')!
-    const sample = (ws.getRow(3).values as unknown[]).slice(1) as string[]
-    expect(sample).toContain(SAMPLE_MARKER)
-    // لا رقم بصمة ولا بطاقة موحدة ولا هاتف يبدو حقيقياً
-    const pinIdx = IMPORT_COLUMNS.findIndex((c) => c.key === 'biometric_pin')
-    const nidIdx = IMPORT_COLUMNS.findIndex((c) => c.key === 'national_id_number')
-    expect(sample[pinIdx]).toBe(SAMPLE_MARKER)
-    expect(sample[nidIdx]).toBe(SAMPLE_MARKER)
-    expect(sample[IMPORT_COLUMNS.findIndex((c) => c.key === 'phone')]).toMatch(/X/)
+    const g = wb.getWorksheet('دليل التعبئة')!
+    const all: string[] = []
+    g.eachRow((r) => r.eachCell((c) => { if (typeof c.value === 'string') all.push(c.value) }))
+    // كل عمود له سطر شرح باسمه
+    for (const c of IMPORT_COLUMNS) expect(all.some((v) => v.startsWith(c.header))).toBe(true)
+    // المثال موسوم، ولا رقم بصمة/بطاقة يبدو حقيقياً
+    expect(all).toContain(SAMPLE_MARKER)
   })
 })
 
