@@ -144,32 +144,52 @@ comment on function public.hr_employee_update(uuid, jsonb) is
   'هذا يمنع إسقاط الطلب كله بسبب حقل فارغ واحد في الواجهة.';
 
 -- ─────────────────────────────────────────────────────────────────────────────
--- فحص ذاتي: فراغ hire_date لا يُسقط الطلب ولا يمحو التاريخ
+-- فحص ذاتي (static — لا يعتمد على هوية المنفّذ ولا يمسّ أي صف)
+--   ملاحظة مهمة: أول صياغة لهذا الفحص كانت **تستدعي** hr_employee_update على
+--   موظف حقيقي، لكن الدالة تبدأ بـ `app.has_role(...)`. هوية تنفيذ الترحيل
+--   (`postgres` عبر لوحة Supabase / db push) ليست hr_officer ⇒ كان الفحص سيرمي
+--   HR_FORBIDDEN ويُسقط الترحيل كله على الإنتاج. فاستُبدل بفحص ثابت مكافئ.
 -- ─────────────────────────────────────────────────────────────────────────────
 do $$
 declare
-  v_id uuid;
-  v_before date;
-  v_after date;
+  v_src   text := pg_get_functiondef('public.hr_employee_update(uuid, jsonb)'::regprocedure);
+  v_owner text;
+  v_bad   text[] := array[]::text[];
+  col     text;
 begin
-  select e.id, e.hire_date into v_id, v_before
-    from public.employees e
-   where e.hire_date is not null and e.archived_at is null
-   order by e.employee_number limit 1;
-
-  if v_id is null then
-    raise notice 'HR_NULL_GUARD: لا موظف للفحص — تخطٍّ';
-    return;
+  if v_src is null then
+    raise exception 'HR_NULL_GUARD: الدالة غير موجودة بعد التطبيق';
   end if;
 
-  -- نحاكي ما ترسله الواجهة: مفتاح hire_date بقيمة null صريحة
-  perform public.hr_employee_update(v_id, '{"hire_date": null}'::jsonb);
-
-  select hire_date into v_after from public.employees where id = v_id;
-
-  if v_after is distinct from v_before then
-    raise exception 'HR_NULL_GUARD: hire_date تغيّر من % إلى % — الحماية لم تعمل', v_before, v_after;
+  -- ① النص الفعّال يجب أن يحمل الحارس على الأعمدة الأربعة NOT NULL
+  foreach col in array array['hire_date', 'contract_type', 'employment_status'] loop
+    if position(format($f$coalesce(nullif(p ->> '%s', '')$f$, col) in v_src) = 0 then
+      v_bad := array_append(v_bad, col);
+    end if;
+  end loop;
+  if position($q$coalesce(nullif(trim(p ->> 'full_name'), ''), full_name)$q$ in v_src) = 0 then
+    v_bad := array_append(v_bad, 'full_name');
+  end if;
+  -- ② لا يبقى أي أثر للصيغة المعطوبة القديمة
+  if position($q$when p ? 'hire_date' then (p ->> 'hire_date')::date$q$ in v_src) > 0 then
+    v_bad := array_append(v_bad, 'hire_date:legacy');
+  end if;
+  -- ③ ليست هناك أي كتابة مباشرة بـNULL على العمود
+  if position($q$hire_date = (p ->> 'hire_date')$q$ in v_src) > 0 then
+    v_bad := array_append(v_bad, 'hire_date:raw');
   end if;
 
-  raise notice 'HR_NULL_GUARD ok — hire_date بقي % بعد محاولة كتابة null', v_after;
+  if array_length(v_bad, 1) > 0 then
+    raise exception 'HR_NULL_GUARD: الحارس غائب عن %', v_bad;
+  end if;
+
+  -- ④ security definer يبقى مملوكاً لدور عالٍ، وإلا صار الحارس قابلاً للتجاوز
+  select r.rolname into v_owner
+    from pg_proc pr join pg_roles r on r.oid = pr.proowner
+   where pr.oid = 'public.hr_employee_update(uuid, jsonb)'::regprocedure;
+  if v_owner is distinct from 'postgres' then
+    raise exception 'HR_NULL_GUARD: مالك الدالة % وليس postgres', v_owner;
+  end if;
+
+  raise notice 'HR_NULL_GUARD ok — الأربعة NOT NULL محميون بـcoalesce، والمالك %', v_owner;
 end $$;
