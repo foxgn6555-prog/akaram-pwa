@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react'
 import { useBranches } from '@features/branches'
 import { useDepartments } from '@features/departments'
-import { useHrEmployees, useHrShifts, useImportEmployees } from '@features/hr'
+import { useHrEmployees, useHrJobTitles, useHrShifts, useImportEmployees } from '@features/hr'
 import type { ImportEmployeeRow, ImportResult } from '@features/hr'
 import { assignEmployeeNumbers, buildImportTemplate, downloadWorkbook, exportToExcel, IMPORT_COLUMNS, importReportSpec, parseImportFile } from '@features/hr/lib/hrExcel'
 import type { ParsedImport } from '@features/hr/lib/hrExcel'
@@ -17,6 +17,7 @@ export function ImportEmployeesPanel() {
   const { data: departments = [] } = useDepartments()
   const { data: branches = [] } = useBranches()
   const { data: shifts = [] } = useHrShifts()
+  const { data: jobTitles = [] } = useHrJobTitles()
   const { data: existing = [] } = useHrEmployees({})
   const importMut = useImportEmployees()
   const [rows, setRows] = useState<ImportEmployeeRow[]>([])
@@ -28,7 +29,16 @@ export function ImportEmployeesPanel() {
   const [err, setErr] = useState<string | null>(null)
 
   const downloadTemplate = async () => {
-    const wb = await buildImportTemplate({ departments: departments.map((d) => d.name), branches: branches.map((b) => b.name), shifts: shifts.map((s) => s.name) })
+    // المسمّيات الوظيفية تُملأ منفصلة: الاسم الواحد يتكرر في أقسام مختلفة، والقالب
+    // يعرض كل مسمى مع قسمه الأب كي يكتب المستخدم الاختيار الصحيح.
+    // departments تُفلتر إلى الأقسام الحقيقية فقط — المسمّيات ليست أقساماً، والخادم
+    // يرفضها بـHR_IMPORT_DEPT_UNKNOWN (18 مسمى من 28 صفاً في الهيكل الحالي).
+    const wb = await buildImportTemplate({
+      departments: departments.filter((d) => !d.is_job_title).map((d) => d.name),
+      branches: branches.map((b) => b.name),
+      shifts: shifts.map((s) => s.name),
+      jobTitles: jobTitles.map((t) => ({ name: t.name, parent: t.department_name })),
+    })
     await downloadWorkbook(wb, 'قالب-استيراد-الموظفين.xlsx')
   }
   const runCheck = async (parsed: ParsedImport, fileName: string, pfx: string) => {

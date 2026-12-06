@@ -156,6 +156,7 @@ export const HR_ERROR_MESSAGES: Record<string, string> = {
   HR_IMPORT_BRANCH_UNKNOWN: 'الفرع غير موجود',
   HR_IMPORT_SHIFT_UNKNOWN: 'الشفت غير موجود',
   HR_IMPORT_JOB_TITLE_UNKNOWN: 'المسمى الوظيفي غير معرَّف في الهيكل التنظيمي — استُورد الموظف بلا مسمى؛ عيّنه من ملفه',
+  HR_IMPORT_JOB_TITLE_AMBIGUOUS: 'هذا المسمى موجود في أكثر من قسم — القسم لم يُحدَّد، فقد يُنسب الموظف لقسم غير المقصود. اكتب المسمى بصيغة «المسمى — القسم» أو املأ عمود القسم',
   HR_JOB_TITLE_FREE_TEXT_FORBIDDEN: 'المسمى الوظيفي لا يُكتب نصاً — يُختار من الهيكل التنظيمي',
   HR_JOB_TITLE_INVALID: 'المسمى الوظيفي غير موجود أو معطّل في الهيكل التنظيمي',
   HR_JOB_TITLE_INACTIVE: 'هذا المسمى معطّل — فعّله من الهيكل أو اختر غيره',

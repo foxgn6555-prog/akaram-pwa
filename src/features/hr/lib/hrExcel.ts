@@ -159,12 +159,12 @@ export async function buildEmployeeProfileWorkbook(e: HrEmployeeFull, assignment
 export const IMPORT_COLUMNS: Array<{ key: keyof ImportEmployeeRow; header: string; required?: boolean; hint: string; width?: number }> = [
   { key: 'employee_number', header: 'الرقم الوظيفي', required: true, hint: 'فريد', width: 13 },
   { key: 'full_name', header: 'الاسم الرباعي', required: true, hint: 'الاسم الكامل', width: 28 },
-  { key: 'department', header: 'القسم', hint: 'اسم القسم أو رمزه كما في الهيكل التنظيمي', width: 18 },
+  { key: 'department', header: 'القسم', hint: 'القسم الحقيقي فقط (ليس مسمى). يلزم عند تكرار اسم المسمى في أكثر من قسم', width: 18 },
   { key: 'branch', header: 'الفرع', hint: 'اسم الفرع أو رمزه', width: 16 },
   { key: 'shift', header: 'الشفت', hint: 'اسم الشفت كما في قوالب الشفتات', width: 12 },
   { key: 'contract_type', header: 'نوع التعاقد', hint: 'شهري أو يومي', width: 11 },
   { key: 'hire_date', header: 'تاريخ المباشرة', hint: 'YYYY-MM-DD', width: 13 },
-  { key: 'job_title', header: 'العنوان الوظيفي', hint: 'كما هو معرَّف في الهيكل التنظيمي (اسم المسمى أو رمزه)', width: 16 },
+  { key: 'job_title', header: 'العنوان الوظيفي', hint: 'من ورقة «المسميات الوظيفية». إن تكرر الاسم اكتب: المسمى — القسم', width: 16 },
   { key: 'biometric_pin', header: 'رقم البصمة', hint: 'PIN جهاز البصمة (فريد)', width: 10 },
   { key: 'phone', header: 'الهاتف', hint: '', width: 13 },
   { key: 'phone2', header: 'هاتف 2', hint: '', width: 13 },
@@ -187,7 +187,25 @@ const CONTRACT_IN_RAW: Record<string, 'monthly' | 'daily'> = { شهري: 'monthl
 const GENDER_IN_RAW: Record<string, 'male' | 'female'> = { ذكر: 'male', رجل: 'male', م: 'male', انثي: 'female', انثى: 'female', أنثى: 'female', امراه: 'female', ف: 'female', male: 'male', female: 'female', m: 'male', f: 'female' }
 const MARITAL_IN_RAW: Record<string, string> = { اعزب: 'single', أعزب: 'single', عزباء: 'single', 'اعزب/عزباء': 'single', متزوج: 'married', متزوجه: 'married', متزوجة: 'married', 'متزوج/ه': 'married', مطلق: 'divorced', مطلقه: 'divorced', مطلقة: 'divorced', 'مطلق/ه': 'divorced', ارمل: 'widowed', أرمل: 'widowed', ارمله: 'widowed', أرملة: 'widowed', 'ارمل/ه': 'widowed', single: 'single', married: 'married', divorced: 'divorced', widowed: 'widowed' }
 
-export async function buildImportTemplate(ctx: { departments: string[]; branches: string[]; shifts: string[] }) {
+/**
+ * علامة صف المثال في القالب. القالب يُنزَّل ليُملأ؛ فإن أُعيد رفعه كما هو (بلا تعبئة)
+ * لا يجوز أن يدخل موظف وهمي. (حدث فعلاً: E-1001 «أحمد علي حسن محمد» أُنشئ 2026-09-26
+ * لأن الملف حُمّل بلا تعبئة فاستُورد صف المثال.)
+ */
+export const SAMPLE_MARKER = '#مثال#'
+/** صفوف العلامة (وما يبدأ بها) تُتجاهل بصمت عند التحليل */
+const isSampleRow = (rec: Record<string, string>): boolean =>
+  Object.values(rec).some((v) => v.trim() === SAMPLE_MARKER)
+
+export interface ImportTemplateContext {
+  /** أسماء الأقسام الحقيقية (بلا المسمّيات الوظيفية) */
+  departments: string[]
+  branches: string[]
+  shifts: string[]
+  /** المسمّيات الوظيفية، كل واحدة مع قسمها الأب — للاختيار الصحيح عند تكرار الاسم */
+  jobTitles?: Array<{ name: string; parent: string | null }>
+}
+export async function buildImportTemplate(ctx: ImportTemplateContext) {
   const ExcelJS = await import('exceljs')
   const wb = new ExcelJS.Workbook(); wb.creator = 'شركة جزيرة الأكارم — الموارد البشرية'
   const ws = wb.addWorksheet('الموظفون', { views: [{ rightToLeft: true, state: 'frozen', ySplit: 2 }] })
@@ -195,16 +213,47 @@ export async function buildImportTemplate(ctx: { departments: string[]; branches
   head.eachCell((c, i) => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: IMPORT_COLUMNS[i - 1]?.required ? 'FFB91C1C' : HEAD_FILL } }; c.alignment = { horizontal: 'center' }; c.border = thin() })
   const hints = ws.addRow(IMPORT_COLUMNS.map((c) => c.hint)); hints.eachCell((c) => { c.font = { italic: true, size: 9, color: { argb: 'FF64748B' } } })
   IMPORT_COLUMNS.forEach((c, i) => { ws.getColumn(i + 1).width = c.width ?? 14 })
-  const ex = ws.addRow(['E-1001', 'أحمد علي حسن محمد', ctx.departments[0] ?? '', ctx.branches[0] ?? '', ctx.shifts[0] ?? '', 'شهري', '2026-01-15', 'سائق', '1001', '07701234567', '', 'فاطمة', 'ذكر', '1990-05-01', 'بغداد', 'متزوج', 'إعدادية', '199012345678', '', 'بغداد', 'الكرادة', 'محمد', '07709876543', 'O+', ''])
-  ex.eachCell((c) => { c.font = { color: { argb: 'FF94A3B8' } } })
+  // صف مثال لكل عمود. العلامة SAMPLE_MARKER تجعل المحلّل يتجاهله تلقائياً، فلا يدخل
+  // موظف وهمي إن رُفع القالب بلا تعبئة. ولا نضع أرقاماً حقيقية (هاتف/بطاقة) كي لا
+  // يراها المستخدم كبيانات فعلية.
+  const sample = ['EMP-EXAMPLE', 'الاسم الكامل هنا', ctx.departments[0] ?? '', ctx.branches[0] ?? '', ctx.shifts[0] ?? '', 'شهري', '2026-01-15', 'المسمى من الهيكل', SAMPLE_MARKER, '077XXXXXXXX', '077XXXXXXXX', 'اسم الأم', 'ذكر', '1990-01-01', 'محل الولادة', 'متزوج', 'الشهادة', SAMPLE_MARKER, SAMPLE_MARKER, 'المحافظة', 'العنوان', 'قريب الطوارئ', '077XXXXXXXX', 'O+', 'name@example.com']
+  const ex = ws.addRow(sample)
+  ex.eachCell((c) => { c.font = { color: { argb: 'FF94A3B8' }, italic: true } })
+  ws.getRow(3).height = 22
+  // ورقة ②: المسمّيات الوظيفية مع قسمها الأب. لازمة لأن الاسم الواحد يتكرر في أقسام
+  // مختلفة («عامل» في العمليات الميدانية والمحطة والمكبس). الخادم يطابق المسمى داخل
+  // القسم المحدد أولاً، فإن لم يحدد المستخدم القسم طابق الاسم أولاً في القائمة.
+  const titles = ctx.jobTitles ?? []
+  const ttl = wb.addWorksheet('المسميات الوظيفية', { views: [{ rightToLeft: true }] })
+  ttl.addRow(['المسمى الوظيفي', 'القسم التابع له', 'كيف تكتبه في عمود «العنوان الوظيفي»']).font = { bold: true }
+  ttl.getRow(1).eachCell((c) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEAD_FILL } }; c.font = { bold: true, color: { argb: 'FFFFFFFF' } } })
+  const seenTitle = new Set<string>()
+  for (const t of titles) {
+    const dup = titles.filter((x) => x.name === t.name).length > 1
+    seenTitle.add(t.name)
+    // عند تكرار الاسم نطلب كتابته "المسمى — القسم" لنزيل الالتباس
+    ttl.addRow([t.name, t.parent ?? '—', dup ? `${t.name} — ${t.parent ?? ''}` : t.name])
+  }
+  if (titles.length === 0) ttl.addRow(['— لا مسمّيات معرَّفة بعد —', 'عرّفها من الهيكل التنظيمي', ''])
+  ;[26, 24, 34].forEach((w, i) => { ttl.getColumn(i + 1).width = w })
+  ttl.views = [{ rightToLeft: true, state: 'frozen', ySplit: 1 }]
+
+  // ورقة ③: القيم المرجعية للأقسام/الفروع/الشفتات
   const ref = wb.addWorksheet('القيم المرجعية', { views: [{ rightToLeft: true }] })
   ref.addRow(['الأقسام', 'الفروع', 'الشفتات', 'نوع التعاقد', 'الجنس', 'الحالة الاجتماعية']).font = { bold: true }
+  ref.getRow(1).eachCell((c) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEAD_FILL } }; c.font = { bold: true, color: { argb: 'FFFFFFFF' } } })
   const max = Math.max(ctx.departments.length, ctx.branches.length, ctx.shifts.length, 4)
   for (let i = 0; i < max; i++) ref.addRow([ctx.departments[i] ?? '', ctx.branches[i] ?? '', ctx.shifts[i] ?? '', ['شهري', 'يومي'][i] ?? '', ['ذكر', 'أنثى'][i] ?? '', ['أعزب', 'متزوج', 'مطلق', 'أرمل'][i] ?? ''])
   ;[22, 18, 14, 12, 10, 16].forEach((w, i) => { ref.getColumn(i + 1).width = w })
   return wb
 }
 
+/**
+ * تطبيع نص حر (لا رأس عمود): يوحّد الهمزات والتاء المربوطة والياء ويضغط المسافات.
+ * القيم العربية في Excel تصل غالباً بمسافة زائدة أو همزة مختلفة ⇒ تطابق يفشل ظلماً
+ * (وُجد فرع اسمه «الشركة » بمسافة زائدة، فرفض الاستيراد كل صف يقول «الشركة»).
+ */
+export const normValue = (s: string) => s.replace(/[\u0610-\u061A\u064B-\u065F]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim().toLowerCase()
 const norm = (s: string) => s.replace(/\s*\*$/, '').replace(/[\u0610-\u061A\u064B-\u065F]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim().toLowerCase()
 /** مرادفات شائعة لرؤوس الأعمدة (بعد التطبيع) — تُقبل ملفات المستخدم وليس القالب فقط، وكذلك كشوف التصدير نفسها */
 const HEADER_SYNONYMS_RAW: Record<string, keyof ImportEmployeeRow> = {
@@ -310,6 +359,7 @@ export async function parseImportFile(file: Blob | ArrayBuffer | Uint8Array): Pr
     if (Object.keys(rec).length === 0) return
     const vals = Object.values(rec); if (vals.length >= 3 && new Set(vals).size === 1) return // صف مدمج (عنوان/تذييل) تتكرر قيمته في كل الخلايا
     if (rn === best.row + 1 && Object.entries(rec).every(([k, v]) => IMPORT_COLUMNS.find((c) => c.key === k)?.hint === v)) return // صف تلميحات القالب
+    if (isSampleRow(rec)) return // صف مثال القالب — ليس بيانات
     if (!rec.full_name) { skipped++; return }
     const errs: string[] = []
     if (rec.contract_type) { const v = CONTRACT_IN[norm(rec.contract_type)]; if (v) rec.contract_type = v; else errs.push('HR_CONTRACT_INVALID') }
