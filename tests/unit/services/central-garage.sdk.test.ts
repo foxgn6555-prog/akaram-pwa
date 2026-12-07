@@ -755,3 +755,147 @@ describe('SDK الكراج — الخزانات والتعبئة والمواف�
     expect(returned.returnedAt).toBe('2026-09-08T15:30:00Z')
   })
 })
+
+/**
+ * 20261206000300 — دليل السائقين والتصدير المفلتر.
+ *
+ * هذان المدخلان كانا بلا تغطية إطلاقاً (٠٪ فرع)، وهما بالذات موضع العطلين
+ * اللذين أُصلحا: دليل كان يُسقط ٦٢ سائقاً، وتصدير يتجاهل الفلاتر.
+ */
+describe('SDK الكراج — دليل السائقين والتصدير المفلتر (20261206000300)', () => {
+  beforeEach(() => {
+    h.rpc.mockClear()
+    h.state.result = { data: [], error: null }
+  })
+
+  it('يمرّر كل فلاتر السائقين والترتيب والصفحات إلى الدالة', async () => {
+    await centralGarage.driversOverview({
+      sectorId: 8,
+      shift: 'morning',
+      search: '  علي  ',
+      linkState: 'unassigned',
+      sort: 'vehicles',
+      dir: 'desc',
+      page: 2,
+      pageSize: 50,
+    })
+    expect(h.rpc).toHaveBeenCalledWith('garage_drivers_overview', {
+      p_sector_id: 8,
+      p_shift: 'morning',
+      p_search: 'علي', // مقصوص
+      p_limit: 50,
+      p_offset: 50, // (2-1) * 50
+      p_link_state: 'unassigned',
+      p_sort: 'vehicles',
+      p_dir: 'desc',
+    })
+  })
+
+  it('يرسل null للفلاتر الغائبة بدل undefined — كي لا يعتمد السلوك على الصياغة', async () => {
+    await centralGarage.driversOverview()
+    expect(h.rpc).toHaveBeenCalledWith('garage_drivers_overview', {
+      p_sector_id: null,
+      p_shift: null,
+      p_search: null,
+      p_limit: 100, // الافتراضي: ١٠٠ سائق في صفحة واحدة
+      p_offset: 0,
+      p_link_state: null,
+      p_sort: null,
+      p_dir: null,
+    })
+  })
+
+  it('يقصّ pageSize إلى ١٢..٢٠٠ كي لا تتجاوز حدود الدالة', async () => {
+    await centralGarage.driversOverview({ pageSize: 5000 })
+    expect(h.rpc.mock.calls.at(-1)?.[1]).toMatchObject({ p_limit: 200 })
+    await centralGarage.driversOverview({ pageSize: 1 })
+    expect(h.rpc.mock.calls.at(-1)?.[1]).toMatchObject({ p_limit: 12 })
+  })
+
+  it('يعالج صفاً بلا آلية: vehicleCount صفر وقيم مفقودة تصير null لا NaN', async () => {
+    h.state.result = {
+      data: [
+        {
+          driver_employee_id: 'e-1',
+          driver_name: 'سائق متاح',
+          employee_number: null,
+          phone: null,
+          sector_id: null,
+          sector_name: null,
+          shift: null,
+          shift_name: null,
+          vehicle_count: 0,
+          db_numbers: null,
+          vehicle_names: null,
+          has_biometric: null,
+          first_starts_at: null,
+          total_count: 95,
+        },
+      ],
+      error: null,
+    }
+    const page = await centralGarage.driversOverview()
+    expect(page.totalCount).toBe(95)
+    expect(page.rows[0]).toMatchObject({
+      driverName: 'سائق متاح',
+      vehicleCount: 0,
+      dbNumbers: null,
+      hasBiometric: null,
+      startsAt: null,
+    })
+  })
+
+  it('totalCount من first_starts_at/total_count لا من طول الصفحة', async () => {
+    h.state.result = {
+      data: [{ driver_name: 'أ', total_count: 95, vehicle_count: 1 }],
+      error: null,
+    }
+    const page = await centralGarage.driversOverview({ pageSize: 12 })
+    expect(page.rows).toHaveLength(1)
+    expect(page.totalCount).toBe(95)
+  })
+
+  it('التصدير يمرّر نفس فلاتر الشاشة بدل تصدير الأسطول كله', async () => {
+    await centralGarage.fleetExport({
+      search: '1',
+      sectorId: 8,
+      shift: 'night',
+      driverState: 'none',
+      driverId: 'e-9',
+      category: 'dump',
+      ownership: 'rented',
+      archived: true,
+    })
+    expect(h.rpc).toHaveBeenCalledWith('fleet_vehicles_export', {
+      p_search: '1',
+      p_sector_id: 8,
+      p_shift: 'night',
+      p_driver_state: 'none',
+      p_driver: 'e-9',
+      p_category: 'dump',
+      p_ownership: 'rented',
+      p_archived: true,
+    })
+  })
+
+  it('التصدير بلا فلاتر يرسل null و false المؤرشفة — لا أسطولاً كاملاً بلا شروط', async () => {
+    await centralGarage.fleetExport()
+    expect(h.rpc).toHaveBeenCalledWith('fleet_vehicles_export', {
+      p_search: null,
+      p_sector_id: null,
+      p_shift: null,
+      p_driver_state: null,
+      p_driver: null,
+      p_category: null,
+      p_ownership: null,
+      p_archived: false,
+    })
+  })
+
+  it('تعذّر الاتصال يُحوَّل إلى خطأ عربي مفهوم لا رسالة خام', async () => {
+    h.state.result = { data: null, error: { message: 'Failed to fetch', code: 'NETWORK' } }
+    await expect(centralGarage.driversOverview()).rejects.toThrow()
+    h.state.result = { data: null, error: { message: 'GARAGE_FORBIDDEN', code: 'P0001' } }
+    await expect(centralGarage.fleetExport()).rejects.toThrow()
+  })
+})
