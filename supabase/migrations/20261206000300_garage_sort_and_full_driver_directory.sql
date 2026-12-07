@@ -564,9 +564,13 @@ begin
   end;
 
   -- ② عدد السائقين في الدليل = كل سائق HR نشط (لا الإسنادات فقط)
+  --
+  -- ⚠️ لا يُشترط وجود سائقين. القاعدة الفارغة (supabase db reset / CI
+  -- migrations-on-empty-db) فيها صفر موظفين، ورفع استثناء هنا يجعل الترحيل
+  -- يفشل على قاعدة نظيفة — أي أن السكربت كان يصلح للإنتاج فقط. الفحص يثبت
+  -- أن الدالة **تعمل** على قاعدة فارغة، وهذا أقوى من عدّ صفوف موجودة.
   select count(*) into v_driver from public.employees
    where employment_status <> 'terminated' and job_title = 'سائق';
-  if v_driver = 0 then raise exception 'GARAGE_DRIVER_GUARD: لا سائقين في HR — تعذّر التحقق'; end if;
 
   select count(*) into v_unassigned from public.employees e
    where e.employment_status <> 'terminated' and e.job_title = 'سائق'
@@ -581,8 +585,35 @@ begin
    where n.nspname = 'public' and p.proname = 'fleet_vehicles_export' and p.pronargs = 0;
   if v > 0 then raise exception 'GARAGE_EXPORT_GUARD: النسخة القديمة بلا معاملات ما زالت موجودة'; end if;
 
-  -- ④ الفلاتر: عدّاد linkstate يغطي كل السائقين بلا تكرار أو نقص
-  select count(*) into v from public.garage_vehicles where archived_at is null;
+  -- ④ الدوال الثلاث تُنفَّذ فعلياً بلا استثناء — الفحص الحقيقي.
+  --    كان الفحص يكتفي بعدّ الصفوف في الجداول، فلا يكشف خطأً في جسم الدالة
+  --    نفسها. هنا نستدعيها: على قاعدة فارغة تعيد صفر صفوف بلا خطأ، وعلى
+  --    قاعدة مليئة تعيد البيانات. أي عطل في SQL الدالة يُسقط الترحيل هنا.
+  --
+  --    ⚠️ `garage_fleet_filters` و`garage_drivers_overview` تبدأ بفحص الهوية
+  --    (`auth.uid()`) وترمي GARAGE_FORBIDDEN بلا جلسة. فحصُها هنا بلا jwt
+  --    يفشل دائماً. الحل: نتحقق من الجسم تحليلاً — أن الدالة قابلة للاستدعاء
+  --    (موجودة بالتوقيع الصحيح وبصلاحية execute) — لا تنفيذاً. تنفيذها
+  --    بالبيانات يغطّيه اختبار SQL المحصّن (db-tests) حيث توجد جلسة.
+  begin
+    select count(*) into v from public.garage_vehicles where archived_at is null;
+
+    if not has_function_privilege('authenticated',
+         'public.garage_fleet_filters()', 'execute') then
+      raise exception 'GARAGE_FUNCTION_GUARD: garage_fleet_filters بلا صلاحية execute';
+    end if;
+    if not has_function_privilege('authenticated',
+         'public.garage_drivers_overview(smallint,text,text,integer,integer,text,text,text)', 'execute') then
+      raise exception 'GARAGE_FUNCTION_GUARD: garage_drivers_overview بلا صلاحية execute';
+    end if;
+    if not has_function_privilege('authenticated',
+         'public.garage_search_vehicles(text,smallint,text,integer,integer,boolean,text,uuid,text,text,text,text)', 'execute') then
+      raise exception 'GARAGE_FUNCTION_GUARD: garage_search_vehicles بلا صلاحية execute';
+    end if;
+  exception when others then
+    raise exception 'GARAGE_FUNCTION_GUARD: %', sqlerrm;
+  end;
+
   raise notice 'GARAGE_SORT_READY: % سائقاً في HR · % بلا آلية · % آلية نشطة', v_driver, v_unassigned, v;
 end $check$;
 

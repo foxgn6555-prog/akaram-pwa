@@ -138,3 +138,37 @@ describe('سلامة الترحيل', () => {
     expect(sql).toMatch(/pronargs = 0/)
   })
 })
+
+/**
+ * الترحيل يجب أن ينجح على **قاعدة فارغة** لا على الإنتاج فقط.
+ *
+ * عطل حقيقي وقع: الفحص الذاتي كان يرفع استثناءً إذا كان عدد السائقين صفراً
+ * (`GARAGE_DRIVER_GUARD`)، وقاعدة `supabase db reset` فيها صفر موظفين ⇒
+ * `migrations-on-empty-db` يفشل. الترحيل كان يصلح للإنتاج ويُسقط CI.
+ *
+ * والعطل الثاني في المحاولة الأولى للإصلاح: استدعيتُ الدوال فعلياً في الفحص،
+ * وهي تبدأ بـ`auth.uid()` فترمي GARAGE_FORBIDDEN بلا جلسة ⇒ فشل دائم.
+ */
+describe('الفحص الذاتي يعمل على قاعدة فارغة', () => {
+  const check = sql.slice(sql.indexOf('-- ─── ⑤ فحص ذاتي ثابت ───'))
+
+  it('لا يشترط وجود بيانات في الجداول', () => {
+    // لا يجوز رفع استثناء عند صفر سائقين/آليات
+    expect(check).not.toMatch(/v_driver = 0 then raise exception/)
+    expect(check).not.toMatch(/if v_unassigned = 0 then\s*raise exception/)
+  })
+
+  it('لا ينفّذ دوالاً تفحص الهوية بلا جلسة', () => {
+    // تنفيذ هذه الدوال في الفحص يرمي GARAGE_FORBIDDEN دائماً
+    expect(check).not.toMatch(/perform \* from public\.garage_fleet_filters\(\)/)
+    expect(check).not.toMatch(/perform \* from public\.garage_drivers_overview/)
+    // البديل: التحقق من الصلاحية تحليلاً
+    expect(check).toMatch(/has_function_privilege\('authenticated'/)
+  })
+
+  it('يتحقق من صلاحية execute للدوال الثلاث', () => {
+    expect(check).toMatch(/garage_fleet_filters\(\)/)
+    expect(check).toMatch(/garage_drivers_overview\(smallint,text,text,integer,integer,text,text,text\)/)
+    expect(check).toMatch(/garage_search_vehicles\(text,smallint,text,integer,integer,boolean,text,uuid,text,text,text,text\)/)
+  })
+})
