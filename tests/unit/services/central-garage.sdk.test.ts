@@ -807,9 +807,9 @@ describe('SDK الكراج — دليل السائقين والتصدير الم
 
   it('يقصّ pageSize إلى ١٢..٢٠٠ كي لا تتجاوز حدود الدالة', async () => {
     await centralGarage.driversOverview({ pageSize: 5000 })
-    expect(h.rpc.mock.calls.at(-1)?.[1]).toMatchObject({ p_limit: 200 })
+    expect(h.rpc).toHaveBeenLastCalledWith('garage_drivers_overview', expect.objectContaining({ p_limit: 200 }))
     await centralGarage.driversOverview({ pageSize: 1 })
-    expect(h.rpc.mock.calls.at(-1)?.[1]).toMatchObject({ p_limit: 12 })
+    expect(h.rpc).toHaveBeenLastCalledWith('garage_drivers_overview', expect.objectContaining({ p_limit: 12 }))
   })
 
   it('يعالج صفاً بلا آلية: vehicleCount صفر وقيم مفقودة تصير null لا NaN', async () => {
