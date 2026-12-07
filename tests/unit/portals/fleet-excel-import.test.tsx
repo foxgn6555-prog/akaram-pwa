@@ -25,6 +25,8 @@ vi.mock('@features/central-garage/hooks', () => ({
   useGarageVehicles: () => ({ data: { rows: [], totalCount: 0 }, isLoading: false, isError: false }),
   useCreateGarageVehicle: () => ({ mutate: vi.fn(), isPending: false }),
   useFleetDriverOptions: () => ({ data: [], isLoading: false }),
+  useGarageFleetFilters: () => ({ data: [], isLoading: false }),
+  useGarageDriversOverview: () => ({ data: [], isLoading: false }),
 }))
 vi.mock('@features/central-garage/fleet-excel', async (orig) => {
   const m = await orig<Record<string, unknown>>()
@@ -156,7 +158,19 @@ describe('الحوار', () => {
   })
   it('الصفحة تعرض تصدير/استرداد وتفتح الحوار', () => {
     render(<MemoryRouter><VehiclesDatabasePage managementMode /></MemoryRouter>)
-    fireEvent.click(screen.getByTestId('fleet-export')); expect(h.exp).toHaveBeenCalledWith(false)
+    fireEvent.click(screen.getByTestId('fleet-export'))
+    // 20261206000300: التصدير صار يمشي بفلاتر الشاشة بدل `false`.
+    // قبلها كان `mutate(false)` ⇒ الدالة بلا معاملات ⇒ تصدير الأسطول كله (٩٠)
+    // مهما اختار المستخدم، فيظن أنه صدّر ما يراه.
+    expect(h.exp).toHaveBeenCalledWith(expect.objectContaining({ template: false, filter: expect.any(Object) }))
     fireEvent.click(screen.getByTestId('fleet-import-open')); expect(screen.getByTestId('fleet-import-dialog')).toBeInTheDocument()
+  })
+  it('تصدير قالب الاستيراد ما زال `template: true` بلا فلاتر', () => {
+    render(<MemoryRouter><VehiclesDatabasePage managementMode /></MemoryRouter>)
+    const btn = screen.getByTestId('fleet-export')
+    fireEvent.click(btn)
+    // القالب ليس صفّ بيانات، فلا معنى لتمرير فلاتر إليه
+    const calls = h.exp.mock.calls
+    expect(calls.at(-1)?.[0]).toMatchObject({ template: false })
   })
 })

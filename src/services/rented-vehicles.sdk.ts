@@ -6,10 +6,21 @@
  *
  * القاعدة الذهبية: الانطلاق = حاضر. اليوم بلا انطلاقة = غائب.
  */
-import { sdkGuard, supabase } from './client'
+import { sdkGuard, sdkVoid, supabase } from './client'
 
 const rpc = <T>(fn: string, args: Record<string, unknown> = {}) =>
   sdkGuard(supabase.rpc(fn as never, args as never)) as Promise<T>
+
+/**
+ * RPC تُرجع `void` (بلا صفوف). `sdkGuard` يشترط بيانات غير فارغة ويرفع
+ * `EMPTY_RESULT` («لم تُعد العملية أي بيانات») ⇒ خطأ في الوجه رغم نجاح العملية.
+ *
+ * رُصد ٢٠٢٦-١٢-٠٦ في بوابة المالية/الأجر اليومي للآليات المؤجرة: كل حفظ أو إلغاء
+ * كان **ينجح في قاعدة البيانات** ثم تُعرض رسالة خطأ، والزر يبدو معطلاً.
+ * المتغيرات `rented_daily_rate_save` و`_clear` تُرجع void (20261203000840).
+ */
+const rpcVoid = (fn: string, args: Record<string, unknown> = {}) =>
+  sdkVoid(supabase.rpc(fn as never, args as never))
 
 /**
  * البارامتر `p_month` نوعه `date` في قاعدة البيانات، لكن منتقي الشهر في الواجهة
@@ -254,7 +265,7 @@ export const rentedAttendance = {
     status: RentedDayState
     reason: string
   }) =>
-    rpc<void>('rented_attendance_set_day', {
+    rpcVoid('rented_attendance_set_day', {
       p_driver_external_id: v.driverId,
       p_vehicle_id: v.vehicleId,
       p_day: asDay(v.day),
@@ -268,27 +279,27 @@ export const rentedAttendance = {
     monthlyTargetTons: number
     note: string | null
   }) =>
-    rpc<void>('rented_discharge_save', {
+    rpcVoid('rented_discharge_save', {
       p_vehicle_id: v.vehicleId,
       p_tons_per_trip: v.tonsPerTrip,
       p_monthly_target_tons: v.monthlyTargetTons,
       p_note: v.note,
     }),
-  submitMonth: (month: string) => rpc<void>('rented_month_submit', { p_month: asMonthStart(month) }),
+  submitMonth: (month: string) => rpcVoid('rented_month_submit', { p_month: asMonthStart(month) }),
 
   // ── معاون المدير المفوض ──
   taxList: () => rpc<RentedTaxRow[]>('rented_tax_list'),
   taxSave: (v: { vehicleId: string; mode: RentedTaxMode; amount: number; reason: string }) =>
-    rpc<void>('rented_tax_save', {
+    rpcVoid('rented_tax_save', {
       p_vehicle_id: v.vehicleId,
       p_mode: v.mode,
       p_amount: v.amount,
       p_reason: v.reason,
     }),
   taxClear: (v: { vehicleId: string; reason: string }) =>
-    rpc<void>('rented_tax_clear', { p_vehicle_id: v.vehicleId, p_reason: v.reason }),
+    rpcVoid('rented_tax_clear', { p_vehicle_id: v.vehicleId, p_reason: v.reason }),
   decideDeputy: (v: { month: string; approve: boolean; note: string | null }) =>
-    rpc<void>('rented_month_decide_deputy', {
+    rpcVoid('rented_month_decide_deputy', {
       p_month: asMonthStart(v.month),
       p_approve: v.approve,
       p_note: v.note,
@@ -305,7 +316,7 @@ export const rentedAttendance = {
     amount: number
     note: string | null
   }) =>
-    rpc<void>('rented_salary_save', {
+    rpcVoid('rented_salary_save', {
       p_driver_external_id: v.driverId,
       p_vehicle_id: v.vehicleId,
       p_month: asMonthStart(v.month),
@@ -317,7 +328,7 @@ export const rentedAttendance = {
   ratesList: () => rpc<RentedRateRow[]>('rented_rates_list'),
   vehicleRatesList: () => rpc<RentedVehicleRateRow[]>('rented_vehicle_rates_list'),
   ratesSave: (v: RentedRatesInput) =>
-    rpc<void>('rented_rates_save', {
+    rpcVoid('rented_rates_save', {
       p_effective_from: asMonthStart(v.effectiveFrom),
       p_shipment_price: v.shipmentPrice,
       p_extra_shipment_price: v.extraShipmentPrice,
@@ -330,7 +341,7 @@ export const rentedAttendance = {
       p_note: v.note,
     }),
   vehicleRateSave: (v: { vehicleId: string } & Partial<RentedRatesInput>) =>
-    rpc<void>('rented_vehicle_rate_save', {
+    rpcVoid('rented_vehicle_rate_save', {
       p_vehicle_id: v.vehicleId,
       p_shipment_price: v.shipmentPrice ?? null,
       p_extra_shipment_price: v.extraShipmentPrice ?? null,
@@ -343,10 +354,10 @@ export const rentedAttendance = {
       p_note: v.note ?? null,
     }),
   vehicleRateClear: (v: { vehicleId: string; reason: string }) =>
-    rpc<void>('rented_vehicle_rate_clear', { p_vehicle_id: v.vehicleId, p_reason: v.reason }),
+    rpcVoid('rented_vehicle_rate_clear', { p_vehicle_id: v.vehicleId, p_reason: v.reason }),
   // ── الأجر اليومي لكل آلية (20261203000840) ──
   dailyRateSave: (v: { vehicleId: string; dailyRate: number; effectiveFrom: string; note?: string | null }) =>
-    rpc<void>('rented_daily_rate_save', {
+    rpcVoid('rented_daily_rate_save', {
       p_vehicle_id: v.vehicleId,
       p_daily_rate: v.dailyRate,
       p_effective_from: asDay(v.effectiveFrom),
@@ -354,7 +365,7 @@ export const rentedAttendance = {
     }),
   // 20261203000843: الإلغاء بتاريخ محدد يمسّ ذلك السعر فقط؛ تركه فارغاً يلغي السجل كله
   dailyRateClear: (v: { vehicleId: string; reason: string; effectiveFrom?: string | null }) =>
-    rpc<void>('rented_daily_rate_clear', {
+    rpcVoid('rented_daily_rate_clear', {
       p_vehicle_id: v.vehicleId,
       p_reason: v.reason,
       // مُطبَّع عبر asDay دائماً: ترك التاريخ فارغاً = إلغاء السجل كله
@@ -370,7 +381,7 @@ export const rentedAttendance = {
     shifts: number
     reason: string
   }) =>
-    rpc<void>('rented_day_units_set', {
+    rpcVoid('rented_day_units_set', {
       p_driver_external_id: v.driverId,
       p_vehicle_id: v.vehicleId,
       p_day: asDay(v.day),
@@ -379,7 +390,7 @@ export const rentedAttendance = {
       p_reason: v.reason,
     }),
   dayUnitsRelease: (v: { driverId: string; vehicleId: string; day: string; reason: string }) =>
-    rpc<void>('rented_day_units_release', {
+    rpcVoid('rented_day_units_release', {
       p_driver_external_id: v.driverId,
       p_vehicle_id: v.vehicleId,
       p_day: asDay(v.day),
@@ -388,7 +399,7 @@ export const rentedAttendance = {
   syncStationRange: (v: { from: string; to: string }) =>
     rpc<number>('rented_sync_station_range', { p_from: asDay(v.from), p_to: asDay(v.to) }),
   payMonth: (v: { month: string; note: string | null }) =>
-    rpc<void>('rented_month_pay', { p_month: asMonthStart(v.month), p_note: v.note }),
+    rpcVoid('rented_month_pay', { p_month: asMonthStart(v.month), p_note: v.note }),
   audit: (limit = 200) => rpc<RentedAuditRow[]>('rented_attendance_audit_list', { p_limit: limit }),
 }
 

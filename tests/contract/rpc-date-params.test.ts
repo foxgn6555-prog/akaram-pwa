@@ -55,7 +55,11 @@ describe('بارامترات date في الآليات المؤجرة', () => {
 
   it('كل نداء لبارامتر date في SDK الآليات يمرّ عبر مُطبِّع (لا قيمة YYYY-MM خام)', () => {
     const offenders: string[] = []
-    const calls = [...sdk.matchAll(/rpc<[^>]*>\(\s*'(\w+)'\s*,\s*\{([\s\S]*?)\}\s*\)/g)]
+    // 20261206000100: دوال الكتابة تُرجع void وتُستدعى بـ`rpcVoid` لا `rpc<T>`.
+    // الحارس كان يطابق `rpc<T>` وحده، فتحويلها إلى rpcVoid **أخرجها من التغطية**
+    // بصمت: العدد هبط من ١٥ إلى ٤ وهو ما أوقف هذا الاختبار (لحسن الحظ).
+    // الآن نطابق الصيغتين معاً كي لا تفلت أي دالة void من فحص التاريخ.
+    const calls = [...sdk.matchAll(/\brpc(?:Void|<[^>]*>)\(\s*'(\w+)'\s*,\s*\{([\s\S]*?)\}\s*\)/g)]
     expect(calls.length).toBeGreaterThan(10)
 
     for (const call of calls) {

@@ -36,10 +36,11 @@ const sidebar = JSON.parse(readFileSync('src/i18n/ar/sidebar.json', 'utf8')) as 
 describe('بوابة الكراج المركزي', () => {
   it('تسجل وحدات التشغيل والتقارير بالترتيب', () => {
     const units = PORTAL_UNITS[PORTALS.CENTRAL_GARAGE].filter((u) => !isManualAttendancePath(u.path))   // الحضور اليدوي (وحدة عامة مشروطة بالتفعيل) خارج المجموعة الثابتة — يغطيها attendance-manual-routes.test.ts
-    expect(units).toHaveLength(12)   // 00206: + الكشوفات · 00207: + الموظفون · 00208: + الطلبات · 00209: + الإجراءات
+    expect(units).toHaveLength(13)   // 00206: + الكشوفات · 00207: + الموظفون · 00208: + الطلبات · 00209: + الإجراءات · المهمة ٢٠: + السائقون
     expect(units.map((unit) => unit.path)).toEqual([
       '/central-garage',
       '/central-garage/drivers-dispatch',
+      '/central-garage/drivers',
       '/central-garage/maintenance-coordination',
       '/central-garage/vehicles-database',
       '/central-garage/fuel',
@@ -73,6 +74,7 @@ describe('بوابة الكراج المركزي', () => {
     expect(customRoutes.map((route) => route.path)).toEqual([
       '',
       'drivers-dispatch',
+      'drivers',
       'maintenance-coordination',
       'vehicles-database',
       'vehicles-database/:vehicleId',

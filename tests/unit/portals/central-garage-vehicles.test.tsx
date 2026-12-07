@@ -101,6 +101,18 @@ vi.mock('@features/central-garage/hooks', () => ({
   useRestoreGarageVehicle: () => ({ mutate: h.restoreMutate, isPending: false, isError: false }),
   useAssignGarageDriver: () => ({ mutate: h.assignMutate, isPending: false }),
   useArchiveGarageVehicle: () => ({ mutate: h.archiveMutate, isPending: false }),
+  useGarageFleetFilters: () => ({
+    data: [
+      { kind: 'category', value: 'dump', label: 'قلّاب', itemCount: 40, sectorId: null, shift: null },
+      { kind: 'ownership', value: 'owned', label: 'ملك', itemCount: 63, sectorId: null, shift: null },
+      { kind: 'ownership', value: 'rented', label: 'مؤجرة', itemCount: 26, sectorId: null, shift: null },
+      { kind: 'sector', value: '8', label: 'الوليد', itemCount: 12, sectorId: 8, shift: null },
+      { kind: 'shift', value: 'morning', label: 'صباحي', itemCount: 30, sectorId: null, shift: 'morning' },
+      { kind: 'driver', value: 'd-1', label: 'علي', itemCount: 1, sectorId: null, shift: null },
+    ],
+    isLoading: false,
+  }),
+  useGarageDriversOverview: () => ({ data: [], isLoading: false }),
   useFleetExport: () => ({ mutate: vi.fn(), isPending: false }),
   useFleetImport: () => ({ mutate: vi.fn(), isPending: false }),
   useGarageVehicle: (id: string) => {

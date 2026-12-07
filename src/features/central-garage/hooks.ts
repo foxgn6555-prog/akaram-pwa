@@ -17,6 +17,7 @@ import type {
   GarageShift,
   GarageTankZeroRequest,
   GarageVehicleFilter,
+  GarageDriverFilter,
 } from './types'
 
 export function useGarageAreas() {
@@ -98,6 +99,32 @@ export function useGarageVehicles(filter: GarageVehicleFilter = {}) {
     staleTime: API.STALE_TIME.DEFAULT,
   })
 }
+/**
+ * 20261206000100: خيارات فلاتر الأسطول والسائقين من القاعدة.
+ * staleTime طويل نسبياً: الفئات والقطاعات والشفتات تتغيّر نادراً،
+ * وقائمة السائقين تُحدَّث كل دقيقة كي لا تظهر إسنادات ملغاة.
+ */
+export function useGarageFleetFilters() {
+  return useQuery({
+    queryKey: centralGarageKeys.fleetFilters(),
+    queryFn: () => centralGarage.fleetFilters(),
+    staleTime: API.STALE_TIME.REFERENCE,
+  })
+}
+
+/**
+ * 20261206000300: دليل السائقين الكامل — كل سائق في HR لا المُسنَدين فقط.
+ * pageSize 100 كافٍ لـ٩٥ سائقاً حالياً، وكل السائقين في صفحة واحدة لأن
+ * التمرير بين الصفحات على جدول ١٥ سطراً أسوأ من عرضه كاملاً.
+ */
+export function useGarageDriversOverview(filter: GarageDriverFilter = {}) {
+  return useQuery({
+    queryKey: centralGarageKeys.driversOverview(filter),
+    queryFn: () => centralGarage.driversOverview(filter),
+    staleTime: API.STALE_TIME.DEFAULT,
+  })
+}
+
 export function useGarageVehicle(id: string) {
   return useQuery({
     queryKey: centralGarageKeys.vehicle(id),
@@ -166,8 +193,11 @@ export function useFleetExport() {
   const areasQ = useGarageAreas()
   const catsQ = useFleetCategories()
   return useMutation({
-    mutationFn: async (template: boolean) => {
-      const rows = template ? [] : await centralGarage.fleetExport()
+    // 20261206000300: الفلاتر تُمرَّر كي يصدّر المستخدم ما يراه لا الأسطول كله
+    mutationFn: async (input: boolean | { template: boolean; filter?: GarageVehicleFilter }) => {
+      const template = typeof input === 'boolean' ? input : input.template
+      const filter = typeof input === 'boolean' ? undefined : input.filter
+      const rows = template ? [] : await centralGarage.fleetExport(filter)
       const shifts = await hrShifts.options(true).catch(() => null)
       const wb = await buildFleetWorkbook(rows, {
         template, shifts,

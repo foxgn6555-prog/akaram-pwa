@@ -24,6 +24,9 @@ import type {
   GarageVehicle,
   GarageVehicleFilter,
   GarageVehiclePage,
+  GarageFilterOption,
+  GarageDriverFilter,
+  GarageDriverPage,
   GarageEmployees,
   GarageLeavesSummary,
   GarageHireOptions,
@@ -91,6 +94,10 @@ function vehicleRow(row: Record<string, unknown>): GarageVehicle {
     archivedAt: (row.archived_at as string | null) ?? null,
     archivedBy: (row.archived_by as string | null) ?? null,
     archiveReason: (row.archive_reason as string | null) ?? null,
+    // 20261206000100: الحالة الحقيقية للسائقين من سجل الإسنادات
+    activeDriverCount: row.active_driver_count == null ? undefined : Number(row.active_driver_count),
+    extraDriverNames: (row.extra_driver_names as string | null) ?? null,
+    shiftName: (row.shift_name as string | null) ?? null,
   }
 }
 
@@ -226,7 +233,25 @@ export const centralGarage = {
   },
 
   /** 00182: كل الآليات للتصدير (غرفة العمليات) */
-  async fleetExport(): Promise<FleetExportRow[]> { return ((await sdkGuard(supabase.rpc('fleet_vehicles_export' as never))) ?? []) as unknown as FleetExportRow[] },
+  /**
+   * 20261206000300 — التصدير يحترم فلاتر الشاشة.
+   * قبلها كان يستدعي الدالة بلا معاملات فتصدّر الأسطول كله (٩٠ آلية) مهما
+   * اختار المستخدم، فيظن أنه صدّر النتيجة المصفّاة.
+   */
+  async fleetExport(filter: GarageVehicleFilter = {}): Promise<FleetExportRow[]> {
+    return ((await sdkGuard(
+      supabase.rpc('fleet_vehicles_export' as never, {
+        p_search: filter.search?.trim() || null,
+        p_sector_id: filter.sectorId ?? null,
+        p_shift: filter.shift ?? null,
+        p_driver_state: filter.driverState ?? null,
+        p_driver: filter.driverId ?? null,
+        p_category: filter.category ?? null,
+        p_ownership: filter.ownership ?? null,
+        p_archived: filter.archived ?? false,
+      } as never),
+    )) ?? []) as unknown as FleetExportRow[]
+  },
   /** 00182/20261204000100: استرداد/استيراد من Excel — dryRun للمعاينة، partialUpdate يحمي ما ليس في الملف */
   async fleetImport(rows: FleetImportRow[], dryRun: boolean, updateExisting: boolean, partialUpdate = true): Promise<FleetImportResult> {
     return (await sdkGuard(supabase.rpc('fleet_vehicles_import' as never, { p_rows: rows, p_dry_run: dryRun, p_update_existing: updateExisting, p_partial_update: partialUpdate } as never))) as unknown as FleetImportResult
@@ -249,6 +274,14 @@ export const centralGarage = {
         p_limit: pageSize,
         p_offset: (page - 1) * pageSize,
         p_archived: filter.archived ?? false,
+        // 20261206000100 — فلاتر الأسطول الجديدة (كلها اختيارية)
+        p_driver_state: filter.driverState ?? null,
+        p_driver: filter.driverId ?? null,
+        p_category: filter.category ?? null,
+        p_ownership: filter.ownership ?? null,
+        // 20261206000300 — الترتيب من القاعدة (لا يرتّب المتصفح إلا الصفحة الحالية)
+        p_sort: filter.sort ?? null,
+        p_dir: filter.dir ?? null,
       }),
     )
     const source = (data ?? []) as unknown as Record<string, unknown>[]
@@ -266,6 +299,66 @@ export const centralGarage = {
       if (url) row.imageUrl = url
     })
     return { rows, totalCount: Number(source[0]?.total_count ?? 0) }
+  },
+
+  /**
+   * 20261206000100: خيارات فلاتر الأسطول من القاعدة نفسها.
+   * لا قوائم ثابتة في الكود — الفئات والقطاعات والشفتات والسائقون يُقرؤون حيّاً،
+   * وسائقي القسم المقيَّد يُستبعدون تلقائياً بحكم بوابة الدالة.
+   */
+  async fleetFilters(): Promise<GarageFilterOption[]> {
+    const rows = (await sdkGuard(supabase.rpc('garage_fleet_filters' as never))) as unknown as Record<string, unknown>[] | null
+    return (rows ?? []).map((r) => ({
+      kind: String(r.kind) as GarageFilterOption['kind'],
+      value: String(r.value),
+      label: String(r.label ?? r.value),
+      itemCount: Number(r.item_count ?? 0),
+      sectorId: r.sector_id == null ? null : Number(r.sector_id),
+      shift: (r.shift as string | null) ?? null,
+    }))
+  },
+
+  /** 20261206000100: السائقون مع آلياتهم — من يعمل على أكثر من آلية يظهر أعلى القائمة */
+  /**
+   * 20261206000300 — دليل السائقين الكامل.
+   * يشمل كل سائق في HR (job_title='سائق') حتى بلا آلية، لا الإسنادات فقط.
+   */
+  async driversOverview(filter: GarageDriverFilter = {}): Promise<GarageDriverPage> {
+    const pageSize = Math.min(200, Math.max(12, Math.trunc(filter.pageSize ?? 100)))
+    const page = Math.max(1, Math.trunc(filter.page ?? 1))
+    const rows = (await sdkGuard(
+      supabase.rpc('garage_drivers_overview' as never, {
+        p_sector_id: filter.sectorId ?? null,
+        p_shift: filter.shift ?? null,
+        p_search: filter.search?.trim() || null,
+        p_limit: pageSize,
+        p_offset: (page - 1) * pageSize,
+        p_link_state: filter.linkState ?? null,
+        p_sort: filter.sort ?? null,
+        p_dir: filter.dir ?? null,
+      } as never),
+    )) as unknown as Record<string, unknown>[] | null
+    const source = rows ?? []
+    return {
+      rows: source.map((r) => ({
+        driverEmployeeId: (r.driver_employee_id as string | null) ?? null,
+        driverName: String(r.driver_name ?? ''),
+        employeeNumber: (r.employee_number as string | null) ?? null,
+        phone: (r.phone as string | null) ?? null,
+        sectorId: r.sector_id == null ? null : Number(r.sector_id),
+        sectorName: (r.sector_name as string | null) ?? null,
+        shift: (r.shift as string | null) ?? null,
+        shiftName: (r.shift_name as string | null) ?? null,
+        vehicleCount: Number(r.vehicle_count ?? 0),
+        dbNumbers: (r.db_numbers as string | null) ?? null,
+        vehicleNames: (r.vehicle_names as string | null) ?? null,
+        hasBiometric: typeof r.has_biometric === 'boolean' ? r.has_biometric : null,
+        startsAt: (r.first_starts_at as string | null) ?? null,
+        totalCount: Number(r.total_count ?? source.length),
+      })),
+      // total_count نافذة على كل الصفوف، فأول صف يكفي
+      totalCount: source.length ? Number(source[0]!.total_count ?? source.length) : 0,
+    }
   },
 
   async vehicle(vehicleId: string): Promise<GarageVehicle> {

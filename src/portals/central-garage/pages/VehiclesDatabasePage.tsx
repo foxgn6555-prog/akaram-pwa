@@ -1,4 +1,5 @@
-import { useDeferredValue, useEffect, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import {
   CarFront,
   ChevronLeft,
@@ -9,20 +10,27 @@ import {
   ImagePlus,
   Plus,
   Search,
+  ArrowUpDown,
+  RotateCcw,
   X,
 } from 'lucide-react'
 import {
   useCreateGarageVehicle,
   useFleetExport,
   useGarageAreas,
+  useGarageFleetFilters,
   useGarageVehicles,
 } from '@features/central-garage/hooks'
 import { garageVehicleSchema } from '@features/central-garage/schemas'
-import type { GarageArea, GarageShift } from '@features/central-garage/types'
+import type { GarageArea, GarageDriverState, GarageShift, GarageVehicleSort } from '@features/central-garage/types'
 import {
   GARAGE_OWNERSHIP_LABELS,
   GARAGE_VEHICLE_CATEGORY_LABELS,
 } from '@features/central-garage/vehicle-details'
+import {
+  GARAGE_VEHICLE_SORTS,
+  GARAGE_VEHICLE_SORT_LABELS,
+} from '@features/central-garage/types'
 import { LoadingSpinner } from '@components/feedback/LoadingSpinner'
 import { EmptyState } from '@components/feedback/EmptyState'
 import { VehicleCard } from '../components/VehicleCard'
@@ -66,18 +74,83 @@ export default function VehiclesDatabasePage({
   const deferredSearch = useDeferredValue(search)
   const [sectorId, setSectorId] = useState('')
   const [shift, setShift] = useState('')
+  // 20261206000100: فلاتر الأسطول — حالة السائق والفئة والملكية والسائق
+  const [driverState, setDriverState] = useState<'' | GarageDriverState>('')
+  const [category, setCategory] = useState('')
+  const [ownership, setOwnership] = useState<'' | 'owned' | 'rented'>('')
+  const [driverId, setDriverId] = useState('')
   const [page, setPage] = useState(1)
+  /*
+   * 20261206000300 — الفلاتر محفوظة في الرابط.
+   * قبلها كانت كلها في حالة المكوّن: تحديث الصفحة أو إرسال الرابط لزميل يمسح
+   * كل الفلاتر ويعيدك إلى ٩٠ آلية. والقائمة القابلة للمشاركة شرط لاستخدام
+   * الفلاتر عملياً في غرفة العمليات.
+   */
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [sort, setSort] = useState<GarageVehicleSort>(() =>
+    (GARAGE_VEHICLE_SORTS as readonly string[]).includes(searchParams.get('sort') ?? '')
+      ? (searchParams.get('sort') as GarageVehicleSort)
+      : 'created',
+  )
+  const [dir, setDir] = useState<'asc' | 'desc'>(() => (searchParams.get('dir') === 'asc' ? 'asc' : 'desc'))
   const [open, setOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const fleetExport = useFleetExport()
-  useEffect(() => setPage(1), [deferredSearch, sectorId, shift])
+  // استعادة الفلاتر من الرابط مرة واحدة عند التحميل (بعد أن تُهيّأ الحالات)
+  const restored = useRef(false)
+  useEffect(() => {
+    if (restored.current) return
+    restored.current = true
+    const q = (k: string) => searchParams.get(k) ?? ''
+    if (q('q')) setSearch(q('q'))
+    if (q('sector')) setSectorId(q('sector'))
+    if (q('shift')) setShift(q('shift'))
+    if (q('driverState')) setDriverState(q('driverState') as GarageDriverState)
+    if (q('category')) setCategory(q('category'))
+    if (q('ownership')) setOwnership(q('ownership') as 'owned' | 'rented')
+    if (q('driver')) setDriverId(q('driver'))
+    if (q('page')) setPage(Math.max(1, Number(q('page')) || 1))
+  }, [searchParams])
+
+  // كتابة الفلاتر إلى الرابط — replace كي لا يتضخم سجل المتصفح بكل حرف
+  const syncUrl = useCallback(() => {
+    const next = new URLSearchParams()
+    if (search.trim()) next.set('q', search.trim())
+    if (sectorId) next.set('sector', sectorId)
+    if (shift) next.set('shift', shift)
+    if (driverState) next.set('driverState', driverState)
+    if (category) next.set('category', category)
+    if (ownership) next.set('ownership', ownership)
+    if (driverId) next.set('driver', driverId)
+    if (sort !== 'created') next.set('sort', sort)
+    if (dir !== 'desc') next.set('dir', dir)
+    if (page > 1) next.set('page', String(page))
+    setSearchParams(next, { replace: true })
+  }, [search, sectorId, shift, driverState, category, ownership, driverId, sort, dir, page, setSearchParams])
+
+  useEffect(() => { syncUrl() }, [syncUrl])
+
+  useEffect(
+    () => setPage(1),
+    [deferredSearch, sectorId, shift, driverState, category, ownership, driverId, sort, dir],
+  )
   const areas = useGarageAreas()
+  // خيارات الفلاتر من القاعدة (فئات/ملكية/سائقون) — لا قوائم ثابتة في الكود
+  const fleetFilters = useGarageFleetFilters()
+  const categoryOptions = (fleetFilters.data ?? []).filter((o) => o.kind === 'category')
+  const driverOptions = (fleetFilters.data ?? []).filter((o) => o.kind === 'driver')
   const vehicles = useGarageVehicles({
     search: deferredSearch,
     sectorId: sectorId ? Number(sectorId) : undefined,
     shift: (shift as GarageShift) || undefined,
     page,
     pageSize: 24,
+    driverState: driverState || undefined,
+    category: category || undefined,
+    ownership: ownership || undefined,
+    driverId: driverId || undefined,
+    sort,
+    dir,
   })
   const total = vehicles.data?.totalCount ?? 0
   const pages = Math.max(1, Math.ceil(total / 24))
@@ -94,7 +167,16 @@ export default function VehiclesDatabasePage({
               <Plus size={18} />
               إضافة آلية
             </button>
-            <button data-testid="fleet-export" onClick={() => fleetExport.mutate(false)} disabled={fleetExport.isPending} className="inline-flex h-9 items-center gap-1 rounded-xl bg-white/10 px-3 text-xs font-black text-white ring-1 ring-white/25 disabled:opacity-50">
+            <button data-testid="fleet-export" onClick={() => fleetExport.mutate({ template: false, filter: {
+              // 20261206000300: نفس فلاتر الشاشة — لا الأسطول كله (٩٠) دائماً
+              search: deferredSearch,
+              sectorId: sectorId ? Number(sectorId) : undefined,
+              shift: (shift as GarageShift) || undefined,
+              driverState: driverState || undefined,
+              category: category || undefined,
+              ownership: ownership || undefined,
+              driverId: driverId || undefined,
+            } })} disabled={fleetExport.isPending} className="inline-flex h-9 items-center gap-1 rounded-xl bg-white/10 px-3 text-xs font-black text-white ring-1 ring-white/25 disabled:opacity-50">
               <FileSpreadsheet size={16} />{fleetExport.isPending ? 'جارٍ التصدير…' : 'تصدير Excel'}
             </button>
             <button data-testid="fleet-import-open" onClick={() => setImportOpen(true)} className="inline-flex h-9 items-center gap-1 rounded-xl bg-white/10 px-3 text-xs font-black text-white ring-1 ring-white/25">
@@ -127,6 +209,153 @@ export default function VehiclesDatabasePage({
           {total} آلية
         </div>
       </div>
+
+      {/* 20261206000100: صف فلاتر الأسطول — حالة السائق والفئة والملكية والسائق بعينه */}
+      <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
+        <label className="block">
+          <span className="mb-1 block text-[11px] font-bold text-slate-500">حالة السائق</span>
+          <select
+            data-testid="vehicle-driver-state-filter"
+            value={driverState}
+            onChange={(e) => setDriverState(e.target.value as '' | GarageDriverState)}
+            className={inputClass}
+          >
+            <option value="">الكل</option>
+            <option value="none">غير مرتبطة بسائق</option>
+            <option value="single">مرتبطة بسائق واحد</option>
+            <option value="multi">يعمل فيها أكثر من سائق</option>
+          </select>
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[11px] font-bold text-slate-500">فئة الآلية</span>
+          <select
+            data-testid="vehicle-category-filter"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            className={inputClass}
+          >
+            <option value="">كل الفئات</option>
+            {categoryOptions.map((o) => (
+              <option key={o.value} value={o.value}>
+                {GARAGE_VEHICLE_CATEGORY_LABELS[o.value as keyof typeof GARAGE_VEHICLE_CATEGORY_LABELS] ?? o.label} ({o.itemCount})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[11px] font-bold text-slate-500">الملكية</span>
+          <select
+            data-testid="vehicle-ownership-filter"
+            value={ownership}
+            onChange={(e) => setOwnership(e.target.value as '' | 'owned' | 'rented')}
+            className={inputClass}
+          >
+            <option value="">الكل</option>
+            <option value="owned">ملك الشركة</option>
+            <option value="rented">مؤجرة</option>
+          </select>
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[11px] font-bold text-slate-500">
+            السائق {driverOptions.length > 0 && <span className="font-normal text-slate-400">({driverOptions.length})</span>}
+          </span>
+          <select
+            data-testid="vehicle-driver-filter"
+            value={driverId}
+            onChange={(e) => setDriverId(e.target.value)}
+            className={inputClass}
+          >
+            <option value="">كل السائقين</option>
+            {driverOptions.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+                {o.itemCount > 1 ? ` — ${o.itemCount} آليات` : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {/* 20261206000300: الترتيب — يُنفَّذ في القاعدة لا في المتصفح.
+          الترتيب في المتصفح يرتّب ٢٤ بطاقة معروضة فقط، فيعطي «الأكثر سائقين»
+          خطأً بمجرد أن يتجاوز الأسطول صفحة واحدة. */}
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+        <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-600">
+          <ArrowUpDown size={15} />
+          الترتيب
+        </span>
+        <select
+          data-testid="vehicle-sort"
+          value={sort}
+          onChange={(e) => setSort(e.target.value as GarageVehicleSort)}
+          className="h-9 rounded-xl border border-slate-300 bg-white px-2 text-xs font-bold"
+          aria-label="ترتيب الآليات حسب"
+        >
+          {GARAGE_VEHICLE_SORTS.map((k) => (
+            <option key={k} value={k}>
+              {GARAGE_VEHICLE_SORT_LABELS[k]}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          data-testid="vehicle-sort-dir"
+          onClick={() => setDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+          className="inline-flex h-9 items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-black text-slate-700"
+          aria-label={dir === 'asc' ? 'تصاعدي — اضغط للتنازلي' : 'تنازلي — اضغط للتصاعدي'}
+        >
+          {dir === 'asc' ? 'تصاعدي ↑' : 'تنازلي ↓'}
+        </button>
+        {(search || sectorId || shift || driverState || category || ownership || driverId || sort !== 'created' || dir !== 'desc') && (
+          <button
+            type="button"
+            data-testid="vehicle-clear-filters"
+            onClick={() => {
+              setSearch('')
+              setSectorId('')
+              setShift('')
+              setDriverState('')
+              setCategory('')
+              setOwnership('')
+              setDriverId('')
+              setSort('created')
+              setDir('desc')
+              setPage(1)
+            }}
+            className="inline-flex h-9 items-center gap-1 rounded-xl bg-slate-100 px-3 text-xs font-black text-slate-700 hover:bg-slate-200"
+          >
+            <RotateCcw size={14} />
+            مسح كل الفلاتر
+          </button>
+        )}
+      </div>
+
+      {/* ملخّص الفلاتر النشطة — يمنع الالتباس حين لا تظهر نتائج */}
+      {(driverState || category || ownership || driverId) && (
+        <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="vehicle-active-filters">
+          <span className="font-bold text-slate-600">فلاتر مطبّقة:</span>
+          {driverState && (
+            <button type="button" onClick={() => setDriverState('')} className="rounded-full bg-cyan-50 px-3 py-1 font-bold text-cyan-800 hover:bg-cyan-100">
+              {driverState === 'none' ? 'غير مرتبطة بسائق' : driverState === 'single' ? 'سائق واحد' : 'أكثر من سائق'} ✕
+            </button>
+          )}
+          {category && (
+            <button type="button" onClick={() => setCategory('')} className="rounded-full bg-cyan-50 px-3 py-1 font-bold text-cyan-800 hover:bg-cyan-100">
+              {GARAGE_VEHICLE_CATEGORY_LABELS[category as keyof typeof GARAGE_VEHICLE_CATEGORY_LABELS] ?? category} ✕
+            </button>
+          )}
+          {ownership && (
+            <button type="button" onClick={() => setOwnership('')} className="rounded-full bg-cyan-50 px-3 py-1 font-bold text-cyan-800 hover:bg-cyan-100">
+              {ownership === 'owned' ? 'ملك الشركة' : 'مؤجرة'} ✕
+            </button>
+          )}
+          {driverId && (
+            <button type="button" onClick={() => setDriverId('')} className="rounded-full bg-cyan-50 px-3 py-1 font-bold text-cyan-800 hover:bg-cyan-100">
+              {driverOptions.find((o) => o.value === driverId)?.label ?? 'سائق محدّد'} ✕
+            </button>
+          )}
+        </div>
+      )}
       {vehicles.isLoading ? (
         <div className="rounded-2xl bg-white p-12">
           <LoadingSpinner label="جارٍ تحميل الآليات…" />
