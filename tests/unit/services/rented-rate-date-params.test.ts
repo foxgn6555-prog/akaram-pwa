@@ -11,6 +11,13 @@ const rpc = vi.fn(async (..._a: unknown[]) => ({ data: null, error: null }) as n
 vi.mock('@sdk/client', () => ({
   supabase: { rpc: (...a: unknown[]) => rpc(...a) },
   sdkGuard: (p: unknown) => p,
+  // المهمة ٢٠أ: دوال الكتابة صارت `rpcVoid`+`sdkVoid` (لأن متغيراتها تُرجع void،
+  // و`sdkGuard` يشترط وجود بيانات فيُخطئ على null). المحاكاة تعيد دلالة sdkVoid
+  // الحقيقية: تنتظر الوعد وترفع عند الخطأ.
+  sdkVoid: async (p: PromiseLike<{ error?: unknown } | null>) => {
+    const r = await p
+    if (r && r.error) throw new Error(String((r.error as { message?: string }).message ?? r.error))
+  },
 }))
 
 const { asMonthStart, asDay, rentedAttendance, rentedErrorMessage } = await import(

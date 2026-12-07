@@ -48,7 +48,21 @@ export interface GarageVehicle {
   archivedAt: string | null
   archivedBy: string | null
   archiveReason: string | null
+  /** 20261206000100: عدد السائقين بإسناد مفتوح الآن — من سجل الإسنادات لا من العمود النصي */
+  activeDriverCount?: number
+  /** أسماء بقية السائقين عند تعددهم (مفصولة بـ·) — الأولى هي driverName */
+  extraDriverNames?: string | null
+  /** اسم الشفت المقروء (بعض الأكواد تقنية مثل shift_08f99593) */
+  shiftName?: string | null
 }
+
+/**
+ * 20261206000100: حالة السائق على الآلية.
+ *   none   — بلا سائق (تظهر في فلتر «غير مرتبطة بسائق»)
+ *   single — سائق واحد
+ *   multi  — أكثر من سائق (تظهر في فلتر «يعمل فيها أكثر من سائق»)
+ */
+export type GarageDriverState = 'none' | 'single' | 'multi'
 
 export interface GarageVehiclePage {
   rows: GarageVehicle[]
@@ -62,6 +76,118 @@ export interface GarageVehicleFilter {
   page?: number
   pageSize?: number
   archived?: boolean
+  /** 20261206000100 */
+  driverState?: GarageDriverState
+  driverId?: string
+  category?: string
+  ownership?: 'owned' | 'rented'
+  /** 20261206000300 — الترتيب من القاعدة (لا من المتصفح: الصفحات ٢٤/صفحة) */
+  sort?: GarageVehicleSort
+  dir?: 'asc' | 'desc'
+}
+
+/**
+ * 20261206000300 — مفاتيح الترتيب المقبولة.
+ * القائمة مغلقة ومطابقة لدالة القاعدة حرفياً؛ أي مفتاح خارجها يرفع
+ * GARAGE_SORT_INVALID من الخادم بدل تجاهل صامت.
+ */
+export const GARAGE_VEHICLE_SORTS = [
+  'created',
+  'updated',
+  'db',
+  'sector',
+  'category',
+  'shift',
+  'drivers',
+] as const
+export type GarageVehicleSort = (typeof GARAGE_VEHICLE_SORTS)[number]
+
+/** التسميات المعروضة في قائمة الترتيب */
+export const GARAGE_VEHICLE_SORT_LABELS: Record<GarageVehicleSort, string> = {
+  created: 'الأحدث إضافة',
+  updated: 'آخر تعديل',
+  db: 'رقم DB',
+  sector: 'القاطع',
+  category: 'نوع الآلية',
+  shift: 'الشفت',
+  drivers: 'عدد السائقين',
+}
+
+/** خيار فلتر واحد كما ترجعه القاعدة (20261206000100) */
+export interface GarageFilterOption {
+  kind: 'category' | 'ownership' | 'sector' | 'shift' | 'driver' | 'linkstate'
+  value: string
+  label: string
+  itemCount: number
+  sectorId: number | null
+  shift: string | null
+}
+
+/**
+ * سائق مع آلياته وقاطعه وشفته (20261206000300).
+ *
+ * قبلها كان الصف يمثّل **إسناداً** واحداً (آلية واحدة) ويأتي من الإسنادات فقط،
+ * فكان ٦٢ من ٩٥ سائقاً غير مرئيين. الآن الصف يمثّل **سائقاً**، والآليات
+ * مجمّعة في نصّين (dbNumbers/vehicleNames)، و vehicleCount = 0 يعني متاحاً.
+ */
+export interface GarageDriverOverviewRow {
+  driverEmployeeId: string | null
+  driverName: string
+  employeeNumber: string | null
+  phone: string | null
+  sectorId: number | null
+  sectorName: string | null
+  shift: string | null
+  shiftName: string | null
+  /** ٠ = سائق متاح بلا آلية (الحالة التي كانت مستحيلة العرض) */
+  vehicleCount: number
+  /** أرقام كل آلياته مفصولة بـ' · ' — قد تكون null لمن بلا آلية */
+  dbNumbers: string | null
+  vehicleNames: string | null
+  hasBiometric: boolean | null
+  startsAt: string | null
+  /** إجمالي السائقين المطابقين للفلتر — للصفحات لا لعدد الصفوف */
+  totalCount: number
+}
+
+/** حالة ربط السائق بالآليات (20261206000300) */
+export const GARAGE_LINK_STATES = ['assigned', 'unassigned', 'multi'] as const
+export type GarageLinkState = (typeof GARAGE_LINK_STATES)[number]
+
+export const GARAGE_LINK_STATE_LABELS: Record<GarageLinkState, string> = {
+  assigned: 'مُسنَد إلى آلية',
+  unassigned: 'بلا آلية (متاح)',
+  multi: 'على أكثر من آلية',
+}
+
+/** مفاتيح ترتيب دليل السائقين */
+export const GARAGE_DRIVER_SORTS = ['name', 'number', 'sector', 'shift', 'vehicles'] as const
+export type GarageDriverSort = (typeof GARAGE_DRIVER_SORTS)[number]
+
+export const GARAGE_DRIVER_SORT_LABELS: Record<GarageDriverSort, string> = {
+  name: 'اسم السائق',
+  number: 'رقم الموظف',
+  sector: 'القاطع',
+  shift: 'الشفت',
+  vehicles: 'عدد الآليات',
+}
+
+/** صفحة من دليل السائقين (20261206000300) */
+export interface GarageDriverPage {
+  rows: GarageDriverOverviewRow[]
+  totalCount: number
+}
+
+/** فلتر دليل السائقين */
+export interface GarageDriverFilter {
+  sectorId?: number
+  shift?: GarageShift
+  search?: string
+  linkState?: GarageLinkState
+  sort?: GarageDriverSort
+  dir?: 'asc' | 'desc'
+  page?: number
+  pageSize?: number
 }
 
 export interface CreateGarageVehicleInput {

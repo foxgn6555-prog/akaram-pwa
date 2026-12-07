@@ -646,6 +646,13 @@ const BASE_PORTAL_UNITS: Record<PortalId, readonly SidebarUnit[]> = {
       icon: 'truck',
       exact: true,
     },
+    // 20261206000100: دليل السائقين بفلاتر القاطع والشفت
+    {
+      path: '/central-garage/drivers',
+      labelKey: 'nav.garage_drivers',
+      icon: 'users',
+      exact: true,
+    },
     {
       path: '/central-garage/maintenance-coordination',
       labelKey: 'nav.garage_maintenance_coordination',

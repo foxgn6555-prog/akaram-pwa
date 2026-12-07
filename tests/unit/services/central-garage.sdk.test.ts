@@ -123,6 +123,14 @@ describe('SDK الكراج — الآليات والانطلاقية', () => {
       p_limit: 24,
       p_offset: 24,
       p_archived: false,
+      // 20261206000100: فلاتر الأسطول الجديدة تُرسل دائماً (null = بلا تصفية)
+      p_driver_state: null,
+      p_driver: null,
+      p_category: null,
+      p_ownership: null,
+      // 20261206000300: الترتيب يُرسل دائماً (null = ترتيب الخادم الافتراضي)
+      p_sort: null,
+      p_dir: null,
     })
     expect(result.totalCount).toBe(71)
     expect(result.rows[0]).toMatchObject({

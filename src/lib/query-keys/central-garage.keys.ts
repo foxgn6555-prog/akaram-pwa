@@ -6,6 +6,11 @@ export const centralGarageKeys = {
   areas: () => [...centralGarageKeys.all, 'areas'] as const,
   vehicles: () => [...centralGarageKeys.all, 'vehicles'] as const,
   vehicleList: (filter: GarageVehicleFilter) => [...centralGarageKeys.vehicles(), 'list', filter] as const,
+  /** 20261206000100: خيارات فلاتر الأسطول (تُقرأ نادراً — الفئات/القطاعات/السائقون) */
+  fleetFilters: () => [...centralGarageKeys.vehicles(), 'fleet-filters'] as const,
+  /** 20261206000100: السائقون مع آلياتهم */
+  driversOverview: (filter: { sectorId?: number; shift?: string; search?: string } = {}) =>
+    [...centralGarageKeys.all, 'drivers-overview', filter] as const,
   vehicle: (id: string) => [...centralGarageKeys.vehicles(), 'detail', id] as const,
   assignments: (id: string) => [...centralGarageKeys.vehicle(id), 'assignments'] as const,
   movements: (id: string) => [...centralGarageKeys.vehicle(id), 'movements'] as const,

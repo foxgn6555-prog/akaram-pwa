@@ -9,6 +9,8 @@ const GarageReportsPage = lazy(() => import('./pages/GarageReportsPage'))
 const FuelHubPage = lazy(() => import('./pages/FuelHubPage'))
 const VehiclesDatabasePage = lazy(() => import('./pages/VehiclesDatabasePage'))
 const DriversDispatchPage = lazy(() => import('./pages/DriversDispatchPage'))
+// 20261206000100: دليل السائقين — حسب القاطع والشفت ومن يعمل على أكثر من آلية
+const DriversOverviewPage = lazy(() => import('./pages/DriversOverviewPage'))
 const MaintenanceCoordinationPage = lazy(() => import('./pages/MaintenanceCoordinationPage'))
 const VehicleDetailPage = lazy(() => import('./pages/VehicleDetailPage'))
 const FuelTypePage = lazy(() => import('./pages/FuelTypePage'))
@@ -23,6 +25,7 @@ const s = (node: ReactNode): ReactNode => (
 export const customRoutes: RouteObject[] = [
   { path: '', element: s(<Dashboard />) },
   { path: 'drivers-dispatch', element: s(<DriversDispatchPage />) },
+  { path: 'drivers', element: s(<DriversOverviewPage />) },
   { path: 'maintenance-coordination', element: s(<MaintenanceCoordinationPage />) },
   { path: 'vehicles-database', element: s(<VehiclesDatabasePage />) },
   { path: 'vehicles-database/:vehicleId', element: s(<VehicleDetailPage />) },

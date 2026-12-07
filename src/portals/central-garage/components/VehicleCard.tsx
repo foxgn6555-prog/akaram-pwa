@@ -72,9 +72,26 @@ export function VehicleCard({
             </span>
           </div>
           <div className="mt-3 space-y-2 text-xs text-slate-600">
-            <p className="flex items-center gap-2">
+            <p className="flex flex-wrap items-center gap-2">
               <UserRound size={14} className="text-cyan-700" />
-              <span className="font-bold">{vehicle.driverName}</span>
+              {/* 20261206000100: الحالة الحقيقية من سجل الإسنادات — «بلا سائق» صراحةً
+                  بدل اسم نصي قديم عالق في العمود، وتعدد السائقين ظاهر لا مخفي. */}
+              {vehicle.activeDriverCount === 0 ? (
+                <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-black text-slate-500" data-testid={`driver-none-${vehicle.id}`}>
+                  بلا سائق
+                </span>
+              ) : (
+                <span className="font-bold">{vehicle.driverName}</span>
+              )}
+              {(vehicle.activeDriverCount ?? 0) > 1 && (
+                <span
+                  className="rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-black text-violet-700"
+                  data-testid={`driver-multi-${vehicle.id}`}
+                  title={vehicle.extraDriverNames ? `ويعمل عليها أيضاً: ${vehicle.extraDriverNames}` : undefined}
+                >
+                  +{(vehicle.activeDriverCount ?? 1) - 1} سائق
+                </span>
+              )}
               {vehicle.driverEmployeeNumber && (
                 <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-black text-slate-600" data-testid={`driver-emp-${vehicle.id}`}>
                   {vehicle.driverEmployeeNumber}
