@@ -11,6 +11,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildCoverageSummary,
+  coverageFileBase,
   coverageStateOf,
   coverageTotalRow,
   dwellText,
@@ -131,6 +132,24 @@ describe('dwellText', () => {
     expect(dwellText(45)).toBe('45ث')
     expect(dwellText(125)).toBe('2د 5ث')
     expect(dwellText(3900)).toBe('1س 5د')
+  })
+})
+
+describe('coverageFileBase — اسم الملف يحمل الفترة', () => {
+  it('يذكر النطاق والفترة كي لا يُقرأ الملف بلا سياق', () => {
+    expect(coverageFileBase(ctx)).toContain('تغطية-كل-الأماكن')
+    expect(coverageFileBase(ctx)).toContain('2026-12-01_2026-12-07')
+  })
+  it('اليوم الواحد يُذكر مرة واحدة لا كمدى', () => {
+    const oneDay = { ...ctx, from: '2026-12-07', to: '2026-12-07' }
+    expect(coverageFileBase(oneDay)).toContain('2026-12-07')
+    expect(coverageFileBase(oneDay)).not.toContain('_')
+  })
+  it('لكل نطاق اسمه الخاص — لا تتصادم الملفات', () => {
+    const names = (['all', 'alley', 'major', 'local'] as const).map((scope) =>
+      coverageFileBase({ ...ctx, scope }),
+    )
+    expect(new Set(names).size).toBe(4)
   })
 })
 
