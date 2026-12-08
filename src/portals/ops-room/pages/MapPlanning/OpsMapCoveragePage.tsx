@@ -46,6 +46,16 @@ import {
   type CoverageScope,
 } from '@features/map-planning/coverage-export'
 import type { StreetKindFilter } from '@sdk/map-planning.sdk'
+import {
+  COVERAGE_COLUMN_OPTIONS,
+  COVERAGE_PRESETS,
+  DEFAULT_COVERAGE_COLUMNS,
+  coverageColumns,
+  coverageRows,
+  coverageTotalFor,
+  sanitizeCoverageColumns,
+} from '@features/map-planning/coverage-columns'
+import { coverageTotalRow } from '@features/map-planning/coverage-export'
 
 type Tab = 'unvisited' | 'uncertain' | 'confirmed' | 'vehicles'
 
@@ -102,6 +112,21 @@ export default function MapCoveragePage() {
     fallback: day,
     parse: (raw) => (isBaghdadDayKey(raw) ? raw : undefined),
   })
+  /**
+   * الأعمدة المختارة — في العنوان لا في الحالة المحلية.
+   * من يضبط «الكود والاسم والحالة» ثم يشارك الرابط يجب أن يجد زميله نفس الضبط.
+   */
+  const [pickedCols, setPickedCols] = useUrlState<string>('cols', {
+    fallback: DEFAULT_COVERAGE_COLUMNS.join(','),
+    parse: (raw) => {
+      const clean = sanitizeCoverageColumns(raw.split(',').filter(Boolean))
+      return clean.length > 0 ? clean.join(',') : undefined
+    },
+  })
+  const selectedColumns = useMemo(
+    () => sanitizeCoverageColumns(pickedCols.split(',').filter(Boolean)),
+    [pickedCols],
+  )
   const [busy, setBusy] = useState<'xlsx' | 'pdf' | null>(null)
   const [exportError, setExportError] = useState<string | null>(null)
   /** الشفت من `hr_shifts` حيّاً — لا من قاموس ثابت مهجور */
@@ -211,8 +236,24 @@ export default function MapCoveragePage() {
         Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1,
       )
       const ctx = { zoneName, from, to, scope, streetKind, days }
-      if (mode === 'xlsx') await exportCoverageExcel(rows, ctx)
-      else await exportCoveragePdf(rows, ctx)
+      /**
+       * الأعمدة المختارة تُطبَّق في الصيغتين معاً.
+       * المصدر واحد (`coverageColumns`/`coverageRows`) فما يخرج في PDF هو
+       * عين ما يخرج في إكسل — لا مسارين ينحرفان.
+       */
+      const cols = coverageColumns(selectedColumns)
+      if (mode === 'xlsx') {
+        await exportCoverageExcel(rows, ctx, {
+          columns: cols,
+          rows: coverageRows(rows, selectedColumns),
+          totalRow: coverageTotalFor(coverageTotalRow(rows), selectedColumns),
+        })
+      } else {
+        await exportCoveragePdf(rows, ctx, {
+          columns: cols,
+          keys: cols.map((c) => c.key),
+        })
+      }
     } catch (e) {
       setExportError(e instanceof Error ? e.message : 'تعذّر إنشاء الملف')
     } finally {
@@ -381,6 +422,61 @@ export default function MapCoveragePage() {
           <Download size={11} className="mt-0.5 shrink-0" />
           يُبنى الملف من بيانات الفترة المحدّدة بعد تطبيق النطاق الحالي — لا من صفوف الشاشة.
         </p>
+
+        {/* ── اختيار أعمدة التصدير ────────────────────────────────────────
+            طلب صاحب المشروع: اختيار الأعمدة كما في التقرير المعتمد.
+            الافتراضي «كل الأعمدة» = ما كان يُصدَّر قبل إضافة الاختيار،
+            ومن صدّر أمس يجد اليوم مطابقاً. */}
+        <div className="mt-3 border-t border-slate-200 pt-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-black text-slate-700">أعمدة التصدير</p>
+              <p className="text-[10px] font-bold text-slate-400">
+                {selectedColumns.length} من {COVERAGE_COLUMN_OPTIONS.length} — يُصدَّر بها وحدها بترتيب اختيارك
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {COVERAGE_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  title={preset.hint}
+                  onClick={() => setPickedCols(preset.columns.join(','))}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-black text-slate-700 hover:bg-slate-100"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="grid max-h-44 grid-cols-2 gap-1 overflow-y-auto rounded-xl bg-slate-50 p-2 sm:grid-cols-3 lg:grid-cols-4">
+            {COVERAGE_COLUMN_OPTIONS.map((col) => {
+              const on = selectedColumns.includes(col.key)
+              return (
+                <label
+                  key={col.key}
+                  className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-1.5 py-1 text-[11px] font-bold ${
+                    on ? 'bg-indigo-100 text-indigo-900' : 'text-slate-600 hover:bg-white'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    onChange={() => {
+                      const next = on
+                        ? selectedColumns.filter((k) => k !== col.key)
+                        : [...selectedColumns, col.key]
+                      // لا عمود = ملف بلا جدول. نُبقي واحداً على الأقل.
+                      if (next.length === 0) return
+                      setPickedCols(next.join(','))
+                    }}
+                  />
+                  {col.header}
+                </label>
+              )
+            })}
+          </div>
+        </div>
         {exportError && (
           <p className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-[11px] font-bold text-rose-800">
             {exportError}
