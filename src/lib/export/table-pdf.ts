@@ -57,9 +57,74 @@ const FONT = (px: number, weight = '700') =>
   `${weight} ${px}px "Tajawal", "Cairo", "Segoe UI", system-ui, sans-serif`
 
 /** النص كما سيُعرض — الأرقام والأوقات تُحسم هنا لا في الرسم */
-const cellText = (v: unknown): string => {
+export const cellText = (v: unknown): string => {
   if (v === null || v === undefined || v === '') return '—'
   return String(v)
+}
+
+/**
+ * موضع النص أفقياً بحسب المحاذاة.
+ * نقيّة: خطأ بمقدار نصف عمود يُخرج الأرقام في العمود المجاور.
+ */
+export function textAnchor(
+  align: 'left' | 'center' | 'right' | undefined,
+  x: number,
+  w: number,
+): { textAlign: CanvasTextAlign; tx: number } {
+  if (align === 'right') return { textAlign: 'right', tx: x + w - 4 }
+  if (align === 'left') return { textAlign: 'left', tx: x + 4 }
+  return { textAlign: 'center', tx: x + w / 2 }
+}
+
+/**
+ * قصر النص على عرض الخلية بإضافة «…».
+ * نقيّة: بلا هذا القصر يخرج النص فوق العمود المجاور أو يُقصّ في المنتصف.
+ */
+export function ellipsize(
+  text: string,
+  maxWidth: number,
+  measure: (t: string) => number,
+): string {
+  let out = text
+  while (out.length > 1 && measure(out) > maxWidth) out = `${out.slice(0, -2)}…`
+  return out
+}
+
+/**
+ * توزيع عرض الأعمدة على عرض الورقة.
+ *
+ * نقيّة وقابلة للاختبار: نسبة خاطئة تُخرج جدولاً منكمشاً في نصف الصفحة
+ * أو أعمدة تُقصّ خارجها. لا تعتمد على canvas، فتُختبر بلا متصفّح.
+ */
+export function columnWidths(
+  columns: readonly { width?: number }[],
+  tableW = 1180,
+): number[] {
+  const weights = columns.map((c) => c.width ?? 100)
+  const totalWeight = weights.reduce((a, b) => a + b, 0)
+  if (totalWeight === 0) return columns.map(() => tableW / Math.max(1, columns.length))
+  return weights.map((w) => (w / totalWeight) * tableW)
+}
+
+/**
+ * تقطيع الورقة الطويلة إلى صفحات A4 أفقية.
+ * نقيّة أيضاً: عدد الصفحات الخاطئ يعني صفحة أخيرة فارغة أو صفوفاً مفقودة.
+ */
+export function pageSlices(
+  canvasHeight: number,
+  canvasWidth: number,
+  pageW = 277,
+  pageH = 190,
+): { y0: number; h: number }[] {
+  const ratio = pageW / canvasWidth
+  const sliceHpx = pageH / ratio
+  const pages = Math.max(1, Math.ceil(canvasHeight / sliceHpx))
+  const out: { y0: number; h: number }[] = []
+  for (let i = 0; i < pages; i += 1) {
+    const y0 = i * sliceHpx
+    out.push({ y0, h: Math.min(sliceHpx, canvasHeight - y0) })
+  }
+  return out
 }
 
 /**
@@ -76,11 +141,9 @@ function renderTableCanvas(opts: PdfTableOptions): HTMLCanvasElement {
   const summaryH = opts.totalRow ? rowH : 0
   const footerH = 46
 
-  // الأعمدة النسبية ⇒ بكسل. الافتراضي 100 لو لم يُحدَّد.
-  const weights = opts.columns.map((c) => c.width ?? 100)
-  const totalWeight = weights.reduce((a, b) => a + b, 0)
+  // الأعمدة النسبية ⇒ بكسل — الدالة النقيّة القابلة للاختبار
   const tableW = 1180
-  const colW = weights.map((w) => (w / totalWeight) * tableW)
+  const colW = columnWidths(opts.columns, tableW)
 
   const canvas = document.createElement('canvas')
   canvas.width = (tableW + pad * 2) * scale
@@ -128,8 +191,7 @@ function renderTableCanvas(opts: PdfTableOptions): HTMLCanvasElement {
     opts.columns.forEach((col, i) => {
       const w = colW[i] ?? 0
       x -= w
-      let text = col.header
-      while (text.length > 1 && c.measureText(text).width > w - 8) text = `${text.slice(0, -2)}…`
+      const text = ellipsize(col.header, w - 8, (t) => c.measureText(t).width)
       c.fillText(text, x + w / 2, y + headH / 2)
     })
     y += headH
@@ -163,12 +225,10 @@ function renderTableCanvas(opts: PdfTableOptions): HTMLCanvasElement {
       }
       c.fillStyle = color
       c.font = FONT(10)
-      c.textAlign = col.align === 'right' ? 'right' : col.align === 'left' ? 'left' : 'center'
-      const max = w - 8
-      while (text.length > 1 && c.measureText(text).width > max) text = `${text.slice(0, -2)}…`
-      const tx =
-        col.align === 'right' ? x + w - 4 : col.align === 'left' ? x + 4 : x + w / 2
-      c.fillText(text, tx, y + rowH / 2)
+      const anchor = textAnchor(col.align, x, w)
+      c.textAlign = anchor.textAlign
+      text = ellipsize(text, w - 8, (t) => c.measureText(t).width)
+      c.fillText(text, anchor.tx, y + rowH / 2)
     })
     // خط فاصل رقيق — بدونه يذوب الصفان المتشابهان
     c.strokeStyle = C.line
@@ -219,18 +279,15 @@ export async function buildTablePdf(opts: PdfTableOptions): Promise<Blob> {
 
   const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true })
   const pageW = 277 // A4 أفقي 297 − هامشان 10
-  const pageH = 190
   const ratio = pageW / canvas.width
-  const sliceHpx = pageH / ratio
-  const pages = Math.max(1, Math.ceil(canvas.height / sliceHpx))
+  const slices = pageSlices(canvas.height, canvas.width)
 
   const slice = document.createElement('canvas')
   const ctx2d = slice.getContext('2d')
   if (!ctx2d) throw new Error('PDF_CANVAS_FAILED')
 
-  for (let i = 0; i < pages; i += 1) {
-    const y0 = i * sliceHpx
-    const h = Math.min(sliceHpx, canvas.height - y0)
+  for (let i = 0; i < slices.length; i += 1) {
+    const { y0, h } = slices[i]!
     slice.width = canvas.width
     slice.height = Math.ceil(h)
     ctx2d.fillStyle = C.white
