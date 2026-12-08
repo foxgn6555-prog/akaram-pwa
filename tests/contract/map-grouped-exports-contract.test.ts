@@ -42,15 +42,30 @@ const row = (over: Partial<GroupedVisitRow> = {}): GroupedVisitRow => ({
 
 const ctx = { zoneName: 'أرخيته', day: '2026-11-23', filterCount: 0 }
 
-describe('① الأنواع الثمانية موجودة ومسمّاة', () => {
-  it('ثمانية أنواع بالضبط', () => {
-    expect(EXPORT_KINDS).toHaveLength(8)
+describe('① الأنواع موجودة ومسمّاة', () => {
+  /**
+   * صارت تسعة بإضافة `custom` — «أعمدة تختارها».
+   *
+   * ⚠ العقد كان يثبّت ثمانية. لم يُحذف أي نوع: الثمانية الأصلية باقية
+   * بنفس الترتيب، والتاسع مُلحق في الذيل. من يقرأ هذا الاختبار يعرف أن
+   * الزيادة قرار لا سهو.
+   */
+  it('تسعة أنواع — الثمانية الأصلية + custom', () => {
+    expect(EXPORT_KINDS).toHaveLength(9)
   })
 
-  it('المعرّفات المطلوبة كلها موجودة', () => {
+  it('المعرّفات الأصلية كلها موجودة بنفس الترتيب، وcustom ملحق', () => {
     expect(EXPORT_KINDS.map((k) => k.id)).toEqual([
       'sheet', 'alley', 'street', 'driver', 'vehicle', 'mahalla', 'uncertain', 'full',
+      'custom',
     ])
+  })
+
+  it('الأنواع الثمانية الأصلية لم يُحذف منها شيء', () => {
+    const ids = EXPORT_KINDS.map((k) => k.id)
+    for (const id of ['sheet', 'alley', 'street', 'driver', 'vehicle', 'mahalla', 'uncertain', 'full']) {
+      expect(ids, id).toContain(id)
+    }
   })
 
   it('كل نوع له تسمية وتلميح عربيان', () => {
@@ -260,8 +275,19 @@ describe('⑧ الصفحة: الفلاتر تُمرَّر ولا تُطبَّق 
     expect(src).toMatch(/EXPORT_KINDS\.map/)
   })
 
-  it('التصدير نوع واحد لكل زر — لا خيارات مخفية', () => {
-    expect(src).toMatch(/exportExcel\(k\.id\)/)
+  /**
+   * تغيّر مقصود في التصميم: الزر صار **محدِّداً** لا مُصدِّراً.
+   *
+   * السبب: مع ٩ أنواع + اختيار أعمدة + صيغتين (إكسل/PDF)، الضغط المباشر
+   * كان سيُنزل ملفاً قبل أن تُتاح أي مراجعة للأعمدة. «حدِّد ثم صدِّر»
+   * يجعل ما سيخرج مرئياً قبل التنفيذ.
+   */
+  it('الزر يحدّد النوع لا يصدّر مباشرة', () => {
+    expect(src).toMatch(/onClick=\{\(\) => setActiveKind\(k\.id\)\}/)
+  })
+
+  it('التصدير يُنفَّذ بزرّ منفصل للنوع المحدَّد', () => {
+    expect(src).toMatch(/exportExcel\(activeKind as ExportKindId\)/)
   })
 
   it('الزر معطّل حين لا بيانات للنوع', () => {
