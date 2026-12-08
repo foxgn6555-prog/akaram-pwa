@@ -273,6 +273,16 @@ export function placeCoverageState(
   return row.confirmed ? 'confirmed' : 'uncertain'
 }
 
+/**
+ * مرشّح أهمية الشارع — `'any'` = بلا تصفية.
+ *
+ * ⚠ `StreetKind` معرَّف أعلاه (السطر 13) مع `KIND_LABEL_AR`، ولا نُكرّره:
+ *   التكرار يُنتج خطأ تصريف «Duplicate identifier» ويكسر البناء كله.
+ *   الأغلبية الساحقة من الشوارع محلية (2279 من 3093 على الإنتاج)، وإغراق
+ *   الجدول بها يُخفي الشوارع المهمة — وهذا سبب وجود هذا المرشّح.
+ */
+export type StreetKindFilter = StreetKind | 'major' | 'any'
+
 /** صف تغطية مكان واحد (app.map_coverage_by_place) */
 export interface PlaceCoverageRow {
   place_kind: 'street' | 'alley'
@@ -291,6 +301,10 @@ export interface PlaceCoverageRow {
   total_dwell_seconds: number
   vehicles_count: number
   max_depth_m: number | null
+  /** أهمية الشارع (local/primary/secondary/tertiary) — NULL للأزقة */
+  street_kind?: StreetKind | null
+  /** عدد الأيام المختلفة التي زِير فيها المكان داخل الفترة — يظهر في وضع الفترة فقط */
+  days_visited?: number
 }
 
 /** صف أداء آلية (app.map_coverage_by_vehicle) */
@@ -750,11 +764,35 @@ export const mapPlanningSdk = {
     zoneId: string,
     day: string,
     kind?: 'street' | 'alley',
+    streetKind: StreetKindFilter = 'any',
   ): Promise<PlaceCoverageRow[]> {
     const { data, error } = await supabase.rpc('map_coverage_by_place', {
       p_zone: zoneId,
       p_day: day,
       p_kind: kind ?? null,
+      p_street_kind: streetKind,
+    })
+    if (error) throw new Error(error.message)
+    return (data ?? []) as PlaceCoverageRow[]
+  },
+
+  /**
+   * كل مكان مع حالته على **فترة** (من/إلى، شاملة الطرفين) — للتصدير والتقارير.
+   * الزيارات مجموع الفترة، و`days_visited` = عدد الأيام المختلفة التي زِير فيها.
+   */
+  async coverageByPlaceRange(
+    zoneId: string,
+    from: string,
+    to: string,
+    kind?: 'street' | 'alley',
+    streetKind: StreetKindFilter = 'any',
+  ): Promise<PlaceCoverageRow[]> {
+    const { data, error } = await supabase.rpc('map_coverage_by_place_range', {
+      p_zone: zoneId,
+      p_from: from,
+      p_to: to,
+      p_kind: kind ?? null,
+      p_street_kind: streetKind,
     })
     if (error) throw new Error(error.message)
     return (data ?? []) as PlaceCoverageRow[]
@@ -770,11 +808,18 @@ export const mapPlanningSdk = {
     return (data ?? []) as VehicleCoverageRow[]
   },
 
-  /** ملخص الزون في يوم — النسب الثلاث منفصلة */
-  async coverageRollup(zoneId: string, day: string): Promise<ZoneCoverageRollup | null> {
+  /** ملخص الزون في يوم — النسب الثلاث منفصلة. يقبل نفس فلترة الجدول كي لا يفترقا */
+  async coverageRollup(
+    zoneId: string,
+    day: string,
+    kind?: 'street' | 'alley',
+    streetKind: StreetKindFilter = 'any',
+  ): Promise<ZoneCoverageRollup | null> {
     const { data, error } = await supabase.rpc('map_coverage_rollup', {
       p_zone: zoneId,
       p_day: day,
+      p_kind: kind ?? null,
+      p_street_kind: streetKind,
     })
     if (error) throw new Error(error.message)
     const row = Array.isArray(data) ? data[0] : data
