@@ -24,6 +24,8 @@ export const MAX_BYTES = 26214400
 
 export type ExportKindId =
   | 'sheet' | 'alley' | 'street' | 'driver' | 'vehicle' | 'mahalla' | 'uncertain' | 'full'
+  /** أعمدة يختارها المستخدم — يُؤرشف كغيره (انظر ترحيل 20261208000500) */
+  | 'custom'
 
 export interface ReportFileRow {
   id: string

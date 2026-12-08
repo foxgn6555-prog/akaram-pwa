@@ -12,11 +12,21 @@
  * لا يُحمَّل كاملاً ليُفلتر في المتصفح.
  */
 import { useMemo, useState } from 'react'
-import { Download, FileSpreadsheet, Filter, Info, Printer, X } from 'lucide-react'
+import { Download, FileSpreadsheet, FileText, Filter, Info, Printer, X } from 'lucide-react'
 import { ExecPageHeader } from '@components/executive/ExecPageHeader'
 import { useUrlState } from '@features/map-planning/hooks/useUrlState'
 import { baghdadDayKey, isBaghdadDayKey, shiftBaghdadDay } from '@features/map-planning/lib/baghdad-day'
 import { buildExcelReport, saveWorkbookBuffer, type ReportColumn } from '@lib/export/excel-report'
+import { exportTablePdf, type PdfColumn } from '@lib/export/table-pdf'
+import {
+  COLUMN_OPTIONS,
+  COLUMN_PRESETS,
+  DEFAULT_COLUMNS,
+  canPickColumns,
+  columnsForKind,
+  rowsForKind,
+  sanitizeColumns,
+} from '@features/map-planning/export-columns-grouped'
 import { archiveReport, bytesText, type ArchiveResult } from '@features/map-planning/report-archive'
 import {
   EXPORT_KINDS,
@@ -24,9 +34,11 @@ import {
   STREETS_ONLY_COLUMNS,
   alleysOnlyRows,
   buildSummarySheet,
+  UNCERTAIN_COLUMNS,
   exportKind,
   extraSheetsFor,
   streetsOnlyRows,
+  uncertainRows,
   type ExportKindId,
 } from '@features/map-planning/export-kinds'
 import {
@@ -34,14 +46,12 @@ import {
   baghdadTime,
   dayText,
   groupedDwellText,
-  groupedReportColumns,
   groupedSheetName,
   groupedTitle,
   groupedTitleNeutral,
   groupedTotalRow,
   notesOf,
   sourceBadge,
-  toGroupedRows,
   type GroupedContext,
 } from '@features/map-planning/grouped-export'
 import {
@@ -91,6 +101,34 @@ export default function MapGroupedReportPage() {
   const [filters, setFilters] = useState<GroupedFilters>({})
   const [showAllCols, setShowAllCols] = useState(false)
   const [busy, setBusy] = useState(false)
+  /**
+   * الأعمدة المختارة — في العنوان لا في الحالة المحلية.
+   * السبب: من يضبط «الآلية + الزيارات» ثم يشارك الرابط يجب أن يجد زميله نفس
+   * الضبط. والحالة المحلية وحدها تُفقد عند التحديث.
+   */
+  const [pickedCols, setPickedCols] = useUrlState<string>('cols', {
+    fallback: DEFAULT_COLUMNS.join(','),
+    parse: (raw) => {
+      const clean = sanitizeColumns(raw.split(',').filter(Boolean))
+      return clean.length > 0 ? clean.join(',') : undefined
+    },
+  })
+  const selectedColumns = useMemo(
+    () => sanitizeColumns(pickedCols.split(',').filter(Boolean)),
+    [pickedCols],
+  )
+  /** نوع التصدير المختار حالياً — يتحكّم بمُنتقي الأعمدة وبزر PDF */
+  const [activeKind, setActiveKind] = useUrlState<string>('ekind', {
+    fallback: 'sheet',
+    parse: (raw) => (EXPORT_KINDS.some((k) => k.id === raw) ? raw : undefined),
+  })
+  /** تسمية مختصرة لعدد الأعمدة — تُعرض فوق أزرار التصدير */
+  const selectedColumnsCountLabel = canPickColumns(activeKind)
+    ? `${selectedColumns.length} عموداً`
+    : activeKind === 'full'
+      ? 'كل الأعمدة'
+      : 'أعمدة الورقة المعتمدة'
+
   /**
    * نتيجة الأرشفة آخر تصدير. نحتفظ بها بدل رسالة عابرة لأن المستخدم
    * يحتاج **البصمة** بعد الإغلاق — هي رقم الإثبات الذي يُطابق الملف المرسل.
@@ -174,51 +212,93 @@ export default function MapGroupedReportPage() {
    * في تقرير رسمي. والأنواع ذات الأعمدة الثابتة (الأزقة/الشوارع/غير المؤكد)
    * تأخذ تعريف أعمدتها من `export-kinds.ts` لا من هنا.
    */
+  /**
+   * بناء الجدول مرة واحدة — ثم يُصدَّر إكسل أو PDF.
+   *
+   * لماذا دالة منفصلة عن التنزيل؟ لأن الصيغتين يجب أن تحملا **نفس الأعمدة
+   * ونفس الصفوف بالضبط**. لو بنى كل مسار جدوله لاحتمل أن يختلفا، ولَما كان
+   * لاختيار الأعمدة معنى موحّد. المصدر واحد، والمخرج يتغيّر فقط.
+   */
+  const buildTable = (kindId: ExportKindId): {
+    columns: ReportColumn[]
+    data: Record<string, unknown>[]
+    totalRow?: Record<string, unknown>
+  } => {
+    if (kindId === 'alley') {
+      return { columns: ALLEYS_ONLY_COLUMNS, data: alleysOnlyRows(rows) }
+    }
+    if (kindId === 'street') {
+      return { columns: STREETS_ONLY_COLUMNS, data: streetsOnlyRows(rows) }
+    }
+    if (kindId === 'driver' || kindId === 'vehicle' || kindId === 'mahalla') {
+      // الورقة الرئيسية = الملخّص نفسه، فلا نكرّره في extraSheets
+      const sum = buildSummarySheet(kindId, rows, exportCtx)
+      return { columns: sum.columns, data: sum.rows, totalRow: sum.totalRow as Record<string, unknown> }
+    }
+    if (kindId === 'uncertain') {
+      return { columns: UNCERTAIN_COLUMNS, data: uncertainRows(rows) }
+    }
+    // التفصيلي: sheet | full | custom — هنا يعمل اختيار الأعمدة
+    const columns = columnsForKind(kindId, selectedColumns, showAllCols)
+    const data = rowsForKind(kindId, rows, ctx, selectedColumns, showAllCols)
+    return { columns, data, totalRow: groupedTotalRow(rows) as Record<string, unknown> | undefined }
+  }
+
+  /**
+   * PDF — نفس الجدول، صيغة أخرى.
+   *
+   * `jspdf` لا يُشكّل العربية، فيُرسم الجدول على canvas (انظر `table-pdf.ts`).
+   * الأعمدة المختارة هي عينها في الورقتين، فمن اختار «الآلية + الزيارات»
+   * يحصل على ملف PDF بعمودين لا أكثر.
+   */
+  const exportPdf = async (kindId: ExportKindId = 'sheet') => {
+    if (rows.length === 0 || busy) return
+    setBusy(true)
+    try {
+      const kind = exportKind(kindId)
+      const { columns, data, totalRow } = buildTable(kindId)
+      if (data.length === 0) {
+        setArchiveError('هذا النوع لا صفوف له — غيّر النوع أو الفلاتر.')
+        return
+      }
+
+      const pdfColumns: PdfColumn[] = columns.map((c) => ({
+        header: c.header,
+        key: c.key,
+        width: c.width,
+        align: c.align === 'right' ? 'right' : c.align === 'left' ? 'left' : 'center',
+      }))
+
+      await exportTablePdf({
+        title: `الأزقة المزارة (المعتمد) — ${groupedSheetName(kind.label)}`,
+        meta:
+          `${zoneName ?? '—'} · ${ctx.day} · ${data.length} صفّاً` +
+          (activeFilterCount > 0 ? ` · ${activeFilterCount} فلتر مطبَّق` : '') +
+          (filters.confirmedOnly ? ' · المؤكد فقط' : ''),
+        // ⚠ `company: null` كالإكسل: ملف رسمي بلا نص شركة داخل الورقة
+        company: null,
+        columns: pdfColumns,
+        rows: data,
+        totalRow,
+        fileName: `${groupedSheetName(kind.label)}-${zoneName ?? 'زون'}-${from}.pdf`,
+        accent: '#005F8D',
+      })
+      setArchiveError(null)
+    } catch (e) {
+      setArchiveError(e instanceof Error ? e.message : 'تعذّر إنشاء PDF')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const exportExcel = async (kindId: ExportKindId = 'sheet') => {
     if (rows.length === 0 || busy) return
     setBusy(true)
     try {
       const kind = exportKind(kindId)
       const { extraSheets, charts } = extraSheetsFor(kindId, rows, exportCtx)
-
-      // الأعمدة والصفوف بحسب النوع
-      let columns: ReportColumn[]
-      let data: Record<string, unknown>[]
-      let totalRow: Record<string, unknown> | undefined
-      if (kindId === 'alley') {
-        columns = ALLEYS_ONLY_COLUMNS
-        data = alleysOnlyRows(rows)
-      } else if (kindId === 'street') {
-        columns = STREETS_ONLY_COLUMNS
-        data = streetsOnlyRows(rows)
-      } else if (kindId === 'driver' || kindId === 'vehicle' || kindId === 'mahalla') {
-        // الورقة الرئيسية = الملخّص نفسه، فلا نكرّره في extraSheets
-        const sum = buildSummarySheet(kindId, rows, exportCtx)
-        columns = sum.columns
-        data = sum.rows
-        totalRow = sum.totalRow
-      } else {
-        columns = groupedReportColumns(
-          kindId === 'full' || showAllCols
-            ? undefined
-            : [
-                'seq',
-                'db_number',
-                'plate_number',
-                'driver_name',
-                'zone_name',
-                'mahalla_number',
-                'mahalla_source',
-                'alleys',
-                'notes',
-                'visits',
-                'dwell',
-                'shift',
-              ],
-        )
-        data = toGroupedRows(rows, ctx)
-        totalRow = groupedTotalRow(rows) as Record<string, unknown> | undefined
-      }
+      // المصدر الوحيد للأعمدة والصفوف — نفس ما يُصدَّر PDF بالضبط
+      const { columns, data, totalRow } = buildTable(kindId)
 
       const meta =
         `${rows.length} صفّاً · ${totals.visits} زيارة · ${totals.alleys} زقاقاً` +
@@ -605,16 +685,30 @@ export default function MapGroupedReportPage() {
           {EXPORT_KINDS.map((k) => {
             const n = k.count(rows)
             const disabled = busy || n === 0
+            const active = activeKind === k.id
             return (
+              /**
+               * الزر صار **محدِّداً** لا مُصدِّراً: يختار النوع، ثم يُصدَّر
+               * بزرّي إكسل/PDF أسفل اللوحة.
+               *
+               * لماذا هذا التغيير؟ لأن الأنواع صارت ٩ ومعها اختيار الأعمدة
+               * وصيغتان — أي أن الضغط المباشر كان سيُنزل ملفاً بلا فرصة
+               * لضبط أعمده. التحديد أولاً يجعل «ما سأصدّره» مرئياً قبل التنفيذ.
+               */
               <button
                 key={k.id}
                 type="button"
-                onClick={() => void exportExcel(k.id)}
+                onClick={() => setActiveKind(k.id)}
                 disabled={disabled}
                 title={k.hint}
-                className="group flex flex-col items-start rounded-xl border border-slate-200 px-2.5 py-2 text-right transition hover:border-indigo-300 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-40"
+                aria-pressed={active}
+                className={`group flex flex-col items-start rounded-xl border px-2.5 py-2 text-right transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                  active
+                    ? 'border-indigo-500 bg-indigo-50 ring-1 ring-indigo-300'
+                    : 'border-slate-200 hover:border-indigo-300 hover:bg-indigo-50'
+                }`}
               >
-                <span className="text-[11px] font-black text-slate-800 group-hover:text-indigo-800">
+                <span className={`text-[11px] font-black ${active ? 'text-indigo-900' : 'text-slate-800 group-hover:text-indigo-800'}`}>
                   {k.label}
                 </span>
                 <span className="mt-0.5 line-clamp-2 text-[9px] font-bold leading-snug text-slate-500">
@@ -630,6 +724,102 @@ export default function MapGroupedReportPage() {
               </button>
             )
           })}
+        </div>
+      </section>
+
+      {/* ── اختيار الأعمدة + أزرار الصيغتين ────────────────────────────────
+          الاختيار محصّن على «ورقة الشركة» و«كل الأعمدة» (انظر
+          `export-columns-grouped.ts`): الأولى رسمية بصيغة متّفق عليها،
+          والثانية تعريفها «كل شيء». الحرية كاملة في بقية الأنواع. */}
+      {canPickColumns(activeKind) && (
+        <section className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-3 print:hidden">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-black text-indigo-900">
+                أعمدة «{exportKind(activeKind as ExportKindId).label}»
+              </p>
+              <p className="text-[10px] font-bold text-indigo-700">
+                {selectedColumns.length} عموداً مختاراً — يُصدَّر بها وحدها، وبنفس ترتيب اختيارك
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {COLUMN_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  title={preset.hint}
+                  onClick={() => setPickedCols(preset.columns.join(','))}
+                  className="rounded-lg border border-indigo-200 bg-white px-2 py-1 text-[10px] font-black text-indigo-800 hover:bg-indigo-100"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {/* شبكة تأشير مباشرة — أسرع من قائمة منسدلة لمن يريد نقر عمودين */}
+          <div className="grid max-h-52 grid-cols-2 gap-1 overflow-y-auto rounded-xl bg-white p-2 sm:grid-cols-3 lg:grid-cols-4">
+            {COLUMN_OPTIONS.map((col) => {
+              const on = selectedColumns.includes(col.key)
+              return (
+                <label
+                  key={col.key}
+                  className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-1.5 py-1 text-[11px] font-bold ${
+                    on ? 'bg-indigo-100 text-indigo-900' : 'text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    onChange={() => {
+                      const next = on
+                        ? selectedColumns.filter((k) => k !== col.key)
+                        : [...selectedColumns, col.key]
+                      // لا عمود واحد = ملف بلا جدول. نُبقي واحداً على الأقل.
+                      if (next.length === 0) return
+                      setPickedCols(next.join(','))
+                    }}
+                  />
+                  {col.header}
+                </label>
+              )
+            })}
+          </div>
+          {selectedColumns.length === 0 && (
+            <p className="mt-2 rounded-lg bg-rose-50 px-2 py-1 text-[10px] font-bold text-rose-700">
+              اختر عموداً واحداً على الأقل — التصدير بلا أعمدة غير ممكن.
+            </p>
+          )}
+        </section>
+      )}
+
+      {/* ── أزرار التصدير: إكسل + PDF للنوع المحدَّد ──────────────────────
+          صيغتان لنفس الجدول. PDF ضرورة لا رفاهية: النسخة الورقية الموقّعة
+          هي ما يُسلَّم للجهة الخارجية، وطباعة المتصفّح تُخرج رؤوساً مكرّرة
+          وتواقيع ضائعة. */}
+      <section className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3 print:hidden">
+        <span className="text-[11px] font-black text-slate-600">
+          تصدير «{exportKind(activeKind as ExportKindId).label}»
+        </span>
+        <span className="text-[10px] font-bold text-slate-400">
+          {selectedColumnsCountLabel}
+        </span>
+        <div className="ms-auto flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={busy || rows.length === 0}
+            onClick={() => void exportExcel(activeKind as ExportKindId)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-[11px] font-black text-white disabled:opacity-50"
+          >
+            <FileSpreadsheet size={13} /> إكسل
+          </button>
+          <button
+            type="button"
+            disabled={busy || rows.length === 0}
+            onClick={() => void exportPdf(activeKind as ExportKindId)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-rose-700 px-3 py-2 text-[11px] font-black text-white disabled:opacity-50"
+          >
+            <FileText size={13} /> PDF
+          </button>
         </div>
       </section>
 
