@@ -174,6 +174,15 @@ function metaLine(ctx: CoverageExportContext, rows: PlaceCoverageRow[]): string 
 export async function exportCoverageExcel(
   rows: PlaceCoverageRow[],
   ctx: CoverageExportContext,
+  /**
+   * الأعمدة المختارة — اختيارية كي لا ينكسر أي منادٍ قديم.
+   * `undefined` = الافتراضي (كل الأعمدة، السلوك السابق حرفياً).
+   */
+  picked?: {
+    columns: ReportColumn[]
+    rows: Record<string, unknown>[]
+    totalRow: Record<string, unknown>
+  },
 ): Promise<void> {
   if (rows.length === 0) throw new Error('لا صفوف للتصدير')
 
@@ -184,9 +193,9 @@ export async function exportCoverageExcel(
     sheetName: 'التغطية',
     title: `تقرير تغطية الأماكن — ${SCOPE_LABEL_AR[ctx.scope]}`,
     meta: metaLine(ctx, rows),
-    columns: COVERAGE_COLUMNS,
-    rows: rows.map(toCoverageExportRow),
-    totalRow: coverageTotalRow(rows),
+    columns: picked?.columns ?? COVERAGE_COLUMNS,
+    rows: picked?.rows ?? rows.map(toCoverageExportRow),
+    totalRow: picked?.totalRow ?? coverageTotalRow(rows),
     fileName: `${coverageFileBase(ctx)}.xlsx`,
     orientation: 'landscape',
     extraSheets: [
@@ -255,10 +264,12 @@ export function buildCoverageSummary(rows: PlaceCoverageRow[]): Record<string, u
 export async function exportCoveragePdf(
   rows: PlaceCoverageRow[],
   ctx: CoverageExportContext,
+  /** الأعمدة المختارة — `undefined` = كل الأعمدة */
+  picked?: { columns: ReportColumn[]; keys: string[] },
 ): Promise<void> {
   if (rows.length === 0) throw new Error('لا صفوف للتصدير')
 
-  const canvas = renderCoverageSheetCanvas(rows, ctx)
+  const canvas = renderCoverageSheetCanvas(rows, ctx, picked)
   const { jsPDF } = await import('jspdf')
   const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true })
 
@@ -296,6 +307,7 @@ export async function exportCoveragePdf(
 function renderCoverageSheetCanvas(
   rows: PlaceCoverageRow[],
   ctx: CoverageExportContext,
+  picked?: { columns: ReportColumn[]; keys: string[] },
 ): HTMLCanvasElement {
   const scale = 2
   const colW = [90, 230, 70, 70, 60, 60, 60, 80, 60, 60, 70, 60, 70, 90]
@@ -371,7 +383,22 @@ function renderCoverageSheetCanvas(
     y += rowH
   }
 
-  drawHead(COVERAGE_COLUMNS.map((col) => col.header), colW)
+  /**
+   * الأعمدة الفعلية: المختارة إن مُرِّرت، وإلا الكل.
+   *
+   * العرض يُعاد توزيعه على العدد الجديد — لو أبقينا عرض ١٤ عموداً لعمودين
+   * لخرج الجدول في خُمس عرض الصفحة. `columnWidths` توزّع النسب من جديد.
+   */
+  const activeCols = picked?.columns ?? COVERAGE_COLUMNS
+  const activeWidths = picked
+    ? (() => {
+        const w = activeCols.map((c) => c.width ?? 100)
+        const tot = w.reduce((a, b) => a + b, 0) || 1
+        return w.map((x) => (x / tot) * tableW)
+      })()
+    : colW
+
+  drawHead(activeCols.map((col) => col.header), activeWidths)
   const stateColor: Record<CoverageState, string> = {
     confirmed: '#047857',
     uncertain: '#B45309',
@@ -381,23 +408,19 @@ function renderCoverageSheetCanvas(
     const r = rows[i]
     if (!r) continue
     const st = coverageStateOf(r)
-    const cells = [
-      r.place_code,
-      r.place_name ?? '—',
-      r.place_kind === 'street' ? 'شارع' : 'زقاق',
-      r.place_kind === 'street' && r.street_kind ? KIND_LABEL_AR[r.street_kind] : '—',
-      r.mahalla_code ?? '—',
-      r.length_m === null ? '—' : String(Math.round(Number(r.length_m))),
-      r.width_m === null ? '—' : String(Number(r.width_m)),
-      COVERAGE_STATE_LABEL_AR[st],
-      String(r.visits_count),
-      String(r.confirmed ? r.visits_count : 0),
-      String(r.uncertain_visits),
-      String(r.vehicles_count),
-      r.days_visited === undefined ? '—' : String(r.days_visited),
-      dwellText(r.total_dwell_seconds),
-    ]
-    drawRow(cells, colW, i % 2 === 0 ? '#FFFFFF' : '#F8FAFC', st === 'not_entered' ? stateColor.not_entered : '#0F172A')
+    // الصف الكامل مرة واحدة، ثم نأخذ منه الأعمدة المختارة بالترتيب
+    const full = toCoverageExportRow(r)
+    const cells = activeCols.map((col) => {
+      const v = full[col.key]
+      return v === null || v === undefined || v === '' ? '—' : String(v)
+    })
+    drawRow(
+      cells,
+      activeWidths,
+      i % 2 === 0 ? '#FFFFFF' : '#F8FAFC',
+      // تلوين «لم تُزر» يبقى مقروءاً حتى لو لم يُختر عمود الحالة
+      st === 'not_entered' && activeCols.some((c) => c.key === 'state') ? stateColor.not_entered : '#0F172A',
+    )
   }
 
   // ── الملخّص ──
