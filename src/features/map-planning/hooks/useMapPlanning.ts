@@ -9,6 +9,7 @@ import {
   type MapGeometryReview,
   type MapStreet,
   type StreetKind,
+  type StreetKindFilter,
 } from '@sdk/map-planning.sdk'
 import { mapImportSdk } from '@sdk/map-import.sdk'
 import { parseZonePolygonText } from '@features/map-import/lib/zone-polygon'
@@ -354,11 +355,22 @@ export function useRunBuildScan() {
 
 // ── إحصاءات التغطية (المرحلة ⑥) ───────────────────────────────────────────
 
-/** كل مكان مع حالته — الأساس لجدول التغطية وقائمة «لم تُزر» */
-export function useCoverageByPlace(zoneId: string | null, day: string, kind?: 'street' | 'alley') {
+/**
+ * كل مكان مع حالته — الأساس لجدول التغطية وقائمة «لم تُزر».
+ *
+ * `kind` تصنيف جغرافي (شارع/زقاق)، و`streetKind` أهمية الشارع
+ * (local/primary/secondary/tertiary). كلاهما يدخل مفتاح الاستعلام كي لا
+ * تُخدم نتيجة «الكل» من الكاش عند طلب «الأزقة فقط».
+ */
+export function useCoverageByPlace(
+  zoneId: string | null,
+  day: string,
+  kind?: 'street' | 'alley',
+  streetKind: StreetKindFilter = 'any',
+) {
   return useQuery({
-    queryKey: [...mapKeys.coverageByPlace(zoneId ?? '', day), kind ?? 'all'] as const,
-    queryFn: () => mapPlanningSdk.coverageByPlace(zoneId as string, day, kind),
+    queryKey: [...mapKeys.coverageByPlace(zoneId ?? '', day), kind ?? 'all', streetKind] as const,
+    queryFn: () => mapPlanningSdk.coverageByPlace(zoneId as string, day, kind, streetKind),
     enabled: Boolean(zoneId),
     staleTime: 60_000,
   })
@@ -373,11 +385,37 @@ export function useCoverageByVehicle(zoneId: string | null, day: string) {
   })
 }
 
-export function useCoverageRollup(zoneId: string | null, day: string) {
+/** ملخص الزون بنفس فلترة الجدول — وإلا عرض الرأس أرقام «الكل» فوق جدول مفلتر */
+export function useCoverageRollup(
+  zoneId: string | null,
+  day: string,
+  kind?: 'street' | 'alley',
+  streetKind: StreetKindFilter = 'any',
+) {
   return useQuery({
-    queryKey: mapKeys.coverageRollup(zoneId ?? '', day),
-    queryFn: () => mapPlanningSdk.coverageRollup(zoneId as string, day),
+    queryKey: [...mapKeys.coverageRollup(zoneId ?? '', day), kind ?? 'all', streetKind] as const,
+    queryFn: () => mapPlanningSdk.coverageRollup(zoneId as string, day, kind, streetKind),
     enabled: Boolean(zoneId),
+    staleTime: 60_000,
+  })
+}
+
+/**
+ * تغطية الأماكن على فترة — للتصدير. `from`/`to` يومان بغداديان شاملان.
+ * يُعطَّل تلقائياً إن كانت الفترة معكوسة أو ناقصة.
+ */
+export function useCoverageByPlaceRange(
+  zoneId: string | null,
+  from: string,
+  to: string,
+  kind?: 'street' | 'alley',
+  streetKind: StreetKindFilter = 'any',
+) {
+  const valid = Boolean(zoneId) && Boolean(from) && Boolean(to) && from <= to
+  return useQuery({
+    queryKey: ['map-coverage-range', zoneId ?? '', from, to, kind ?? 'all', streetKind] as const,
+    queryFn: () => mapPlanningSdk.coverageByPlaceRange(zoneId as string, from, to, kind, streetKind),
+    enabled: valid,
     staleTime: 60_000,
   })
 }

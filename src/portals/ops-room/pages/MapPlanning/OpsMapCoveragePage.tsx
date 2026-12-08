@@ -7,13 +7,23 @@
  *
  * اليوم يوم بغداد (UTC+3) لا يوم UTC: زيارة الساعة 01:00 تُنسب ليومها الصحيح.
  */
-import { useMemo } from 'react'
-import { AlertTriangle, CheckCircle2, MapPinOff, TrendingUp } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Loader2,
+  MapPinOff,
+  TrendingUp,
+} from 'lucide-react'
 import { ExecPageHeader } from '@components/executive/ExecPageHeader'
 import { MapFilterBar } from '@features/map-planning/components/MapFilterBar'
 import { useUrlChoice, useUrlState } from '@features/map-planning/hooks/useUrlState'
 import { baghdadDayKey, isBaghdadDayKey } from '@features/map-planning/lib/baghdad-day'
 import {
+  KIND_LABEL_AR,
   formatDwell,
   placeCoverageState,
   type PlaceCoverageRow,
@@ -22,11 +32,20 @@ import {
 import { useShiftLabel } from '@features/hr-shifts/hooks'
 import {
   useCoverageByPlace,
+  useCoverageByPlaceRange,
   useCoverageByVehicle,
   useCoverageRollup,
   useCoverageTrend,
   useMapZones,
 } from '@features/map-planning/hooks/useMapPlanning'
+import {
+  SCOPE_LABEL_AR,
+  exportCoverageExcel,
+  exportCoveragePdf,
+  periodLabel,
+  type CoverageScope,
+} from '@features/map-planning/coverage-export'
+import type { StreetKindFilter } from '@sdk/map-planning.sdk'
 
 type Tab = 'unvisited' | 'uncertain' | 'confirmed' | 'vehicles'
 
@@ -66,11 +85,39 @@ export default function MapCoveragePage() {
     parse: (raw) => (isBaghdadDayKey(raw) ? raw : undefined),
   })
   const [tab, setTab] = useUrlChoice<Tab>('tab', ['unvisited', 'uncertain', 'confirmed', 'vehicles'], 'unvisited')
+  /**
+   * نوع المكان — الأزرار الأربعة المطلوبة. `scope` في العنوان كي يُشارَك
+   * الرابط على «الأزقة فقط» لا على «الكل» الذي رآه المُرسِل.
+   */
+  const [scope, setScope] = useUrlChoice<CoverageScope>('scope', ['all', 'alley', 'major', 'local'], 'all')
+  /**
+   * الفترة — للتصدير وحده. الشاشة تبقى على «اليوم» لأن المفتّش يعمل يوماً
+   * بيوم؛ أما التقرير فيُطلب بفترة. الافتراضي: اليوم نفسه في الطرفين.
+   */
+  const [from, setFrom] = useUrlState<string>('from', {
+    fallback: day,
+    parse: (raw) => (isBaghdadDayKey(raw) ? raw : undefined),
+  })
+  const [to, setTo] = useUrlState<string>('to', {
+    fallback: day,
+    parse: (raw) => (isBaghdadDayKey(raw) ? raw : undefined),
+  })
+  const [busy, setBusy] = useState<'xlsx' | 'pdf' | null>(null)
+  const [exportError, setExportError] = useState<string | null>(null)
   /** الشفت من `hr_shifts` حيّاً — لا من قاموس ثابت مهجور */
   const shiftLabel = useShiftLabel()
 
-  const { data: rollup } = useCoverageRollup(activeZoneId, day)
-  const { data: places = [], isLoading } = useCoverageByPlace(activeZoneId, day)
+  /** مرشّح نوع المكان في شكل تفهمه القاعدة */
+  const placeKind = scope === 'all' ? undefined : scope === 'alley' ? 'alley' : 'street'
+  const streetKind: StreetKindFilter = scope === 'major' ? 'major' : scope === 'local' ? 'local' : 'any'
+
+  const { data: rollup } = useCoverageRollup(activeZoneId, day, placeKind, streetKind)
+  const { data: places = [], isLoading } = useCoverageByPlace(activeZoneId, day, placeKind, streetKind)
+  /**
+   * صفوف الفترة — مصدر التصدير. تُجلب مع الصفحة وتُخزَّن في الكاش، فيكون
+   * ضغط زرّ التصدير فورياً بدل انتظار استعلام ثقيل أمام المستخدم.
+   */
+  const rangeQuery = useCoverageByPlaceRange(activeZoneId, from, to, placeKind, streetKind)
   const { data: vehicles = [] } = useCoverageByVehicle(activeZoneId, day)
   const { data: trend = [] } = useCoverageTrend(activeZoneId, day, 14)
 
@@ -113,6 +160,72 @@ export default function MapCoveragePage() {
     },
   ]
 
+  /** الأزرار الأربعة — الألوان تطابق الخريطة (الأزقة بنفسجية) */
+  const scopeButtons: { key: CoverageScope; label: string; hint: string; tone: string }[] = [
+    {
+      key: 'all',
+      label: 'الكل',
+      hint: 'كل الأزقة والشوارع بلا استبعاد',
+      tone: 'bg-slate-800',
+    },
+    {
+      key: 'alley',
+      label: 'الأزقة',
+      hint: 'الأزقة فقط — بنفسجيّة على الخريطة',
+      tone: 'bg-violet-600',
+    },
+    {
+      key: 'major',
+      label: 'شوارع رئيسية',
+      hint: 'الشوارع الرئيسية والثانوية والفرعية — بلا المحلية',
+      tone: 'bg-sky-700',
+    },
+    {
+      key: 'local',
+      label: 'شوارع محلية',
+      hint: 'الشوارع المحلية فقط',
+      tone: 'bg-amber-600',
+    },
+  ]
+
+  /**
+   * التصدير يستخدم صفوف **الفترة** لا صفوف الشاشة.
+   *
+   * لماذا لا نصدّر `places`؟ لأن الشاشة على يوم واحد؛ لو صدّرناها لعرض الملف
+   * «الفترة من ١ إلى ٧» وفيه بيانات يوم ٧ فقط — وهذا أسوأ من عدم التصدير.
+   */
+  const runExport = async (mode: 'xlsx' | 'pdf') => {
+    if (!activeZoneId) return
+    setExportError(null)
+    setBusy(mode)
+    try {
+      const res = await rangeQuery.refetch()
+      const rows = (res.data ?? []) as PlaceCoverageRow[]
+      if (rows.length === 0) {
+        setExportError('لا أماكن تطابق هذه الفترة وهذه الفلترة — غيّر الفترة أو النطاق.')
+        return
+      }
+      const zoneName = zones.find((z) => z.id === activeZoneId)?.name ?? 'كل الزونات'
+      const days = Math.max(
+        1,
+        Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1,
+      )
+      const ctx = { zoneName, from, to, scope, streetKind, days }
+      if (mode === 'xlsx') await exportCoverageExcel(rows, ctx)
+      else await exportCoveragePdf(rows, ctx)
+    } catch (e) {
+      setExportError(e instanceof Error ? e.message : 'تعذّر إنشاء الملف')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  /** الفترة معكوسة أو ناقصة — التصدير يُعطَّل بدل إرسال طلب فاشل */
+  const rangeInvalid = !from || !to || from > to
+  const rangeDays = rangeInvalid
+    ? 0
+    : Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1
+
   return (
     <div className="space-y-4" dir="rtl">
       <ExecPageHeader
@@ -150,13 +263,130 @@ export default function MapCoveragePage() {
           tab === 'vehicles' ? (vehicles as unknown[]).length : places.length
         }
         unitLabel={tab === 'vehicles' ? 'آلية' : 'مكان'}
-        dirty={zoneParam !== null || day !== baghdadDayKey() || tab !== 'unvisited'}
+        dirty={
+          zoneParam !== null ||
+          day !== baghdadDayKey() ||
+          tab !== 'unvisited' ||
+          scope !== 'all' ||
+          from !== day ||
+          to !== day
+        }
         onClearAll={() => {
           setZoneParam(null)
           setDay(baghdadDayKey())
           setTab('unvisited')
+          setScope('all')
+          setFrom(baghdadDayKey())
+          setTo(baghdadDayKey())
         }}
       />
+
+      {/* ── نوع المكان: أربعة أزرار منفصلة ─────────────────────────────────
+          المبدأ: «تغطية الأزقة» لا يجوز أن تعرض كل ما على الخريطة. الشوارع
+          المحلية وحدها ٧٤٪ من الأماكن، فإدخالها هنا يُغرق الأزقة ويُفقد
+          التبويب معناه. الأزرار الثلاثة الأولى **تامة**: أزقة + رئيسية +
+          محلية = الكل، فلا يوجد صفّ لا يمكن الوصول إليه. */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-3">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] font-black text-slate-600">نوع المكان</p>
+          <p className="text-[11px] font-bold text-slate-400">
+            {isLoading ? 'جارٍ العدّ…' : `${places.length} مكاناً في هذا النطاق`}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {scopeButtons.map((b) => {
+            const active = scope === b.key
+            return (
+              <button
+                key={b.key}
+                type="button"
+                onClick={() => setScope(b.key)}
+                aria-pressed={active}
+                title={b.hint}
+                className={`rounded-xl px-3 py-2 text-[11px] font-black transition ${
+                  active ? `${b.tone} text-white shadow-sm` : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                {b.label}
+              </button>
+            )
+          })}
+        </div>
+        <p className="mt-2 text-[10px] font-bold text-slate-400">
+          الأزقة بنفسجيّة على الخريطة · «الكل» لا يستبعد شيئاً
+        </p>
+      </section>
+
+      {/* ── الفترة والتصدير ───────────────────────────────────────────────
+          الشاشة على يوم واحد (المفتّش يعمل يوماً بيوم)، والتقرير المطلوب
+          رسمياً بفترة. لذلك الفترة هنا تخصّ التصدير وحده، والمصدر هو
+          `map_coverage_by_place_range` لا الجدول المعروض. */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <label htmlFor="cov-from" className="block text-[11px] font-black text-slate-600">
+              من تاريخ
+            </label>
+            <input
+              id="cov-from"
+              type="date"
+              value={from}
+              max={to}
+              onChange={(e) => setFrom(e.target.value)}
+              className="mt-1 rounded-xl border border-slate-300 px-2 py-1.5 text-xs font-bold text-slate-800"
+            />
+          </div>
+          <div>
+            <label htmlFor="cov-to" className="block text-[11px] font-black text-slate-600">
+              إلى تاريخ
+            </label>
+            <input
+              id="cov-to"
+              type="date"
+              value={to}
+              min={from}
+              onChange={(e) => setTo(e.target.value)}
+              className="mt-1 rounded-xl border border-slate-300 px-2 py-1.5 text-xs font-bold text-slate-800"
+            />
+          </div>
+          <div className="rounded-xl bg-slate-50 px-3 py-1.5">
+            <p className="text-[10px] font-black text-slate-500">نطاق التصدير</p>
+            <p className="text-[11px] font-bold text-slate-700">
+              {rangeInvalid ? 'فترة غير صالحة' : `${periodLabel(from, to)} · ${rangeDays} ${rangeDays === 1 ? 'يوم' : 'أيام'}`}
+            </p>
+            <p className="text-[10px] font-bold text-slate-400">{SCOPE_LABEL_AR[scope]}</p>
+          </div>
+          <div className="ms-auto flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={busy !== null || rangeInvalid || !activeZoneId}
+              onClick={() => void runExport('xlsx')}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-[11px] font-black text-white disabled:opacity-50"
+            >
+              {busy === 'xlsx' ? <Loader2 size={13} className="animate-spin" /> : <FileSpreadsheet size={13} />}
+              إكسل
+            </button>
+            <button
+              type="button"
+              disabled={busy !== null || rangeInvalid || !activeZoneId}
+              onClick={() => void runExport('pdf')}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-rose-700 px-3 py-2 text-[11px] font-black text-white disabled:opacity-50"
+            >
+              {busy === 'pdf' ? <Loader2 size={13} className="animate-spin" /> : <FileText size={13} />}
+              PDF
+            </button>
+          </div>
+        </div>
+        <p className="mt-2 flex items-start gap-1 text-[10px] font-bold text-slate-400">
+          <Download size={11} className="mt-0.5 shrink-0" />
+          يُبنى الملف من بيانات الفترة المحدّدة بعد تطبيق النطاق الحالي — لا من صفوف الشاشة.
+        </p>
+        {exportError && (
+          <p className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-[11px] font-bold text-rose-800">
+            {exportError}
+          </p>
+        )}
+      </section>
 
       {/* ثلاثة أرقام منفصلة — لا نسبة واحدة مخلوطة */}
       <section className="grid gap-3 sm:grid-cols-3">
@@ -287,8 +517,21 @@ export default function MapCoveragePage() {
                   <td className="p-3 font-black text-slate-700">{r.place_code}</td>
                   <td className="p-3">
                     <p className="font-black text-slate-900">{r.place_name ?? '—'}</p>
-                    <p className="text-[10px] font-bold text-slate-500">
-                      {r.place_kind === 'street' ? 'شارع' : 'زقاق'}
+                    {/* النوع بلون الخريطة: الزقاق بنفسجي — يُطابق ما يراه المفتّش */}
+                    <p className="flex items-center gap-1 text-[10px] font-bold">
+                      <span
+                        className={`inline-block h-2 w-2 rounded-full ${
+                          r.place_kind === 'alley' ? 'bg-violet-600' : 'bg-sky-700'
+                        }`}
+                        aria-hidden
+                      />
+                      <span className={r.place_kind === 'alley' ? 'text-violet-700' : 'text-sky-800'}>
+                        {r.place_kind === 'street' ? 'شارع' : 'زقاق'}
+                      </span>
+                      {/* الأهمية تظهر للشوارع فقط — الأزقة بلا تصنيف أهمية */}
+                      {r.place_kind === 'street' && r.street_kind && (
+                        <span className="text-slate-500">· {KIND_LABEL_AR[r.street_kind]}</span>
+                      )}
                     </p>
                   </td>
                   <td className="p-3 font-bold text-slate-600">{r.mahalla_code ?? '—'}</td>
