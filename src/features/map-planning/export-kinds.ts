@@ -111,7 +111,7 @@ function summarize(
 }
 
 // ── أعمدة الملخّص (مشتركة) ────────────────────────────────────────────────
-const SUMMARY_COLUMNS: ReportColumn[] = [
+export const SUMMARY_COLUMNS: ReportColumn[] = [
   { header: 'الاسم', key: 'label', width: 28, align: 'right' },
   { header: 'الآليات', key: 'vehicles', width: 9, align: 'center' },
   { header: 'الأيام', key: 'days', width: 8, align: 'center' },

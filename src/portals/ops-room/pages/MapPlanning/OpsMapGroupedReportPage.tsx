@@ -24,6 +24,7 @@ import {
   DEFAULT_COLUMNS,
   canPickColumns,
   columnsForKind,
+  pickForKind,
   rowsForKind,
   sanitizeColumns,
 } from '@features/map-planning/export-columns-grouped'
@@ -34,6 +35,7 @@ import {
   STREETS_ONLY_COLUMNS,
   alleysOnlyRows,
   buildSummarySheet,
+  SUMMARY_COLUMNS,
   UNCERTAIN_COLUMNS,
   exportKind,
   extraSheetsFor,
@@ -122,9 +124,26 @@ export default function MapGroupedReportPage() {
     fallback: 'sheet',
     parse: (raw) => (EXPORT_KINDS.some((k) => k.id === raw) ? raw : undefined),
   })
+  /**
+   * عدد أعمدة النوع الفعلي.
+   *
+   * ⚠ الواجهة كانت تعرض `selectedColumns.length` لكل الأنواع، بينما الأنواع
+   * الثابتة تصدّر أعمدة نوعها وحدها. الرقم الآن يصف **ما سيخرج فعلاً**:
+   * تقاطع الاختيار مع أعمدة النوع، لا طول قائمة الاختيار.
+   */
+  const kindColumnCount = useMemo(() => {
+    if (activeKind === 'alley') return pickForKind(ALLEYS_ONLY_COLUMNS, selectedColumns).length
+    if (activeKind === 'street') return pickForKind(STREETS_ONLY_COLUMNS, selectedColumns).length
+    if (activeKind === 'uncertain') return pickForKind(UNCERTAIN_COLUMNS, selectedColumns).length
+    if (activeKind === 'driver' || activeKind === 'vehicle' || activeKind === 'mahalla') {
+      return pickForKind(SUMMARY_COLUMNS, selectedColumns).length
+    }
+    return selectedColumns.length
+  }, [activeKind, selectedColumns])
+
   /** تسمية مختصرة لعدد الأعمدة — تُعرض فوق أزرار التصدير */
   const selectedColumnsCountLabel = canPickColumns(activeKind)
-    ? `${selectedColumns.length} عموداً`
+    ? `${kindColumnCount} عموداً في الملف`
     : activeKind === 'full'
       ? 'كل الأعمدة'
       : 'أعمدة الورقة المعتمدة'
@@ -224,19 +243,30 @@ export default function MapGroupedReportPage() {
     data: Record<string, unknown>[]
     totalRow?: Record<string, unknown>
   } => {
+    /**
+     * ⚠ كل نوع يمرّ على `pickForKind` — لا استثناء.
+     *
+     * كان العطل: الأنواع الثابتة (الأزقة · الشوارع · غير المؤكد · الملخّصات)
+     * تعرض «N عموداً مختاراً» في الواجهة ثم تصدّر أعمدتها الكاملة. الواجهة
+     * تعدّ بشيء والملف يعطي شيئاً آخر — أسوأ من ألا يوجد اختيار أصلاً.
+     */
     if (kindId === 'alley') {
-      return { columns: ALLEYS_ONLY_COLUMNS, data: alleysOnlyRows(rows) }
+      return { columns: pickForKind(ALLEYS_ONLY_COLUMNS, selectedColumns), data: alleysOnlyRows(rows) }
     }
     if (kindId === 'street') {
-      return { columns: STREETS_ONLY_COLUMNS, data: streetsOnlyRows(rows) }
+      return { columns: pickForKind(STREETS_ONLY_COLUMNS, selectedColumns), data: streetsOnlyRows(rows) }
     }
     if (kindId === 'driver' || kindId === 'vehicle' || kindId === 'mahalla') {
       // الورقة الرئيسية = الملخّص نفسه، فلا نكرّره في extraSheets
       const sum = buildSummarySheet(kindId, rows, exportCtx)
-      return { columns: sum.columns, data: sum.rows, totalRow: sum.totalRow as Record<string, unknown> }
+      return {
+        columns: pickForKind(sum.columns, selectedColumns),
+        data: sum.rows,
+        totalRow: sum.totalRow as Record<string, unknown>,
+      }
     }
     if (kindId === 'uncertain') {
-      return { columns: UNCERTAIN_COLUMNS, data: uncertainRows(rows) }
+      return { columns: pickForKind(UNCERTAIN_COLUMNS, selectedColumns), data: uncertainRows(rows) }
     }
     // التفصيلي: sheet | full | custom — هنا يعمل اختيار الأعمدة
     const columns = columnsForKind(kindId, selectedColumns, showAllCols)
@@ -698,7 +728,28 @@ export default function MapGroupedReportPage() {
               <button
                 key={k.id}
                 type="button"
-                onClick={() => setActiveKind(k.id)}
+                onClick={() => {
+                  /*
+                   * عطل: تغيير النوع مع اختيار لا يتقاطع مع أعمدة النوع الجديد
+                   * كان يُبقي الاختيار القديم، فتَعرض اللوحة «0 عموداً» ويخرج
+                   * الملف بأعمدة النوع كاملة بلا تفسير. نُعيد الضبط لأعمدة
+                   * النوع الجديد فوراً — الاختيار يتبع النوع، لا العكس.
+                   */
+                  const nextKind = k.id
+                  if (nextKind === 'alley' || nextKind === 'street' || nextKind === 'uncertain'
+                      || nextKind === 'driver' || nextKind === 'vehicle' || nextKind === 'mahalla') {
+                    const fixed =
+                      nextKind === 'alley' ? ALLEYS_ONLY_COLUMNS
+                        : nextKind === 'street' ? STREETS_ONLY_COLUMNS
+                          : nextKind === 'uncertain' ? UNCERTAIN_COLUMNS
+                            : SUMMARY_COLUMNS
+                    const overlap = sanitizeColumns(selectedColumns).filter((c) =>
+                      fixed.some((f) => f.key === c),
+                    )
+                    if (overlap.length === 0) setPickedCols(fixed.map((f) => f.key).join(','))
+                  }
+                  setActiveKind(nextKind)
+                }}
                 disabled={disabled}
                 title={k.hint}
                 aria-pressed={active}
@@ -739,8 +790,18 @@ export default function MapGroupedReportPage() {
                 أعمدة «{exportKind(activeKind as ExportKindId).label}»
               </p>
               <p className="text-[10px] font-bold text-indigo-700">
-                {selectedColumns.length} عموداً مختاراً — يُصدَّر بها وحدها، وبنفس ترتيب اختيارك
+                {selectedColumnsCountLabel} — يُصدَّر بها وحدها، وبنفس ترتيب اختيارك
               </p>
+              {/*
+                الأنواع ذات الجدول الثابت (الأزقة · الشوارع · غير المؤكد ·
+                الملخّصات) لها أعمدة محدودة. نخبر المستخدم بذلك صراحةً بدل
+                أن يختار عموداً لا وجود له في ملفه ثم يظن أن الاختيار معطّل.
+              */}
+              {activeKind !== 'custom' && activeKind !== 'sheet' && activeKind !== 'full' && (
+                <p className="mt-0.5 text-[9px] font-bold text-indigo-600/80">
+                  هذا النوع له {kindColumnCount} عموداً فقط — ما تختاره من خارجه لا يظهر في ملفه
+                </p>
+              )}
             </div>
             <div className="flex flex-wrap gap-1">
               {COLUMN_PRESETS.map((preset) => (
