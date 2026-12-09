@@ -283,7 +283,16 @@ describe('⑧ الصفحة: الفلاتر تُمرَّر ولا تُطبَّق 
    * يجعل ما سيخرج مرئياً قبل التنفيذ.
    */
   it('الزر يحدّد النوع لا يصدّر مباشرة', () => {
-    expect(src).toMatch(/onClick=\{\(\) => setActiveKind\(k\.id\)\}/)
+    /**
+     * صار المنطق أطول: عند تغيير النوع نُعيد ضبط اختيار لا يتقاطع مع
+     * أعمدة النوع الجديد (كان يُنتج «٠ عموداً» ثم ملفاً كاملاً بلا تفسير).
+     * فحصنا الجوهر: الزر يستدعي setActiveKind ولا يستدعي تصديراً.
+     */
+    const at = src.indexOf('setActiveKind(nextKind)')
+    const block = src.slice(at - 700, at + 200)
+    expect(block).toContain('setActiveKind(nextKind)')
+    expect(block).not.toContain('exportExcel(')
+    expect(block).not.toContain('exportPdf(')
   })
 
   it('التصدير يُنفَّذ بزرّ منفصل للنوع المحدَّد', () => {

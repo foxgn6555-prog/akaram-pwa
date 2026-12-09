@@ -114,6 +114,46 @@ export function sanitizeColumns(selected: readonly string[]): string[] {
   return out
 }
 
+/**
+ * اختيار المستخدم محصوراً في أعمدة النوع.
+ *
+ * ⚠ هذا هو إصلاح العطل الأساسي. قبلَه كانت الأنواع ذات الجدول الثابت
+ * (الأزقة · الشوارع · غير المؤكد) تعرض «٢ عموداً مختاراً» في الواجهة ثم
+ * تصدّر ٧ أو ١٠ أعمدة كاملة — الواجهة تعد بشيء والملف يعطي شيئاً آخر.
+ *
+ * المنطق: من اختار عموداً لا يوجد في هذا النوع، يُسقط بصمت **ذلك العمود**
+ * ويبقى ما هو صالح. اختيار كله غريب عن النوع ⇒ أعمدة النوع كما هي، لأن
+ * «لا شيء مشترك» لا يجوز أن يعني «ورقة بلا أعمدة».
+ */
+export function pickForKind(
+  fixedColumns: readonly ReportColumn[],
+  selected: readonly string[],
+): ReportColumn[] {
+  /**
+   * ⚠ لا نستخدم `sanitizeColumns` هنا — وهذا عطل حقيقي كان موجوداً.
+   *
+   * `sanitizeColumns` تُقيّد بالقائمة الكبرى (`GROUPED_COLUMNS`، ٢٦ عموداً).
+   * مفاتيح الملخّصات (`label` · `vehicles` · `days`) ومفاتيح الأزقة
+   * (`placeday` · `alleys_count`) **ليست** في تلك القائمة، فكانت تُسقط
+   * قبل أن تصل إلى النوع — فيظهر «٠ عموداً» ويخرج الملف كاملاً.
+   *
+   * الصواب: المرجع هو أعمدة النوع نفسه، لا القائمة الكبرى. نُزيل التكرار
+   * ونحفظ الترتيب، ونقبل فقط ما للنوع.
+   */
+  const seen = new Set<string>()
+  const clean: string[] = []
+  for (const k of selected) {
+    if (!seen.has(k)) {
+      seen.add(k)
+      clean.push(k)
+    }
+  }
+  if (clean.length === 0) return [...fixedColumns]
+  const byKey = new Map(fixedColumns.map((c) => [c.key, c]))
+  const out = clean.map((k) => byKey.get(k)).filter((c): c is ReportColumn => Boolean(c))
+  return out.length > 0 ? out : [...fixedColumns]
+}
+
 /** أعمدة التصدير لهذا النوع — الترتيب يتبع اختيار المستخدم */
 export function columnsForKind(
   kindId: string,

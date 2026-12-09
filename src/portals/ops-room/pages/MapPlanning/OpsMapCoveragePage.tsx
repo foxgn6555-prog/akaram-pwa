@@ -310,7 +310,13 @@ export default function MapCoveragePage() {
           tab !== 'unvisited' ||
           scope !== 'all' ||
           from !== day ||
-          to !== day
+          to !== day ||
+          /*
+           * عطل سابق: اختيار الأعمدة لم يكن يُحتسب «فلتراً فعّالاً»، فزرّ
+           * «مسح الكل» لا يظهر أصلاً بعد اختيار الأعمدة — فيبقى المستخدم
+           * عالقاً باختيار يريد التراجع عنه بلا زرّ واضح.
+           */
+          selectedColumns.length !== DEFAULT_COVERAGE_COLUMNS.length
         }
         onClearAll={() => {
           setZoneParam(null)
@@ -319,6 +325,8 @@ export default function MapCoveragePage() {
           setScope('all')
           setFrom(baghdadDayKey())
           setTo(baghdadDayKey())
+          // عطل سابق: «مسح الكل» كان يترك الأعمدة المختارة كما هي
+          setPickedCols(DEFAULT_COVERAGE_COLUMNS.join(','))
         }}
       />
 
