@@ -6,6 +6,7 @@
  *  · printPdf: نافذة طباعة منسّقة A4 (عربي RTL) → «حفظ كـ PDF» من المتصفح
  */
 import type ExcelJS from 'exceljs'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import { SHIFT_LABELS, type Shift, type WeightRecord } from '../types'
 import { buildExcelReport, type ReportColumn } from '@lib/export/excel-report'
 
@@ -55,7 +56,7 @@ export async function toExcel(
   date: string,
   shift: Shift,
 ): Promise<ExcelJS.Workbook> {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = baghdadDayKey()
 
   const rows = records.map((r) => ({
     db_number: r.db_number,

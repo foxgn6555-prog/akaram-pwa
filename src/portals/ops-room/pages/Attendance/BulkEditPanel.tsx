@@ -7,6 +7,7 @@
  *   أسفلها: سجل طلبات التعديل (الكل) مع التفاصيل والإلغاء.
  */
 import { useMemo, useRef, useState } from 'react'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import clsx from 'clsx'
 import { Button } from '@components/ui'
 import { Icon } from '@components/ui/Icon/Icon'
@@ -21,7 +22,7 @@ import {
 } from '@features/attendance-edits'
 import { ListFilters, ReasonDialog, RequestDetailDialog, RequestsTable, fmtDate, useListFilters } from '@features/attendance-edits/components/AttendanceEditShared'
 
-const todayIso = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10)   // تاريخ بغداد
+const todayIso = () => baghdadDayKey()   // تاريخ بغداد — من Intl لا بإضافة ساعات
 
 export function BulkEditPanel({ frozen, canDirect = true, canRequest = true }: { frozen?: boolean; canDirect?: boolean; canRequest?: boolean }) {
   const [scopeKind, setScopeKind] = useState<AttendanceEditScopeKind>('department_tree')

@@ -26,6 +26,7 @@
  * معلومة خاطئة لا ناقصة. تُضاف الحالات حين تصير الحركات جزءاً من التشغيل اليومي.
  */
 import { useDeferredValue, useState } from 'react'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import {
   Search,
   CarFront,
@@ -135,7 +136,7 @@ export default function DriversOverviewPage() {
     if (typeof document === 'undefined' || typeof URL?.createObjectURL !== 'function') return
     saveBlob(
       new Blob([`\ufeff${lines.join('\n')}`], { type: 'text/csv;charset=utf-8' }),
-      `دليل-السائقين-${new Date().toISOString().slice(0, 10)}.csv`,
+      `دليل-السائقين-${baghdadDayKey()}.csv`,
     )
   }
 

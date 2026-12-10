@@ -3,6 +3,7 @@
  * لا يحتوي أي عمود راتب — الرواتب في تصدير المالية فقط.
  */
 import type { Borders, Workbook, Worksheet } from 'exceljs'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import type { AttendanceDayRow, HrEmployeeFull, HrEmployeeRow, HrLeave, ImportEmployeeRow, ImportRowResult, ShiftAssignment, HrShift } from '../types'
 import { ATTENDANCE_STATUS_LABELS, CONTRACT_LABELS, TERMINATION_LABELS, WEEKDAYS_AR } from '../types'
 import { saveBlob } from '@lib/export/download'
@@ -561,4 +562,4 @@ export function importReportSpec(results: ImportRowResult[], translate: (code: s
   }
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => baghdadDayKey()

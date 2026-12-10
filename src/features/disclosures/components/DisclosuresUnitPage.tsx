@@ -7,6 +7,7 @@
  *  التبويبات (?tab=): لوحة · الكشوفات (النشطة) · كشف جديد · المُعادة · الأرشيف (معتمد/ملغى) · التقارير
  */
 import { useMemo, useState } from 'react'
+import { baghdadMonthKey } from '@lib/utils/baghdad-day'
 import { useSearchParams } from 'react-router'
 import clsx from 'clsx'
 import type { DisclosureScope, DisclosureStatusV2, DisclosureV2 } from '@sdk/disclosures-unit.sdk'
@@ -35,7 +36,7 @@ const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: 'dashboard', label: 'اللوحة', icon: 'bar-chart' }, { key: 'list', label: 'الكشوفات', icon: 'file-text' }, { key: 'new', label: 'كشف جديد', icon: 'clipboard' },
   { key: 'returned', label: 'المُعادة', icon: 'alert-triangle' }, { key: 'archive', label: 'الأرشيف', icon: 'archive-box' }, { key: 'report', label: 'التقارير', icon: 'pie-chart' },
 ]
-const thisMonth = () => new Date().toISOString().slice(0, 7)
+const thisMonth = () => baghdadMonthKey()
 
 export function DisclosuresUnitPage({ mode = 'ops' }: { mode?: DisclosuresUnitMode }) {
   const copy = COPY[mode]

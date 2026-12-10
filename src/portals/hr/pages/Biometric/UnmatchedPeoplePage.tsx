@@ -1,5 +1,6 @@
 /** تقرير غير المطابقين: الشكل الأصلي بثلاثة عروض وأرشيف، وحساب موحد لا يغير الحضور الرسمي. */
 import { useEffect, useMemo, useState } from 'react'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import { useQuery } from '@tanstack/react-query'
 import { biometric } from '@sdk/biometric.sdk'
 import clsx from 'clsx'
@@ -20,7 +21,7 @@ import UnmatchedArchive from './UnmatchedArchive'
 import UnmatchedUnitWorkspace from './UnmatchedUnitWorkspace'
 import UnmatchedLinkPerson from './UnmatchedLinkPerson'
 
-const isoDay = (d: Date) => new Date(d.getTime() + 3 * 3_600_000).toISOString().slice(0, 10)
+const isoDay = (d: Date) => baghdadDayKey(d)
 const monthBounds = (ym: string): [string, string] => {
   const [y, m] = ym.split('-').map(Number)
   const last = new Date(Date.UTC(y!, m!, 0)).getUTCDate()

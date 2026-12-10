@@ -8,6 +8,7 @@
 import { useState } from 'react'
 import { ClipboardCopy, Database, Pause, Play, RefreshCw, RotateCcw } from 'lucide-react'
 import { supabase } from '@sdk/client'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import { useGpsWarehouseAction, useGpsWarehouseLink } from '@features/gps-warehouse/hooks'
 import { explainLvnError } from '@features/gps-lvn/lvn-errors'
 import type { GpsWarehouseMonthProgress } from '@sdk/gps-warehouse.sdk'
@@ -54,7 +55,10 @@ export default function GpsWarehouseCard() {
 
   /** عند السحب اليدوي من المزود: أضف سجلاً إلى طابور معالجة الزيارات ليظهر العداد في بوابة IT */
   const enqueueManualPullVisit = async () => {
-    const today = new Date().toISOString().slice(0, 10) // YYYY-MM-DD بتوقيت محلي (بغداد)
+    // ⚠ التعليق السابق ادّعى «بتوقيت محلي (بغداد)» والكود كان UTC فعلاً:
+    // `toISOString` يُرجع UTC دائماً، فبين ٠٠:٠٠ و٠٣:٠٠ فجراً يكون «أمس».
+    // فيُسجَّل طابور السحب اليدوي على يوم سابق.
+    const today = baghdadDayKey()
     try {
       const { error } = await supabase.rpc('enqueue_manual_pull_visit', {
         p_target_date: today,

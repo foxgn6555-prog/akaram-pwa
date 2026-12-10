@@ -1,4 +1,5 @@
 import type { MaintenanceArchiveEntry } from '@sdk/vehicle-operations.sdk'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import { buildExcelReport, type ReportColumn } from '@lib/export/excel-report'
 
 const dt = (value: string | null | undefined) =>
@@ -151,7 +152,7 @@ export async function exportMaintenanceArchive(
     companySub: 'الصيانة المركزية — أرشيف الحالات المكتملة',
     title: 'أرشيف صيانة الآليات',
     meta,
-    fileName: `أرشيف-الصيانة-${filters.from || 'الكل'}-${filters.to || new Date().toISOString().slice(0, 10)}.xlsx`,
+    fileName: `أرشيف-الصيانة-${filters.from || 'الكل'}-${filters.to || baghdadDayKey()}.xlsx`,
     orientation: 'landscape',
     columns: ARCHIVE_MAIN_COLUMNS,
     rows: rows.map(archiveMainRow),

@@ -4,6 +4,7 @@
  * يمرر ما يخص المدير فقط، والخادم يرفض أي تجاوز.
  */
 import { compressImage } from '@lib/media/image-compress'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import { sdkGuard, sdkVoid, supabase } from './client'
 import type {
   Sector,
@@ -406,7 +407,8 @@ export async function sectorSummary(): Promise<SectorSummary> {
     sectorSupplies.list('active'),
     sectorBreakdowns.list('active'),
     sectorPhotos.list('active'),
-    sectorAttendance.listByDate(new Date().toISOString().slice(0, 10)),
+    // ⚠ كان UTC ⇒ عدّاد حضور القطاع يعرض «أمس» بين ٠٠:٠٠ و٠٣:٠٠ فجراً
+    sectorAttendance.listByDate(baghdadDayKey()),
   ])
   return {
     workers: workers.length,

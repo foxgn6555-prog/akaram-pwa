@@ -2,12 +2,13 @@
  * زمن كل خطوة = من لحظة وصولها للموافِق (pending_at) حتى القرار. يعرض: ملخص، حسب النوع، حسب الخطوة، حسب الموافِق، المفتوحة الآن (المتأخرون أولاً)، التصعيدات.
  * أرقام لاتينية (قاعدة التقارير)، طباعة نظيفة. */
 import { useMemo, useState } from 'react'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import clsx from 'clsx'
 import { useApprovalPerformance } from '@features/sector-manager/hooks'
 import { LoadingSpinner } from '@components/feedback/LoadingSpinner'
 import { ExecPageHeader } from '@components/executive/ExecPageHeader'
 
-const iso = (d: Date) => d.toISOString().slice(0, 10)
+const iso = (d: Date) => baghdadDayKey(d)
 const hrs = (h: number | null | undefined) => (h == null ? '—' : h < 1 ? `${Math.round(h * 60)} د` : h < 48 ? `${h.toFixed(1)} س` : `${(h / 24).toFixed(1)} يوم`)
 const dt = (s: string | null | undefined) => (s ? new Date(s).toLocaleString('ar-IQ-u-nu-latn', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—')
 const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` : '—')

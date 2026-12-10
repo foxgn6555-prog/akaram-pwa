@@ -5,6 +5,7 @@
  *  · النوع من أنواع الكشوفات (IT) → العقوبات المسموحة + المبلغ الافتراضي
  */
 import { ShiftSelect } from '@features/hr-shifts/ShiftSelect'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnchoredPanel } from '@components/ui/AnchoredPanel'
 import clsx from 'clsx'
@@ -24,7 +25,7 @@ export interface DisclosureFormProps {
   onCancel?: () => void
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => baghdadDayKey()
 function useDebounced(v: string, ms = 250) { const [d, setD] = useState(v); useEffect(() => { const t = setTimeout(() => setD(v), ms); return () => clearTimeout(t) }, [v, ms]); return d }
 
 export function DisclosureForm({ initial, onSaved, onCancel, employeeOnly = false, employeeOnlyLabel = 'موظف من قسم الكراج' }: DisclosureFormProps) {

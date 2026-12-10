@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { biometric } from '@sdk/biometric.sdk'
 import type { ArchivePersonCursor, UnmatchedUnitDay, UnmatchedUnitFilters, UnmatchedUnitPerson, UnmatchedUnitStatus } from '@features/integrations/types'
@@ -17,7 +18,7 @@ const colors: Record<UnmatchedUnitStatus, string> = {
 }
 const statuses: UnmatchedUnitStatus[] = ['present', 'missing', 'absent', 'leave']
 function initialRange() {
-  const day = new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10)
+  const day = baghdadDayKey()
   const ym = day.slice(0, 7); const [y, m] = ym.split('-').map(Number)
   const end = new Date(Date.UTC(y!, m!, 0)).getUTCDate()
   return { from: `${ym}-01`, to: `${ym}-${String(end).padStart(2, '0')}` }

@@ -6,6 +6,7 @@
  *  · الأرقام إنكليزية (0-9) دائماً
  */
 import { useState } from 'react'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import { useCanCall } from '@features/permissions/my-permissions'
 import clsx from 'clsx'
 import { FileSpreadsheet, HandCoins, X } from 'lucide-react'
@@ -26,7 +27,7 @@ const STATUS_TONE: Record<AdvanceStatus, string> = {
 export async function downloadAdvancesExcel(rows: Advance[]) {
   await buildExcelReport({
     sheetName: 'السلف', company: 'شركة جزيرة الأكارم', companySub: 'الشؤون المالية — السُّلَف', title: 'سجل السلف',
-    meta: `أُنشئ ${new Date().toLocaleString('ar-IQ-u-nu-latn')} · العملة: دينار عراقي · ${rows.length} سلفة`, orientation: 'landscape', fileName: `السلف-${new Date().toISOString().slice(0, 10)}.xlsx`,
+    meta: `أُنشئ ${new Date().toLocaleString('ar-IQ-u-nu-latn')} · العملة: دينار عراقي · ${rows.length} سلفة`, orientation: 'landscape', fileName: `السلف-${baghdadDayKey()}.xlsx`,
     columns: [
       { header: 'ت', key: 'i', width: 5, align: 'center' }, { header: 'الرقم', key: 'ref', width: 15, align: 'center' }, { header: 'الموظف', key: 'name', width: 24 }, { header: 'الرقم الوظيفي', key: 'num', width: 12, align: 'center' },
       { header: 'النوع', key: 'type', width: 16 }, { header: 'المبلغ', key: 'amount', width: 14, align: 'center', numFmt: '#,##0' }, { header: 'طريقة التسديد', key: 'method', width: 20 }, { header: 'التفصيل', key: 'detail', width: 18 },

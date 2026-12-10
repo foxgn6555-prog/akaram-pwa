@@ -1,5 +1,6 @@
 /** 00250 · التقرير المطبوع (PDF/طباعة A4) لسلوك الموظفين — HTML/SVG خالص يطبع بألوانه، كل قسم صفحة، بلا رأس/تذييل المتصفح */
 import { useMemo } from 'react'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import clsx from 'clsx'
 import { Icon } from '@components/ui/Icon/Icon'
 import { fmtInt, fmtNum } from '@features/executive'
@@ -44,7 +45,7 @@ export function BehaviorPrintReport({ r, scope, preparedBy }: { r: BehaviorRepor
   const s = r.summary!
   const title = periodTitle(r.period.kind, r.period.period_from), kind = BEHAVIOR_KINDS.find((k) => k.key === r.period.kind)?.label ?? ''
   const insights = useMemo(() => reportInsights(s, r.weekdays, r.departments, r.employees), [s, r])
-  const today = new Date().toISOString().slice(0, 10)
+  const today = baghdadDayKey()
   const g = gradeOf(s.avg_score), followup = r.employees.filter((e) => e.score < 80)
   const totals = r.employees.reduce((a, e) => ({ late: a.late + e.late_days, early: a.early + e.early_days, inc: a.inc + e.incomplete_days }), { late: 0, early: 0, inc: 0 })
   return (

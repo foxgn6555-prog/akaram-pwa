@@ -7,6 +7,7 @@
  * البيانات نفسها (دفتر البصمات، الربط، اشتقاق الحضور) في بوابة الموارد البشرية.
  */
 import { useMemo, useState } from 'react'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import { useBranches } from '@features/branches'
 import {
   BIOMETRIC_MODES, BIOMETRIC_MODE_LABELS, BIOMETRIC_PASSIVE_MODES,
@@ -31,7 +32,7 @@ import { cleanConfig, MODE_HINTS, validateConfigLocally } from './biometric/sour
 
 const field = 'h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm'
 const label = 'mb-1.5 block text-sm font-medium'
-const isoDay = (d: Date) => d.toISOString().slice(0, 10)
+const isoDay = (d: Date) => baghdadDayKey(d)
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? 'https://YOUR-PROJECT.supabase.co'
 const ADMS_URL = `${SUPABASE_URL}/functions/v1/adms-receiver`
 const TZ_RE = /^[+-](0[0-9]|1[0-4]):[0-5][0-9]$/

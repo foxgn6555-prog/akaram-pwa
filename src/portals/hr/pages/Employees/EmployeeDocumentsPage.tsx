@@ -4,6 +4,7 @@
  * تشغيل فحص التنبيهات يدويًا. مدة التنبيه الافتراضية تُضبط من بوابة IT (سياسة HR). لا حذف لأي وثيقة من هنا.
  */
 import { useMemo, useState } from 'react'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import { Link } from 'react-router'
 import clsx from 'clsx'
 import { useDepartments } from '@features/departments'
@@ -26,7 +27,7 @@ export const daysLeftLabel = (d: number) => (d < 0 ? `منذ ${-d} يوم` : d =
 
 export function expiringDocsSpec(rows: ExpiringDocument[], filters: Array<[string, string]>): ExportSpec<ExpiringDocument> {
   return {
-    title: 'وثائق الموظفين — الانتهاء', sheetName: 'الوثائق', fileName: `وثائق-الموظفين-${new Date().toISOString().slice(0, 10)}.xlsx`, rows, filters,
+    title: 'وثائق الموظفين — الانتهاء', sheetName: 'الوثائق', fileName: `وثائق-الموظفين-${baghdadDayKey()}.xlsx`, rows, filters,
     footerNote: 'الوثائق لا تُحذف تلقائيًا؛ القائمة للمتابعة والتجديد فقط.',
     columns: [
       { key: 'employee_number', header: 'الرقم الوظيفي', width: 12, value: (r) => r.employee_number ?? '', align: 'center' },

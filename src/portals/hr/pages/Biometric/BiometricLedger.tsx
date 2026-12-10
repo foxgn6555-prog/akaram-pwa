@@ -6,6 +6,7 @@
  * الجانب التقني (تسجيل المصادر، السحب، سجل العمليات) في بوابة التطوير المركزية.
  */
 import { useMemo, useState } from 'react'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import {
   BIOMETRIC_MODE_LABELS, useBiometricPunches, useDeriveAttendance, useDevices, useLinkBiometricPin,
 } from '@features/integrations'
@@ -26,7 +27,7 @@ import { downloadWorkbook } from '@features/hr/lib/hrExcel'
 const field = 'h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm'
 const DIRECTION_LABEL = { in: 'دخول', out: 'خروج', unknown: 'غير محدد' } as const
 const DIRECTION_CLASS = { in: 'bg-emerald-50 text-emerald-700', out: 'bg-sky-50 text-sky-700', unknown: 'bg-slate-100 text-slate-600' } as const
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => baghdadDayKey()
 
 export default function BiometricLedger() {
   const [from, setFrom] = useState(today())
