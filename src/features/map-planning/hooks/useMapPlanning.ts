@@ -34,6 +34,8 @@ export const mapKeys = {
   coverageByPlace: (zoneId: string, day: string) => ['map-planning', 'cov-place', zoneId, day] as const,
   coverageByVehicle: (zoneId: string, day: string) => ['map-planning', 'cov-vehicle', zoneId, day] as const,
   coverageRollup: (zoneId: string, day: string) => ['map-planning', 'cov-rollup', zoneId, day] as const,
+  coverageRollupRange: (zoneId: string, from: string, to: string) =>
+    ['map-planning', 'cov-rollup-range', zoneId, from, to] as const,
   unvisited: (zoneId: string, day: string) => ['map-planning', 'unvisited', zoneId, day] as const,
   trend: (zoneId: string, until: string, days: number) => ['map-planning', 'trend', zoneId, until, days] as const,
   exportPrefs: (kind: string) => ['map-planning', 'export-prefs', kind] as const,
@@ -415,6 +417,28 @@ export function useCoverageByPlaceRange(
   return useQuery({
     queryKey: ['map-coverage-range', zoneId ?? '', from, to, kind ?? 'all', streetKind] as const,
     queryFn: () => mapPlanningSdk.coverageByPlaceRange(zoneId as string, from, to, kind, streetKind),
+    enabled: valid,
+    staleTime: 60_000,
+  })
+}
+
+/**
+ * ملخّص التغطية على فترة — الرأس في وضع «الفترة».
+ *
+ * مشتق في القاعدة من نفس دالة الصفوف (`by_place_range`)، فما يعرضه الرأس هو
+ * عين ما يعرضه الجدول — لا حسابين قد ينحرفان.
+ */
+export function useCoverageRollupRange(
+  zoneId: string | null,
+  from: string,
+  to: string,
+  kind?: 'street' | 'alley',
+  streetKind: StreetKindFilter = 'any',
+) {
+  const valid = Boolean(zoneId) && Boolean(from) && Boolean(to) && from <= to
+  return useQuery({
+    queryKey: [...mapKeys.coverageRollupRange(zoneId ?? '', from, to), kind ?? 'all', streetKind] as const,
+    queryFn: () => mapPlanningSdk.coverageRollupRange(zoneId as string, from, to, kind, streetKind),
     enabled: valid,
     staleTime: 60_000,
   })
