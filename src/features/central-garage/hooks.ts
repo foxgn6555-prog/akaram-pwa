@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import { centralGarage } from '@sdk/central-garage.sdk'
 import { exportGarageCsv, exportGarageReport, printGarageReport } from './export-report'
 import { centralGarageKeys } from '@lib/query-keys/central-garage.keys'
@@ -207,7 +208,7 @@ export function useFleetExport() {
           shifts: shifts ?? undefined,
         },
       })
-      await downloadWorkbook(wb, template ? 'قالب-قاعدة-بيانات-الآليات.xlsx' : `قاعدة-بيانات-الآليات-${new Date().toISOString().slice(0, 10)}.xlsx`)
+      await downloadWorkbook(wb, template ? 'قالب-قاعدة-بيانات-الآليات.xlsx' : `قاعدة-بيانات-الآليات-${baghdadDayKey()}.xlsx`)
       return rows.length
     },
     onSuccess: (n, template) => addToast({ type: 'success', message: template ? 'نُزّل قالب الاستيراد (ورقة لكل منطقة)' : `صُدّرت ${n} آلية` }),

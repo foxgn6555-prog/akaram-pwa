@@ -11,6 +11,7 @@
  * كل شيء **قراءة فقط** — لا زر كتابة واحد.
  */
 import { useMemo, useState } from 'react'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import { useQuery } from '@tanstack/react-query'
 import { centralGarage } from '@sdk/central-garage.sdk'
 import { gpsHotspots } from '@sdk/gps-hotspots.sdk'
@@ -24,7 +25,7 @@ const fmt = (n: number | null | undefined, digits = 0): string =>
   n === null || n === undefined ? '—' : n.toLocaleString('ar-IQ-u-nu-latn', { maximumFractionDigits: digits })
 
 /** تاريخ اليوم بصيغة YYYY-MM-DD (توقيت بغداد) */
-const today = (): string => new Date().toISOString().slice(0, 10)
+const today = (): string => baghdadDayKey()
 
 interface CardProps { title: string; icon: IconName; testId: string; children: React.ReactNode; loading?: boolean; error?: boolean }
 function Card({ title, icon, testId, children, loading, error }: CardProps) {

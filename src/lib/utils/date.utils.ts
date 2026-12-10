@@ -1,5 +1,6 @@
 import { format, isValid, parseISO } from 'date-fns'
 import { ar } from 'date-fns/locale'
+import { baghdadMonthKey } from '@lib/utils/baghdad-day'
 
 /** تنسيق تاريخ ميلادي عربي — الافتراض: dd/MM/yyyy */
 export function formatDate(value: string | Date, pattern = 'dd/MM/yyyy'): string {
@@ -28,5 +29,10 @@ export function formatRelative(value: string | Date): string {
 
 /** الشهر المالي بصيغة YYYY-MM-01 (mirror لقيد payrolls) */
 export function toPeriodMonth(date = new Date()): string {
-  return date.toISOString().slice(0, 8) + '01'
+  /*
+   * ⚠ كان `toISOString().slice(0, 8) + '01'` أي UTC.
+   * في ١ نوفمبر ١٢:٣٠ فجراً ببغداد يُرجع `2026-10-01` — الشهر السابق.
+   * الآن يُحسب بتوقيت بغداد من `Intl`.
+   */
+  return `${baghdadMonthKey(date)}-01`
 }

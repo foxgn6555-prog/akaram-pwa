@@ -4,6 +4,7 @@
  * ② إنهاء خدمة موظفي القسم عبر سلسلة الموافقات (00163) ③ طلباتي (تعيين + إنهاء) ④ التعيينات الأخيرة ومتابعة اكتمال الملف.
  */
 import { useState } from 'react'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import clsx from 'clsx'
 import { useCancelHireRequest, useGarageHire, useGarageHireOptions, useGarageRecentHires, useMyHireRequests } from '@features/central-garage/hooks'
 import type { MyHireRequest } from '@features/central-garage/types'
@@ -16,7 +17,7 @@ import { disclosureErrorMessage } from '@sdk/disclosures-unit.sdk'
 
 type Tab = 'hire' | 'terminate' | 'mine' | 'hires'
 const field = 'mt-1 h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50'
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => baghdadDayKey()
 const n = (v: number) => v.toLocaleString('en-US')
 const HIRE_STATUS: Record<MyHireRequest['status'], { label: string; cls: string }> = {
   pending: { label: 'قيد الموافقة', cls: 'bg-amber-50 text-amber-800' }, approved: { label: 'معتمد — بانتظار الموارد البشرية', cls: 'bg-sky-50 text-sky-800' },

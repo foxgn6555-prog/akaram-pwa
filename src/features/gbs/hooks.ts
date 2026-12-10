@@ -1,5 +1,6 @@
 /** خطافات وحدة GBS الحاويات (00136) — react-query + SDK حصراً */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import { gbs } from '@sdk/gbs.sdk'
 import { useUiStore } from '@stores/ui.store'
 import { handleAppError } from '@lib/errors/error.handler'
@@ -139,7 +140,7 @@ export function useGbsExport() {
   return useMutation({
     mutationFn: async (template: boolean) => {
       const rows = template ? [] : await gbs.exportAll()
-      await downloadWorkbook(await buildGbsWorkbook(rows, { template }), template ? 'قالب-حاويات-GBS.xlsx' : `حاويات-GBS-${new Date().toISOString().slice(0, 10)}.xlsx`)
+      await downloadWorkbook(await buildGbsWorkbook(rows, { template }), template ? 'قالب-حاويات-GBS.xlsx' : `حاويات-GBS-${baghdadDayKey()}.xlsx`)
       return rows.length
     },
     onSuccess: (n, template) => addToast({ type: 'success', message: template ? 'نُزّل قالب الاستيراد' : `صُدّرت ${n} حاوية` }),

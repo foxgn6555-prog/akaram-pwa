@@ -5,6 +5,7 @@
  * المكتبة الثقيلة (xlsx) تُحمَّل كسولة وقت الحاجة فقط.
  */
 import type ExcelJS from 'exceljs'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import {
   VIOLATION_LABELS,
   PENALTY_LABELS,
@@ -67,7 +68,7 @@ const COLUMNS: ReportColumn[] = [
  */
 export interface DisclosureReportOptions { title?: string; description?: string; from?: string; to?: string }
 export async function toExcel(list: Disclosure[],options:DisclosureReportOptions={}): Promise<ExcelJS.Workbook> {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = baghdadDayKey()
 
   const rows = list.map((d) => ({
     ref: refLabel(d),

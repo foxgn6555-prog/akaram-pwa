@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import { CalendarRange, Download, Search, Wallet } from 'lucide-react'
 import { useMaintenancePurchasesFinance } from '@features/vehicle-operations/hooks'
 import { money, partCategoryLabel } from '@features/vehicle-operations/purchase-schemas'
@@ -55,7 +56,7 @@ export default function FinanceMaintenancePurchases() {
     )
     const csv = [header.map((h) => `"${h}"`).join(','), ...lines].join('\n')
     const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })
-    saveBlob(blob, `maintenance-purchases-${new Date().toISOString().slice(0, 10)}.csv`)
+    saveBlob(blob, `maintenance-purchases-${baghdadDayKey()}.csv`)
   }
 
   return (

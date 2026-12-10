@@ -1,4 +1,5 @@
 import '@portals/shared/workspace-refresh.css'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 /**
  * غرفة العمليات — وحدة «الحضوريات» بمرحلتين (00193)
  *   المرحلة 1 «التدقيق التفصيلي»: سجلات اليوم/الشهر + شبكة الشهر بالأوقات (موظف × أيام) · تعديل أي صف بسبب إلزامي + سجل تدقيق
@@ -485,7 +486,7 @@ export function EditPanel({ row, onClose }: { row: AttendanceDay; onClose: () =>
   const value = custom || toLocal(anchor)
   const compose = () => {
     if (!anchor || !value) return null
-    const localDate = new Date(new Date(anchor).getTime() + 3 * 3600_000).toISOString().slice(0, 10)
+    const localDate = baghdadDayKey(new Date(anchor))
     return new Date(`${localDate}T${value}:00+03:00`).toISOString()
   }
   const save = async () => {

@@ -11,6 +11,13 @@ import clsx from 'clsx'
 
 const FIXED: DocType[] = ['photo', 'national_id_front', 'national_id_back', 'residence_front', 'residence_back', 'driving_license', 'contract', 'health_cert', 'passport']
 /** الأنواع التي يُتوقع لها تاريخ انتهاء (الباقي اختياري أيضًا لكن لا يُلحّ عليه) */
+/**
+ * حد حجم المستند — مصدر واحد للتحقق والرسالة والنصّ الإرشادي.
+ * كان الرقم مكرّراً في ثلاثة مواضع، فأي تعديل في أحدها يترك الباقي قديماً.
+ */
+const MAX_DOC_MB = 15
+const MAX_DOC_BYTES = MAX_DOC_MB * 1024 * 1024
+
 const DATED: DocType[] = ['national_id_front', 'residence_front', 'driving_license', 'contract', 'health_cert', 'passport']
 const toLatin = (n: number) => String(n)
 export function expiryBadge(expiresOn: string | null | undefined, today = new Date()): { label: string; tone: 'red' | 'amber' | 'emerald' } | null {
@@ -54,12 +61,30 @@ export function DocumentsPanel({ employeeId, readOnly = false }: { employeeId: s
   const upload = useUploadDocument()
   const del = useDeleteDocument()
   const [otherTitle, setOtherTitle] = useState('')
+  const [sizeError, setSizeError] = useState<string | null>(null)
+  /**
+   * المستند المرشّح للحذف — لا يُحذف بالنقر الأول.
+   *
+   * كان `onDelete={(d) => del.mutate(d)}`: نقرة واحدة على «حذف» تُتلف عقداً
+   * أو هوية بلا أي تأكيد وبلا رجعة. النمط السليم موجود في المنصة نفسها
+   * (`GbsContainersPage` يفتح نافذة تأكيد) فطبّقناه هنا.
+   */
+  const [confirmDoc, setConfirmDoc] = useState<EmployeeDocument | null>(null)
   const byType = (t: DocType) => docs.filter((d) => d.doc_type === t)
 
   const onPick = (t: DocType) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0]; e.target.value = ''
     if (!f) return
-    if (f.size > 15 * 1024 * 1024) return
+    /*
+     * ⚠ كان `return` صامتاً: من يختار ملفاً أكبر من 15MB لا يرى أي شيء،
+     * فيظن أن الرفع تعطّل أو أن الشبكة بطيئة ويعيد المحاولة مراراً.
+     * الآن تُعرض الرسالة مع الحجم الفعلي.
+     */
+    if (f.size > MAX_DOC_BYTES) {
+      setSizeError(`الملف «${f.name}» حجمه ${(f.size / 1024 / 1024).toFixed(1)} م.ب — الحد الأقصى ${MAX_DOC_MB} م.ب. صغّره ثم أعد المحاولة.`)
+      return
+    }
+    setSizeError(null)
     upload.mutate({ employeeId, docType: t, file: f, title: t === 'other' ? otherTitle.trim() || f.name : undefined })
     if (t === 'other') setOtherTitle('')
   }
@@ -67,10 +92,15 @@ export function DocumentsPanel({ employeeId, readOnly = false }: { employeeId: s
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" data-testid="documents-panel">
       <h3 className="text-sm font-bold">المستمسكات</h3>
-      <p className="text-[11px] text-slate-500">صور JPG/PNG/WebP أو PDF حتى 15MB — محفوظة في مخزن خاص لا يصل إليه إلا قسم الموارد البشرية.</p>
+      <p className="text-[11px] text-slate-500">{`صور JPG/PNG/WebP أو PDF حتى ${MAX_DOC_MB} م.ب`} — محفوظة في مخزن خاص لا يصل إليه إلا قسم الموارد البشرية.</p>
+      {sizeError && (
+        <p role="alert" className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-[11px] font-bold text-red-700" data-testid="doc-size-error">
+          {sizeError}
+        </p>
+      )}
       {isLoading ? <p className="mt-3 text-xs text-slate-400">جارٍ التحميل…</p> : (
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {FIXED.map((t) => <DocSlot key={t} type={t} docs={byType(t)} onPick={onPick(t)} onDelete={(d) => del.mutate(d)} readOnly={readOnly} busy={upload.isPending} />)}
+          {FIXED.map((t) => <DocSlot key={t} type={t} docs={byType(t)} onPick={onPick(t)} onDelete={(d) => setConfirmDoc(d)} readOnly={readOnly} busy={upload.isPending} />)}
           <div className="rounded-xl border border-dashed border-slate-300 p-3" data-testid="doc-slot-other">
             <p className="text-xs font-bold">{DOC_TYPE_LABELS.other}</p>
             {!readOnly && (
@@ -80,8 +110,32 @@ export function DocumentsPanel({ employeeId, readOnly = false }: { employeeId: s
               </div>
             )}
             <ul className="mt-2 space-y-1">
-              {byType('other').map((d) => <DocRow key={d.id} doc={d} onDelete={readOnly ? undefined : () => del.mutate(d)} />)}
+              {byType('other').map((d) => <DocRow key={d.id} doc={d} onDelete={readOnly ? undefined : () => setConfirmDoc(d)} />)}
             </ul>
+          </div>
+        </div>
+      )}
+      {confirmDoc && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="doc-del-title">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
+            <h4 id="doc-del-title" className="text-sm font-black text-red-700">تأكيد حذف المستند</h4>
+            <p className="mt-2 text-xs leading-6 text-slate-600">
+              سيُحذف مستند «{DOC_TYPE_LABELS[confirmDoc.doc_type]}» نهائياً من مخزن الموارد البشرية.
+              لا يمكن التراجع — سيلزم رفعه من جديد.
+            </p>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <Button variant="secondary" onClick={() => setConfirmDoc(null)} data-testid="doc-delete-cancel">
+                إلغاء
+              </Button>
+              <Button
+                variant="danger"
+                disabled={del.isPending}
+                onClick={() => del.mutate(confirmDoc, { onSettled: () => setConfirmDoc(null) })}
+                data-testid="doc-delete-confirm"
+              >
+                {del.isPending ? 'جارٍ الحذف…' : 'حذف نهائي'}
+              </Button>
+            </div>
           </div>
         </div>
       )}

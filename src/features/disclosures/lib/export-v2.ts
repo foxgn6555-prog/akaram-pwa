@@ -6,6 +6,7 @@
  *  كل الطباعة: @page بلا هوامش متصفح + print-color-adjust:exact حتى تُطبع الألوان.
  */
 import type ExcelJS from 'exceljs'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import { buildExcelReport, type ReportColumn } from '@lib/export/excel-report'
 import { DISCLOSURE_STATUS_LABEL, EVENT_LABEL, PENALTY_LABEL, SHIFT_LABEL, type DisclosureStatusV2, type DisclosureV2 } from '@sdk/disclosures-unit.sdk'
 import { saveBlob } from '@lib/export/download'
@@ -75,7 +76,7 @@ export function summarize(list: DisclosureV2[]) {
 }
 
 export async function disclosuresToExcel(list: DisclosureV2[], ctx: ExportContext = {}): Promise<ExcelJS.Workbook> {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = baghdadDayKey()
   const s = summarize(list)
   const metaParts = [ctx.scopeLabel ? `النطاق: ${ctx.scopeLabel}` : '', ...(ctx.filtersSummary ?? []), `تاريخ التصدير: ${today}`, `عدد الكشوفات: ${s.total}`, `مجموع المبالغ: ${num(s.amountAll)} د.ع`].filter(Boolean)
   const sumCols: ReportColumn[] = [{ header: 'البند', key: 'k', width: 30 }, { header: 'العدد', key: 'count', width: 10, align: 'center' }, { header: 'النسبة', key: 'pct', width: 10, align: 'center' }, { header: 'مجموع المبالغ (د.ع)', key: 'amount', width: 18, align: 'center', numFmt: '#,##0' }]

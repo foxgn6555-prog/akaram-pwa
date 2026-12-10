@@ -5,6 +5,7 @@
  * للمراجعة السريعة والفرز والتصدير. المشرف يحتاجهما معاً لا أحدهما.
  */
 import { useMemo, useState } from 'react'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import { Download, FileSpreadsheet } from 'lucide-react'
 import { ExecPageHeader } from '@components/executive/ExecPageHeader'
 import { useNavigate } from 'react-router'
@@ -69,7 +70,7 @@ type SortKey = 'code' | 'length_m' | 'width_m' | 'name'
 type Tab = 'all' | 'streets' | 'alleys' | 'unassigned'
 
 /** يوم بغداد (UTC+3) — لا يوم UTC */
-const todayBaghdad = () => new Date(Date.now() + 3 * 60 * 60_000).toISOString().slice(0, 10)
+const todayBaghdad = () => baghdadDayKey()
 
 export default function MapPlanningTablePage() {
   const { data: zones = [] } = useMapZones()

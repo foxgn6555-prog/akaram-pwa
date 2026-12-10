@@ -57,6 +57,19 @@ export const pwaConfig: Partial<VitePWAOptions> = {
       '**/html2canvas.esm-*.js',
       '**/design-word-*.js',
       '**/pdf-*.js',
+      /*
+       * قطع الرسوم (recharts) — تُجمَّع الآن ديناميكياً مع الصفحات التي
+       * تستوردها بعد إزالة `charts` من `manualChunks` في vite.config.ts.
+       * تُستبعد من التثبيت المسبق كي لا تُنزَّل ٣٥٠KB+ بالخلفية لكل مستخدم
+       * لا يفتح صفحة رسوم إطلاقاً — وتُخزَّن عند أول استخدام عبر CacheFirst.
+       */
+      '**/CartesianChart-*.js',
+      '**/Area-*.js',
+      '**/BarChart-*.js',
+      '**/Line-*.js',
+      '**/Pie-*.js',
+      '**/Radar-*.js',
+      '**/Scatter-*.js',
     ],
   },
   devOptions: { enabled: false },  // معطل في dev — SW يتعارض مع HMR ويخزن ردود قديمة

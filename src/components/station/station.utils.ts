@@ -1,10 +1,16 @@
 /** أدوات مشتركة لوحدات المحطة الجديدة (السكسات · النسافات) */
+import { baghdadMonthKey } from '@lib/utils/baghdad-day'
 
 export type StationUnitKind = 'saksat' | 'trips' | 'carrier'
 
-/** الشهر الحالي بصيغة YYYY-MM */
+/**
+ * الشهر الحالي بصيغة YYYY-MM **بتوقيت بغداد**.
+ *
+ * كان `new Date().toISOString().slice(0, 7)` أي UTC — فصفحتا السكسات
+ * والناقل كانتا تفتحان **الشهر السابق** ليل أول كل شهر (٠٠:٠٠–٠٣:٠٠).
+ */
 export function currentMonth(): string {
-  return new Date().toISOString().slice(0, 7)
+  return baghdadMonthKey()
 }
 
 /** اسم الشهر العربي + السنة */

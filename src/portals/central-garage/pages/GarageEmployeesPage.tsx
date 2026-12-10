@@ -3,6 +3,7 @@
  * لا رواتب (المالية فقط) ولا رقم بصمة/سماحيات/بيانات شخصية (الموارد البشرية فقط). النطاق يُفرض في قاعدة البيانات.
  */
 import { useDeferredValue, useState } from 'react'
+import { baghdadMonthKey } from '@lib/utils/baghdad-day'
 import clsx from 'clsx'
 import { useGarageEmployees } from '@features/central-garage/hooks'
 import type { GarageEmployeeRow } from '@features/central-garage/types'
@@ -16,7 +17,7 @@ const STATUS: Record<GarageEmployeeRow['employment_status'], { label: string; cl
   active: { label: 'على رأس العمل', cls: 'bg-emerald-50 text-emerald-700 ring-emerald-200' }, on_leave: { label: 'في إجازة', cls: 'bg-sky-50 text-sky-700 ring-sky-200' },
   suspended: { label: 'موقوف', cls: 'bg-amber-50 text-amber-800 ring-amber-200' }, terminated: { label: 'منتهي الخدمة', cls: 'bg-slate-100 text-slate-600 ring-slate-200' },
 }
-const thisMonth = () => new Date().toISOString().slice(0, 7)
+const thisMonth = () => baghdadMonthKey()
 const n = (v: number) => v.toLocaleString('en-US')
 type Filter = 'all' | 'drivers' | 'staff' | 'issues'
 

@@ -2,6 +2,7 @@
  * وبوابة التطوير المركزية (كل التفويضات + تفويض نيابةً عن أي حساب). تعتمد على approval_delegation_set/cancel/list (00279).
  * قواعد المحرك: مدة ≤ 90 يوماً، لا تفويض دائري، تفويض واحد نافذ في الفترة، الإلغاء يُعيد المهام للموافِق الأصلي. */
 import { useMemo, useState } from 'react'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import clsx from 'clsx'
 import { UserCheck, XCircle } from 'lucide-react'
 import { useApprovalDelegations, useCancelApprovalDelegation, useSetApprovalDelegation } from '@features/sector-manager/hooks'
@@ -11,7 +12,7 @@ import { approvals } from '@sdk/sector-manager.sdk'
 import { dateAr } from '@features/sector-manager/format'
 import { LoadingSpinner } from '@components/feedback/LoadingSpinner'
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => baghdadDayKey()
 const addDays = (iso: string, n: number) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
 
 type UserOpt = { id: string; label: string }

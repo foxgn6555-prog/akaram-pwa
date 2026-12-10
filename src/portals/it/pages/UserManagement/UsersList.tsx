@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { useUsers, useSetUserBanned, ASSIGNABLE_ROLES } from '@features/user-management'
@@ -63,7 +64,7 @@ export default function UsersList() {
       ...rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')),
     ].join('\n')
     const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })
-    saveBlob(blob, `users-${new Date().toISOString().slice(0, 10)}.csv`)
+    saveBlob(blob, `users-${baghdadDayKey()}.csv`)
   }
 
   const admins = fetched?.filter((u) =>

@@ -5,6 +5,7 @@
  *               مجمّعة بالقسم، مع ملخص كل موظف (ساعات العمل، أيام الحضور/الغياب/الإجازة) وتمرير أفقي يناسب الهاتف.
  */
 import { useMemo } from 'react'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import type React from 'react'
 import clsx from 'clsx'
 import type { AttendanceConfirmation, AttendanceGridCell, AttendanceGridRow } from '@features/hr'
@@ -112,7 +113,7 @@ const KIND: Record<string, string> = { present: 'bg-emerald-100 text-emerald-900
 const KIND_BAR: Record<string, string> = { present: 'bg-emerald-500', absent: 'bg-rose-500', leave: 'bg-sky-500', time_permit: 'bg-blue-500', rest: 'bg-slate-300', none: 'bg-transparent', incomplete: 'bg-violet-500' }
 
 const isFriday = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay() === 5
-const todayIso = () => new Date().toISOString().slice(0, 10)
+const todayIso = () => baghdadDayKey()
 
 function DetailCell({ c, onClick }: { c: AttendanceGridCell; onClick?: () => void }) {
   const manualSheet = c.src === 'manual' && isManualSheetReason(c.note)

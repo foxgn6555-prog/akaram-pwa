@@ -5,6 +5,7 @@
  *  · تصدير: Excel · PDF (طباعة) · إرسال إلى غرفة العمليات للتدقيق
  */
 import { ShiftSelect } from '@features/hr-shifts/ShiftSelect'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import { useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
@@ -20,8 +21,14 @@ import { ExecPageHeader } from '@components/executive/ExecPageHeader'
 import { LoadingSpinner } from '@components/feedback/LoadingSpinner'
 import { EmptyState } from '@components/feedback/EmptyState'
 
+/**
+ * ⚠ كان `new Date().toISOString().slice(0, 10)` — أي **UTC**.
+ *
+ * وهذا التاريخ يُغذّي القائمة والتصدير و`sendOps`: أوزان الوردية الصباحية
+ * كانت تُرسل إلى غرفة العمليات تحت **تاريخ الأمس** بين ٠٠:٠٠ و٠٣:٠٠ فجراً.
+ */
 function todayISO(): string {
-  return new Date().toISOString().slice(0, 10)
+  return baghdadDayKey()
 }
 
 export default function WeightsPage() {

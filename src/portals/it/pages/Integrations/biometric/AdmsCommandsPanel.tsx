@@ -6,6 +6,7 @@
  *  • سجل الأوامر وحالتها
  */
 import { useState } from 'react'
+import { baghdadDayKey } from '@lib/utils/baghdad-day'
 import clsx from 'clsx'
 import { Button } from '@components/ui'
 import { Icon } from '@components/ui/Icon/Icon'
@@ -14,7 +15,7 @@ import { BIOMETRIC_COMMAND_LABELS, BIOMETRIC_COMMAND_STATUS_LABELS, useBiometric
 import type { BiometricCommandStatus, BiometricDevice } from '@features/integrations'
 import { BIOMETRIC_ERROR_MESSAGES } from '@sdk/biometric.sdk'
 
-const isoDay = (d: Date) => d.toISOString().slice(0, 10)
+const isoDay = (d: Date) => baghdadDayKey(d)
 const STATUS_CLS: Record<BiometricCommandStatus, string> = {
   queued: 'bg-amber-50 text-amber-700', sent: 'bg-sky-50 text-sky-700', done: 'bg-emerald-50 text-emerald-700', failed: 'bg-red-50 text-red-700', cancelled: 'bg-slate-100 text-slate-500',
 }

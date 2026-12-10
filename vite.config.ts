@@ -91,7 +91,19 @@ export default defineConfig({
           validation: ['zod'],
           query: ['@tanstack/react-query'],
           supabase: ['@supabase/supabase-js'],
-          charts: ['recharts'],
+          /*
+           * ⚠ حُذف `charts: ['recharts']` — كان يفرض تحميل ٤٤٧KB مسبقاً
+           * (modulepreload) في index.html لكل زائر، حتى من يفتح صفحة الدخول.
+           *
+           * السبب: `manualChunks` يجعل Rollup يُصدر قطعة مستقلّة ويضعها في
+           * قائمة preload، بلا علاقة بما إذا كان الدخول يستوردها. تتبّعت رسم
+           * الاستيراد الثابت من `src/main.tsx`: **لا مسار إلى `recharts`**،
+           * و`index-*.js` لا يذكره مرة واحدة. أي أن ٤٤٧KB كانت تُنزَّل ثم
+           * لا تُستخدم.
+           *
+           * الآن تُجمَّع `recharts` مع الصفحات التي تستوردها فعلاً (كلها
+           * كسولة) فتُحمَّل عند فتح صفحة رسوم فقط. لا حاجة لقطعة يدوية.
+           */
           monitoring: ['@sentry/react'],
           i18n: ['i18next', 'react-i18next'],
           icons: ['lucide-react'],

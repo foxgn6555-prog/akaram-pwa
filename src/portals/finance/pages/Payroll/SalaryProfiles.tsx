@@ -4,6 +4,7 @@
  *   · ملخص الملف بالأرقام · محاكاة الاستحقاق بنموذج «الأيام المستحقة»: (الأساسي ÷ أيام الشهر) × (حضور + إجازة مدفوعة)
  */
 import { useMemo, useState } from 'react'
+import { baghdadMonthKey } from '@lib/utils/baghdad-day'
 import clsx from 'clsx'
 import { CONTRACT_LABELS, useHrEmployees, useSalaryProfile, useSetSalary } from '@features/hr'
 import type { ContractType, HrEmployeeRow, SalaryProfile } from '@features/hr'
@@ -104,7 +105,7 @@ function SalaryFormInner({ employee, profile }: { employee: HrEmployeeRow; profi
   const [base, setBase] = useState(profile?.base_salary ? String(profile.base_salary) : ''); const [daily, setDaily] = useState(profile?.daily_rate ? String(profile.daily_rate) : '')
   const [allow, setAllow] = useState<KV>(toKV(profile?.allowances)); const [ded, setDed] = useState<KV>(toKV(profile?.fixed_deductions)); const [notes, setNotes] = useState(profile?.notes ?? '')
   const [err, setErr] = useState<string | null>(null)
-  const thisMonth = new Date().toISOString().slice(0, 7)
+  const thisMonth = baghdadMonthKey()
   const [sim, setSim] = useState({ month: thisMonth, present: 22, paidLeave: 0 })
   const sumA = Object.values(fromKV(allow)).reduce((a, b) => a + b, 0); const sumD = Object.values(fromKV(ded)).reduce((a, b) => a + b, 0)
   const b = Number(base) || 0, d = Number(daily) || 0
