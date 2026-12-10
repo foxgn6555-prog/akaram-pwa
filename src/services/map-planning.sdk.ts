@@ -798,6 +798,31 @@ export const mapPlanningSdk = {
     return (data ?? []) as PlaceCoverageRow[]
   },
 
+  /**
+   * ملخّص الزون على **فترة** — النسب الثلاث منفصلة.
+   *
+   * مشتق من `map_coverage_by_place_range` في القاعدة نفسها، فلا يفترق الرأس
+   * عن الجدول. يستخدمه وضع «الفترة» في صفحة التغطية.
+   */
+  async coverageRollupRange(
+    zoneId: string,
+    from: string,
+    to: string,
+    kind?: 'street' | 'alley',
+    streetKind: StreetKindFilter = 'any',
+  ): Promise<ZoneCoverageRollup | null> {
+    const { data, error } = await supabase.rpc('map_coverage_rollup_range', {
+      p_zone: zoneId,
+      p_from: from,
+      p_to: to,
+      p_kind: kind ?? null,
+      p_street_kind: streetKind,
+    })
+    if (error) throw new Error(error.message)
+    const row = Array.isArray(data) ? data[0] : data
+    return (row ?? null) as ZoneCoverageRollup | null
+  },
+
   /** أداء كل آلية متتبَّعة — تشمل المؤرشفة بصراحة */
   async coverageByVehicle(zoneId: string, day: string): Promise<VehicleCoverageRow[]> {
     const { data, error } = await supabase.rpc('map_coverage_by_vehicle', {

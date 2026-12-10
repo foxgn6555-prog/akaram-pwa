@@ -35,6 +35,7 @@ import {
   useCoverageByPlaceRange,
   useCoverageByVehicle,
   useCoverageRollup,
+  useCoverageRollupRange,
   useCoverageTrend,
   useMapZones,
 } from '@features/map-planning/hooks/useMapPlanning'
@@ -58,6 +59,15 @@ import {
 import { coverageTotalRow } from '@features/map-planning/coverage-export'
 
 type Tab = 'unvisited' | 'uncertain' | 'confirmed' | 'vehicles'
+
+/**
+ * نطاق العرض — يوم واحد أم فترة.
+ *
+ * البلاغ الذي أنشأ هذا الوضع: صاحب المشروع كان يحدّد «من ١ إلى اليوم» فيظنّ
+ * الجدول محسوباً على الفترة، بينما كان يُحسب على يوم واحد. النتيجة: «كل شيء
+ * غير مزار». لذلك صار للنطاق مفتاح صريح بدل سلوك ضمني مضلِّل.
+ */
+type CoverageMode = 'day' | 'range'
 
 /** شريط اتجاه بسيط بلا مكتبة رسم — ١٤ عموداً يعرض النسبة عبر الأيام */
 function TrendBars({ points }: { points: { day: string; pct: number }[] }) {
@@ -101,8 +111,8 @@ export default function MapCoveragePage() {
    */
   const [scope, setScope] = useUrlChoice<CoverageScope>('scope', ['all', 'alley', 'major', 'local'], 'all')
   /**
-   * الفترة — للتصدير وحده. الشاشة تبقى على «اليوم» لأن المفتّش يعمل يوماً
-   * بيوم؛ أما التقرير فيُطلب بفترة. الافتراضي: اليوم نفسه في الطرفين.
+   * الفترة — تحكم العرض والتصدير معاً (كانت للتصدير وحده، وهو أصل البلاغ).
+   * الافتراضي: اليوم نفسه في الطرفين ⇒ وضع «يوم» مطابق لما كان.
    */
   const [from, setFrom] = useUrlState<string>('from', {
     fallback: day,
@@ -112,6 +122,11 @@ export default function MapCoveragePage() {
     fallback: day,
     parse: (raw) => (isBaghdadDayKey(raw) ? raw : undefined),
   })
+  /**
+   * نطاق العرض. الافتراضي «يوم» كي لا يتغيّر ما اعتاده المفتّش.
+   * في وضع «فترة» يصبح الجدول والرأس معاً محسوبين على `from`/`to`.
+   */
+  const [mode, setMode] = useUrlChoice<CoverageMode>('mode', ['day', 'range'], 'day')
   /**
    * الأعمدة المختارة — في العنوان لا في الحالة المحلية.
    * من يضبط «الكود والاسم والحالة» ثم يشارك الرابط يجب أن يجد زميله نفس الضبط.
@@ -136,13 +151,41 @@ export default function MapCoveragePage() {
   const placeKind = scope === 'all' ? undefined : scope === 'alley' ? 'alley' : 'street'
   const streetKind: StreetKindFilter = scope === 'major' ? 'major' : scope === 'local' ? 'local' : 'any'
 
-  const { data: rollup } = useCoverageRollup(activeZoneId, day, placeKind, streetKind)
-  const { data: places = [], isLoading } = useCoverageByPlace(activeZoneId, day, placeKind, streetKind)
   /**
-   * صفوف الفترة — مصدر التصدير. تُجلب مع الصفحة وتُخزَّن في الكاش، فيكون
-   * ضغط زرّ التصدير فورياً بدل انتظار استعلام ثقيل أمام المستخدم.
+   * مصدرا البيانات: يوم و فترة.
+   *
+   * `isRange` هو المفتاح — يمنع تكرار شرط `mode === 'range'` في كل سطر،
+   * ويمنع بذلك الحالة الأخطر: جدول على الفترة ورأس على اليوم.
+   *
+   * في وضع «يوم» تُطلب دالتا اليوم فقط (كالسابق تماماً). في وضع «فترة»
+   * تُطلب دالتا الفترة. لا يُطلب الاثنان معاً — لا داعي لضِعف الحمل.
+   */
+  const isRange = mode === 'range'
+  const rangeValid = Boolean(from) && Boolean(to) && from <= to
+  /** الوضع الفعلي: «فترة» لا تُفعَّل بفترة معكوسة أو ناقصة */
+  const useRange = isRange && rangeValid
+
+  const dayQuery = useCoverageByPlace(activeZoneId, day, placeKind, streetKind)
+  const dayRollup = useCoverageRollup(activeZoneId, day, placeKind, streetKind)
+  /**
+   * صفوف الفترة — مصدر العرض **والتصدير** في وضع «فترة».
+   * تُجلب مع الصفحة وتُخزَّن في الكاش، فيكون ضغط زرّ التصدير فورياً.
    */
   const rangeQuery = useCoverageByPlaceRange(activeZoneId, from, to, placeKind, streetKind)
+  const rangeRollup = useCoverageRollupRange(activeZoneId, from, to, placeKind, streetKind)
+
+  /**
+   * `useMemo` لا تجميلاً: بلاها يُنشأ مصفوفة جديدة كل رسم، فيُعاد حساب
+   * `grouped` (وتمرير كل الصفوف) مع كل ضغطة زر. والمصفوفة نفسها تُغذّي
+   * `placeCoverageState` لكل صف، فالتكلفة تتراكم على الزونات الكبيرة.
+   */
+  const places = useMemo<PlaceCoverageRow[]>(
+    () => (useRange ? rangeQuery.data : dayQuery.data) ?? [],
+    [useRange, rangeQuery.data, dayQuery.data],
+  )
+  const isLoading = useRange ? rangeQuery.isLoading : dayQuery.isLoading
+  const rollup = useRange ? rangeRollup.data : dayRollup.data
+
   const { data: vehicles = [] } = useCoverageByVehicle(activeZoneId, day)
   const { data: trend = [] } = useCoverageTrend(activeZoneId, day, 14)
 
@@ -214,15 +257,16 @@ export default function MapCoveragePage() {
   ]
 
   /**
-   * التصدير يستخدم صفوف **الفترة** لا صفوف الشاشة.
+   * التصدير يصدّر **الفترة** دائماً — حتى في وضع «يوم».
    *
-   * لماذا لا نصدّر `places`؟ لأن الشاشة على يوم واحد؛ لو صدّرناها لعرض الملف
-   * «الفترة من ١ إلى ٧» وفيه بيانات يوم ٧ فقط — وهذا أسوأ من عدم التصدير.
+   * لماذا؟ لأن في وضع «يوم» تكون `from`/`to` هما اليوم نفسه (الافتراضي)،
+   * فتكون «الفترة» يوماً واحداً = ما تراه الشاشة. وإن أضاف المستخدم فترة
+   * بلا تغيير الوضع، يبقى التصدير صادقاً مع ما يطلبه لا مع ما يراه.
    */
-  const runExport = async (mode: 'xlsx' | 'pdf') => {
+  const runExport = async (format: 'xlsx' | 'pdf') => {
     if (!activeZoneId) return
     setExportError(null)
-    setBusy(mode)
+    setBusy(format)
     try {
       const res = await rangeQuery.refetch()
       const rows = (res.data ?? []) as PlaceCoverageRow[]
@@ -242,7 +286,7 @@ export default function MapCoveragePage() {
        * عين ما يخرج في إكسل — لا مسارين ينحرفان.
        */
       const cols = coverageColumns(selectedColumns)
-      if (mode === 'xlsx') {
+      if (format === 'xlsx') {
         await exportCoverageExcel(rows, ctx, {
           columns: cols,
           rows: coverageRows(rows, selectedColumns),
@@ -274,8 +318,10 @@ export default function MapCoveragePage() {
         title="التغطية والإحصاء"
         subtitle={
           rollup
-            ? `${rollup.places_confirmed} مؤكد · ${rollup.places_uncertain} غير مؤكد · ${rollup.places_not_entered} لم تُدخل من ${rollup.places_total}`
-            : 'لا بيانات لهذا اليوم'
+            ? `${rollup.places_confirmed} مؤكد · ${rollup.places_uncertain} غير مؤكد · ${rollup.places_not_entered} لم تُدخل من ${rollup.places_total}${useRange ? ` — خلال ${periodLabel(from, to)}` : ' — لهذا اليوم'}`
+            : useRange
+              ? `لا بيانات في ${periodLabel(from, to)}`
+              : 'لا بيانات لهذا اليوم'
         }
         stats={
           rollup
@@ -309,6 +355,11 @@ export default function MapCoveragePage() {
           day !== baghdadDayKey() ||
           tab !== 'unvisited' ||
           scope !== 'all' ||
+          /*
+           * الفترة تُحتسب «فلتراً فعّالاً» فقط في وضع «فترة». سابقاً كانت
+           * تُحتسب دائماً مع أنها لا تؤثر على العرض ⇒ إشارة تصفية كاذبة.
+           */
+          mode === 'range' ||
           from !== day ||
           to !== day ||
           /*
@@ -339,7 +390,9 @@ export default function MapCoveragePage() {
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <p className="text-[11px] font-black text-slate-600">نوع المكان</p>
           <p className="text-[11px] font-bold text-slate-400">
-            {isLoading ? 'جارٍ العدّ…' : `${places.length} مكاناً في هذا النطاق`}
+            {isLoading
+              ? 'جارٍ العدّ…'
+              : `${places.length} مكاناً ${useRange ? `في ${periodLabel(from, to)}` : 'في هذا اليوم'}`}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -366,11 +419,45 @@ export default function MapCoveragePage() {
         </p>
       </section>
 
-      {/* ── الفترة والتصدير ───────────────────────────────────────────────
-          الشاشة على يوم واحد (المفتّش يعمل يوماً بيوم)، والتقرير المطلوب
-          رسمياً بفترة. لذلك الفترة هنا تخصّ التصدير وحده، والمصدر هو
-          `map_coverage_by_place_range` لا الجدول المعروض. */}
+      {/* ── النطاق والفترة والتصدير ────────────────────────────────────────
+          البلاغ: «حدّدت من ١ إلى اليوم، والزيارات لم تتغيّر — كل شيء غير مزار».
+          السبب أن التبويبات كانت تُبنى من يوم واحد بينما الفترة تخصّ التصدير.
+          الآن مفتاح صريح: «يوم» أو «فترة». وفي وضع «فترة» يُحسب الجدول
+          والرأس معاً من `map_coverage_by_place_range` — فمن زِير ولو يوماً
+          واحداً خلال الفترة يخرج من «لم تُزر». */}
       <section className="rounded-2xl border border-slate-200 bg-white p-3">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <p className="text-[11px] font-black text-slate-600">نطاق العرض</p>
+          <div className="flex overflow-hidden rounded-xl border border-slate-200">
+            <button
+              type="button"
+              onClick={() => setMode('day')}
+              aria-pressed={mode === 'day'}
+              title="حالة الأماكن في يوم واحد — عمل المفتّش اليومي"
+              className={`px-3 py-1.5 text-[11px] font-black transition ${
+                mode === 'day' ? 'bg-slate-800 text-white' : 'bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              يوم واحد
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('range')}
+              aria-pressed={mode === 'range'}
+              title="حالة الأماكن خلال فترة — يخرج من «لم تُزر» كل من زِير ولو مرة"
+              className={`px-3 py-1.5 text-[11px] font-black transition ${
+                mode === 'range' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              فترة
+            </button>
+          </div>
+          <p className="text-[10px] font-bold text-slate-400">
+            {mode === 'range'
+              ? '«لم تُزر» = لا زيارة واحدة طوال الفترة'
+              : '«لم تُزر» = لا زيارة في هذا اليوم'}
+          </p>
+        </div>
         <div className="flex flex-wrap items-end gap-3">
           <div>
             <label htmlFor="cov-from" className="block text-[11px] font-black text-slate-600">
@@ -399,7 +486,9 @@ export default function MapCoveragePage() {
             />
           </div>
           <div className="rounded-xl bg-slate-50 px-3 py-1.5">
-            <p className="text-[10px] font-black text-slate-500">نطاق التصدير</p>
+            <p className="text-[10px] font-black text-slate-500">
+              {mode === 'range' ? 'نطاق العرض والتصدير' : 'نطاق التصدير'}
+            </p>
             <p className="text-[11px] font-bold text-slate-700">
               {rangeInvalid ? 'فترة غير صالحة' : `${periodLabel(from, to)} · ${rangeDays} ${rangeDays === 1 ? 'يوم' : 'أيام'}`}
             </p>

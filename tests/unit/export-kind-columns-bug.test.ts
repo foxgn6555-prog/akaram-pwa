@@ -112,7 +112,11 @@ describe('④ التغطية: «مسح الكل» يُصفّر الأعمدة', 
 describe('⑤ التغطية: اختيار الأعمدة يُحتسب فلتراً فعّالاً', () => {
   it('dirty يشمل مقارنة عدد الأعمدة بالافتراضي', () => {
     const dirty = coveragePage.slice(coveragePage.indexOf('dirty={'))
-    const block = dirty.slice(0, 500)
+    /*
+     * النافذة ٩٠٠ حرف لا ٥٠٠: تعليقات توضيحية داخل `dirty` أطالت الكتلة،
+     * والاختبار يقصد فحص شرط الأعمدة لا قياس طول النص.
+     */
+    const block = dirty.slice(0, 900)
     expect(block).toContain('selectedColumns.length !== DEFAULT_COVERAGE_COLUMNS.length')
   })
 })

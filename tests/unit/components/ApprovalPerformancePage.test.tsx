@@ -1,6 +1,21 @@
 /** 00337: تقرير أداء الموافقات — ملخص، جداول، إبراز المتأخرين، فترات جاهزة ومخصصة، فترة فارغة */
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+/*
+ * اليوم بيوم بغداد لا بيوم UTC — نفس مصدر الحقيقة الذي يستخدمه التطبيق
+ * (`baghdadDayKey`). بلا هذا، تفشل هذه الاختبارات بين 21:00 و24:00 UTC
+ * لأن بغداد (UTC+3) تكون قد دخلت اليوم التالي: الاختبار يحسب 12/10
+ * والشاشة تعرض 12/11 ⇒ فشل كاذب لا علاقة له بالكود. رُصد فعلياً في CI
+ * الساعة 23:30 UTC (02:30 بغداد).
+ */
+const baghdadToday = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baghdad' }).format(new Date())
+const baghdadShift = (days: number) => {
+  const d = new Date()
+  d.setDate(d.getDate() - days)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baghdad' }).format(d)
+}
+
 const h = vi.hoisted(() => ({ args: [] as string[][], data: null as Record<string, unknown> | null, error: false }))
 vi.mock('@features/sector-manager/hooks', () => ({
   useApprovalPerformance: (from: string, to: string) => { h.args.push([from, to]); return { data: h.data, isLoading: false, isError: h.error } },
@@ -39,12 +54,11 @@ describe('أداء الموافقات', () => {
   })
   it('الفترات الجاهزة والمخصصة تُمرَّر للاستعلام', () => {
     render(<ApprovalPerformancePage testId="perf" />)
-    const today = new Date().toISOString().slice(0, 10)
+    const today = baghdadToday()
     const d = new Date(); d.setDate(d.getDate() - 29)
-    expect(h.args.at(-1)).toEqual([d.toISOString().slice(0, 10), today])
+    expect(h.args.at(-1)).toEqual([baghdadShift(29), today])
     fireEvent.click(screen.getByTestId('perf-preset-7'))
-    const d7 = new Date(); d7.setDate(d7.getDate() - 6)
-    expect(h.args.at(-1)).toEqual([d7.toISOString().slice(0, 10), today])
+    expect(h.args.at(-1)).toEqual([baghdadShift(6), today])
     fireEvent.change(screen.getByTestId('perf-from'), { target: { value: '2026-01-01' } })
     expect(h.args.at(-1)?.[0]).toBe('2026-01-01')
   })
