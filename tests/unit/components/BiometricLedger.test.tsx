@@ -1,6 +1,16 @@
 /** بوابة الموارد البشرية · دفتر البصمة: الفلاتر + الإحصاءات + غير المطابَقين + الربط + اشتقاق الحضور */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
+/*
+ * اليوم بيوم بغداد لا بيوم UTC — نفس مصدر الحقيقة الذي يستخدمه التطبيق
+ * (`baghdadDayKey`). بلا هذا، تفشل هذه الاختبارات بين 21:00 و24:00 UTC
+ * لأن بغداد (UTC+3) تكون قد دخلت اليوم التالي: الاختبار يحسب 12/10
+ * والشاشة تعرض 12/11 ⇒ فشل كاذب لا علاقة له بالكود. رُصد فعلياً في CI
+ * الساعة 23:30 UTC (02:30 بغداد).
+ */
+const baghdadToday = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baghdad' }).format(new Date())
+
 import { MemoryRouter } from 'react-router'
 import userEvent from '@testing-library/user-event'
 
@@ -77,7 +87,7 @@ describe('BiometricLedger — دفتر البصمة (HR)', () => {
   it('الفلاتر تُمرَّر إلى الاستعلام (اليوم افتراضياً، PIN، المصدر، غير المطابَقين فقط)', async () => {
     const user = userEvent.setup()
     render(<MemoryRouter><BiometricLedger /></MemoryRouter>)
-    const today = new Date().toISOString().slice(0, 10)
+    const today = baghdadToday()
     expect(lastFilters.value).toMatchObject({ from: today, to: today, pin: null, deviceId: null, unmatchedOnly: false })
     await user.type(screen.getByTestId('ledger-pin'), '7001')
     await user.selectOptions(screen.getByTestId('ledger-device'), 'd2')

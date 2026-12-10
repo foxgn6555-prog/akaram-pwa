@@ -2,6 +2,16 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+/*
+ * اليوم بيوم بغداد لا بيوم UTC — نفس مصدر الحقيقة الذي يستخدمه التطبيق
+ * (`baghdadDayKey`). بلا هذا، تفشل هذه الاختبارات بين 21:00 و24:00 UTC
+ * لأن بغداد (UTC+3) تكون قد دخلت اليوم التالي: الاختبار يحسب 12/10
+ * والشاشة تعرض 12/11 ⇒ فشل كاذب لا علاقة له بالكود. رُصد فعلياً في CI
+ * الساعة 23:30 UTC (02:30 بغداد).
+ */
+const baghdadToday = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baghdad' }).format(new Date())
+
 const h = vi.hoisted(() => ({ set: vi.fn(), cancel: vi.fn(), rows: [] as Record<string, unknown>[], allFlag: null as boolean | null }))
 vi.mock('@features/sector-manager/hooks', () => ({
   useApprovalDelegations: (all: boolean) => { h.allFlag = all; return { data: h.rows, isLoading: false } },
@@ -14,7 +24,7 @@ vi.mock('@sdk/sector-manager.sdk', () => ({ approvals: { delegationCandidates: a
 import { DelegationPanel } from '@components/approvals/DelegationPanel'
 
 const renderPanel = (admin = false) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><DelegationPanel admin={admin} /></QueryClientProvider>)
-const today = new Date().toISOString().slice(0, 10)
+const today = baghdadToday()
 const plus = (n: number) => { const d = new Date(today + 'T00:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
 
 describe('تفويض الموافقات', () => {

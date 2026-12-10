@@ -8,7 +8,12 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { GridLegend, MonthGrid } from '@portals/ops-room/pages/Attendance/AttendanceStages'
 import type { AttendanceGridCell, AttendanceGridRow } from '@features/hr'
 
-const today = new Date().toISOString().slice(0, 10)
+/*
+ * اليوم بيوم بغداد — نفس ما يستخدمه المكوّن (`baghdadDayKey`).
+ * بـUTC يختلف اليوم بين 21:00 و24:00 UTC (بغداد UTC+3)، فيبحث الاختبار عن
+ * عمود 12/10 والشبكة تُميّز 12/11 ⇒ فشل كاذب. رُصد في CI الساعة 23:30 UTC.
+ */
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baghdad' }).format(new Date())
 const ym = today.slice(0, 7)
 const dim = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0).getDate()
 const days = Array.from({ length: dim }, (_, i) => `${ym}-${String(i + 1).padStart(2, '0')}`)
