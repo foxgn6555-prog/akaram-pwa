@@ -10,7 +10,7 @@ const garageVehicleBase = z.object({
   chassisNumber: z.string().trim().min(3,'رقم الشاصي مطلوب').max(100),
   vehicleCategory: z.enum(GARAGE_VEHICLE_CATEGORIES,{message:'اختر نوع الآلية'}), ownershipType: z.enum(GARAGE_OWNERSHIP_TYPES,{message:'اختر ملكية الآلية'}),
   modelYear:z.preprocess(v=>v===''?undefined:v,z.coerce.number().int().min(1950).max(new Date().getFullYear()+1).optional()),vehicleColor:z.string().trim().max(50).optional().or(z.literal('')),specifications:z.string().trim().max(1000).optional().or(z.literal('')),
-  driverKind:z.enum(['employee','external']).default('employee'),driverEmployeeId:z.string().regex(/^[0-9a-f]{8}-[0-9a-f-]{27}$/i).optional().or(z.literal('')),driverExternalId:z.string().regex(/^[0-9a-f]{8}-[0-9a-f-]{27}$/i).optional().or(z.literal('')),shift,sectorId:z.coerce.number().int().min(1,'اختر المنطقة').max(8,'اختر المنطقة'),image:z.custom<File | null>((val)=>val===null||val instanceof File).optional(),
+  driverKind:z.enum(['employee','external']).default('employee'),driverEmployeeId:z.string().regex(/^[0-9a-f]{8}-[0-9a-f-]{27}$/i).optional().or(z.literal('')),driverExternalId:z.string().regex(/^[0-9a-f]{8}-[0-9a-f-]{27}$/i).optional().or(z.literal('')),shift,sectorId:z.coerce.number().int().min(1,'اختر المنطقة'),image:z.custom<File | null>((val)=>val===null||val instanceof File).optional(),
 })
 // 00375: سائق واحد عند الإضافة — موظف HR أو سائق متعهد من السجل
 const driverRules=(v:{driverKind:'employee'|'external';driverEmployeeId?:string;driverExternalId?:string},ctx:z.RefinementCtx)=>{if(v.driverKind==='employee'&&!v.driverEmployeeId)ctx.addIssue({code:'custom',path:['driverEmployeeId'],message:'اختر السائق من قائمة الموظفين'});if(v.driverKind==='external'&&!v.driverExternalId)ctx.addIssue({code:'custom',path:['driverExternalId'],message:'اختر سائق المتعهد من السجل أو أضفه'})}
@@ -24,7 +24,7 @@ export const garageAssignmentSchema = z.object({
   driverEmployeeId: z.string().regex(/^[0-9a-f]{8}-[0-9a-f-]{27}$/i).optional().or(z.literal('')),
   driverExternalId: z.string().regex(/^[0-9a-f]{8}-[0-9a-f-]{27}$/i).optional().or(z.literal('')),
   shift,
-  sectorId: z.coerce.number().int().min(1,'اختر المنطقة').max(8),
+  sectorId: z.coerce.number().int().min(1,'اختر المنطقة'),
   reason: z.string().trim().max(300).optional(),
 }).superRefine(driverRules).transform(v=>({shift:v.shift,sectorId:v.sectorId,reason:v.reason,driverEmployeeId:v.driverKind==='employee'?v.driverEmployeeId??'':null,driverExternalId:v.driverKind==='external'?v.driverExternalId??'':null}))
 
