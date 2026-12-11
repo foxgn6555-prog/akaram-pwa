@@ -167,6 +167,47 @@ export function useSaveAlley() {
   })
 }
 
+/**
+ * إيقاف/إرجاع مكان من نطاق الخدمة — والكاش يُبطَّل كاملاً للزون.
+ *
+ * الإبطال لا يقتصر على جدول التغطية: المكان الموقوف يخرج أيضاً من محرّك
+ * الزيارات ومن رأس الصفحة. إبطال مفتاح واحد يُبقي الرأس قديماً ⇒ رقم لا
+ * يطابق الجدول، وهو العطل الذي أصلحناه للتوّ.
+ */
+export function useSetPlaceScope() {
+  const invalidate = useInvalidateZone()
+  const addToast = useUiStore((s) => s.addToast)
+  return useMutation({
+    mutationFn: (v: {
+      kind: 'street' | 'alley'
+      id: string
+      zoneId: string
+      stop: boolean
+      reason?: string
+    }) => mapPlanningSdk.setPlaceScope(v.kind, v.id, v.stop, v.reason),
+    onSuccess: (_d, v) => {
+      invalidate(v.zoneId)
+      addToast({
+        type: 'success',
+        message: v.stop ? 'تم إيقاف المكان — خرج من حساب التغطية' : 'تم تفعيل المكان من جديد',
+      })
+    },
+    onError: (error) => {
+      addToast({ type: 'error', message: handleAppError(error, { scope: 'map-planning' }).message })
+    },
+  })
+}
+
+/** الأماكن الموقوفة — مصدر شاشة الإرجاع */
+export function useOutOfScopePlaces(zoneId: string | null) {
+  return useQuery({
+    queryKey: ['map-planning', 'out-of-scope', zoneId ?? ''] as const,
+    queryFn: () => mapPlanningSdk.outOfScopePlaces(zoneId as string),
+    enabled: Boolean(zoneId),
+    staleTime: 30_000,
+  })
+}
+
 export function useArchiveStreet() {
   const invalidate = useInvalidateZone()
   const addToast = useUiStore((s) => s.addToast)

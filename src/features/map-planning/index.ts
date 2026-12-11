@@ -22,6 +22,7 @@ export { useMapVisits, useMapCoverage, useBuildVisits } from './hooks/useMapPlan
 export { useVisitBuildLedger, useDayCertified, useRunBuildScan } from './hooks/useMapPlanning'
 export { useCoverageByPlace, useCoverageByVehicle, useCoverageRollup, useUnvisitedPlaces, useCoverageTrend } from './hooks/useMapPlanning'
 export { useCoverageByPlaceRange, useCoverageRollupRange } from './hooks/useMapPlanning'
+export { useSetPlaceScope, useOutOfScopePlaces } from './hooks/useMapPlanning'
 export { useVisitsEnriched, useVehiclesDay, useUnvisitedEnriched } from './hooks/useMapPlanning'
 export { useVehicleVisitsGrouped, useGroupedDrivers } from './hooks/useMapPlanning'
 export type { GroupedFilters } from './hooks/useMapPlanning'

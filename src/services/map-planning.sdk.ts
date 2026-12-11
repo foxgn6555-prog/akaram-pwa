@@ -5,7 +5,7 @@
  * (app.map_overlap_check) هي المرجع النهائي: هنا نُمرّر الأخطاء كما هي
  * حتى تعرضها الواجهة بنصّها العربي الجاهز (MAP_OVERLAP / MAP_CROSSING …).
  */
-import { sdkGuard, supabase } from './client'
+import { sdkGuard, sdkVoid, supabase } from './client'
 import type { ColumnSelection } from '@features/map-planning/export-columns'
 
 // ── الأنواع ────────────────────────────────────────────────────────────────
@@ -25,6 +25,23 @@ export interface MapZone {
   created_at: string
 }
 
+/**
+ * مكان مُوقَف خارج نطاق الخدمة — يُستبعد من التغطية كلياً.
+ *
+ * مستقل عن `status`: الأول قرار تشغيلي («لا نخدم هذا الشارع»)، والثاني
+ * جودة بيانات («مسودة/مُتحقَّق/مؤرشف»). خلطهما يمنع التقرير الرسمي من
+ * التمييز بين «لم نزره» و«قررنا ألا نزوره».
+ */
+export interface MapOutOfScopePlace {
+  place_kind: 'street' | 'alley'
+  place_id: string
+  place_code: string
+  place_name: string | null
+  out_of_scope_reason: string | null
+  out_of_scope_at: string | null
+  who: string | null
+}
+
 export interface MapStreet {
   id: string
   zone_id: string
@@ -37,6 +54,8 @@ export interface MapStreet {
   width_source: string | null
   is_bridge: boolean
   status: MapStatus
+  /** خارج نطاق الخدمة — لا يُحتسب في التغطية */
+  out_of_scope?: boolean
   osm_way_id: number | null
   /** أطول مسافة بين عقدتين (متر) — فوق ١٥٠م الشكل المرسوم تقريبي */
   max_segment_m?: number | null
@@ -54,6 +73,8 @@ export interface MapAlley {
   width_m: number | null
   width_source: string | null
   status: MapStatus
+  /** خارج نطاق الخدمة — لا يُحتسب في التغطية */
+  out_of_scope?: boolean
   osm_way_id: number | null
   /** أطول مسافة بين عقدتين (متر) — فوق ١٥٠م الشكل المرسوم تقريبي */
   max_segment_m?: number | null
@@ -629,6 +650,41 @@ export const mapPlanningSdk = {
       ? supabase.from('map_alleys').update(row).eq('id', input.id).select().single()
       : supabase.from('map_alleys').insert(row).select().single()
     return sdkGuard(q)
+  },
+
+  /**
+   * إيقاف/إرجاع مكان من نطاق الخدمة.
+   *
+   * لا يحذف شيئاً: الصف يبقى، والزيارات القديمة تبقى. الأثر الوحيد أنه يخرج
+   * من حسابات التغطية ومن بناء زيارات جديدة. والعكس بزر واحد.
+   */
+  async setPlaceScope(
+    kind: 'street' | 'alley',
+    id: string,
+    stop: boolean,
+    reason?: string,
+  ): Promise<void> {
+    /*
+     * sdkVoid لا sdkGuard: `map_set_place_scope` تُعيد void، وPostgREST يعيد
+     * data=null لها. sdkGuard يرمي EMPTY_RESULT على null، فينجح الإيقاف في
+     * القاعدة ويظهر «خطأ» في الواجهة — عطل موثّق في 00201.
+     */
+    return sdkVoid(
+      supabase.rpc('map_set_place_scope', {
+        p_kind: kind,
+        p_id: id,
+        p_stop: stop,
+        p_reason: reason ?? null,
+      }),
+    )
+  },
+
+  /** الأماكن الموقوفة في زون — شاشة الإرجاع */
+  async outOfScopePlaces(zoneId: string): Promise<MapOutOfScopePlace[]> {
+    const q = await sdkGuard(
+      supabase.rpc('map_out_of_scope_places', { p_zone: zoneId }),
+    )
+    return (q ?? []) as MapOutOfScopePlace[]
   },
 
   async archiveStreet(id: string): Promise<void> {
