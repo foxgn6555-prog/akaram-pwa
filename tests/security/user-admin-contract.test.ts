@@ -167,3 +167,55 @@ describe('حواجز الخادم في admin-users (إنشاء المستخدم�
     })
   })
 })
+
+/**
+ * 00377: عطل «الرقم الوظيفي يظهر كمستخدم» — إنشاء حساب لموظف موجود كان:
+ *   · يرفض الطلب إن أُدخل رقمه (EMPLOYEE_NUMBER_TAKEN)، أو
+ *   · يُنشئ موظفاً مكرَّراً برقم مولَّد MGR-xxxxxxxx.
+ * الحل: ربط بسجل قائم بدل الإنشاء.
+ */
+describe('00377 — ربط حساب بسجل موظف قائم', () => {
+  it('يقبل link_employee_id كمدخل', () => {
+    expect(SERVER).toContain("body.link_employee_id")
+  })
+
+  it('يتحقق من معرّف الموظف قبل إنشاء الحساب', () => {
+    const check = SERVER.indexOf('BAD_EMPLOYEE_ID')
+    const create = SERVER.indexOf('admin.auth.admin.createUser')
+    expect(check).toBeGreaterThan(-1)
+    expect(check).toBeLessThan(create)
+  })
+
+  it('يرفض الحساب المكرَّر على السجل نفسه', () => {
+    expect(SERVER).toContain('EMPLOYEE_ALREADY_LINKED')
+  })
+
+  it('يرفض رقم وظيفي لا يطابق السجل المختار', () => {
+    expect(SERVER).toContain('EMPLOYEE_NUMBER_MISMATCH')
+  })
+
+  it('الربط بـUPDATE فقط — لا كتابة على الرقم أو الاسم أو القسم', () => {
+    // تحديث user_id وحده في فرع الربط
+    expect(SERVER).toMatch(/\.update\(\{\s*user_id:\s*userId\s*\}\)/)
+    // ولا يوجد تحديث جماعي يمسّ حقول HR
+    expect(SERVER).not.toMatch(/\.update\(\{[^}]*employee_number[^}]*\}\)/)
+  })
+
+  it('الكود الموجود يربط بدل الرفض — لا رفض لمجرد وجود الرقم', () => {
+    // كان: if (dupEmployee) return ... EMPLOYEE_NUMBER_TAKEN
+    expect(SERVER).not.toMatch(/if \(dupEmployee\) return json\(\{ error: 'EMPLOYEE_NUMBER_TAKEN' \}/)
+  })
+
+  it('رسائل الأخطاء الجديدة مترجمة في SDK', () => {
+    for (const code of ['BAD_EMPLOYEE_ID', 'EMPLOYEE_NOT_FOUND', 'EMPLOYEE_ALREADY_LINKED', 'EMPLOYEE_NUMBER_MISMATCH']) {
+      expect(SDK).toContain(code)
+    }
+  })
+
+  it('الواجهة ترسل link_employee_id وتستبعد المرتبطين', () => {
+    const UI = read('src/portals/it/pages/UserManagement/CreateUser.tsx')
+    expect(UI).toContain('link_employee_id')
+    expect(UI).toContain('linkedEmployeeIds')
+    expect(UI).toContain('cu-link-emp')
+  })
+})

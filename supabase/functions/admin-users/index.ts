@@ -126,6 +126,8 @@ async function createUser(
   const role = String(body.role ?? '')
   const fullName = String(body.full_name ?? '').trim()
   const employeeNumber = String(body.employee_number ?? '').trim()
+  // 00377: ربط بسجل موظف قائم — المسار الصحيح لحساب موظف موجود في الموارد البشرية
+  const linkEmployeeId = String(body.link_employee_id ?? '').trim()
   const departmentId = body.department_id ? String(body.department_id) : null
   const jobTitle = body.job_title ? String(body.job_title).trim() : null
   const isManager = role === 'department_manager'
@@ -201,14 +203,52 @@ async function createUser(
     }
   }
 
-  // منع تكرار الرقم الوظيفي
-  if (employeeNumber) {
-    const { data: dupEmployee } = await admin
+  // ─── ربط سجل موظف (00377) ────────────────────────────────────────────────
+  //
+  // عطل «الرقم الوظيفي يظهر كمستخدم»: كان أي رقم وظيفي موجود يرفض الإنشاء
+  // (EMPLOYEE_NUMBER_TAKEN)، والفراغ يولّد EMP/MGR-xxxxxxxx وينشئ موظفاً
+  // مكرَّراً. فلم يكن هناك أي مسار لربط حساب بموظف قائم.
+  //
+  // المسارات الآن، بهذا الترتيب:
+  //   ① link_employee_id  ⇒ ربط صريح بسجل قائم (يفوز على كل شيء)
+  //   ② employee_number   ⇒ يبحث عن السجل: موجود؟ يُربط. غير موجود؟ يُنشأ به.
+  //   ③ لا شيء            ⇒ يُولَّد رقم — لكن فقط للأدوار التي لا يُتوقع لها
+  //                          سجل HR مسبق (حسابات البوابات/المزوّدين).
+  //
+  // القيود تحمي الباقي: employees_user_id_key (موظف واحد لكل حساب)
+  // و employees_employee_number_key (رقم واحد لكل سجل) كلاهما UNIQUE.
+  type LinkTarget = { id: string; employee_number: string; full_name: string; user_id: string | null }
+  let linkTarget: LinkTarget | null = null
+
+  if (linkEmployeeId) {
+    if (!UUID_RE.test(linkEmployeeId)) return json({ error: 'BAD_EMPLOYEE_ID' }, 400)
+    const { data: row } = await admin
       .from('employees')
-      .select('id')
+      .select('id, employee_number, full_name, user_id')
+      .eq('id', linkEmployeeId)
+      .maybeSingle()
+    if (!row) return json({ error: 'EMPLOYEE_NOT_FOUND' }, 404)
+    if (row.user_id && row.user_id !== callerId) {
+      return json({ error: 'EMPLOYEE_ALREADY_LINKED' }, 409)
+    }
+    // الرقم الوظيفي المذكور يجب أن يطابق السجل — لا نسمح برقمين لحساب واحد
+    if (employeeNumber && employeeNumber !== row.employee_number) {
+      return json({ error: 'EMPLOYEE_NUMBER_MISMATCH' }, 400)
+    }
+    linkTarget = row as LinkTarget
+  } else if (employeeNumber) {
+    const { data: row } = await admin
+      .from('employees')
+      .select('id, employee_number, full_name, user_id')
       .eq('employee_number', employeeNumber)
       .maybeSingle()
-    if (dupEmployee) return json({ error: 'EMPLOYEE_NUMBER_TAKEN' }, 409)
+    if (row) {
+      // السجل موجود ⇒ نربطه بدل رفض الطلب أو إنشاء نسخة مكرَّرة
+      if (row.user_id && row.user_id !== callerId) {
+        return json({ error: 'EMPLOYEE_ALREADY_LINKED' }, 409)
+      }
+      linkTarget = row as LinkTarget
+    }
   }
 
   // إنشاء مستخدم auth
@@ -249,40 +289,52 @@ async function createUser(
   // المستخدم يصير فارغاً في كل الواجهة، وتفشل الاستعلامات المرتبطة بالموظف.
   // (وكان ذلك يُسقط الجلسة كلياً قبل إصلاح sdkMaybe/sdkGuard.)
   //
-  // الربط الآن غير مشروط؛ الرقم الوظيفي يُولَّد إن لم يُزوَّد به:
-  //   · مسؤول قسم/مسؤول قاطع ⇒ كما هو أو MGR-<8 من المعرّف>
-  //   · بقية الأدوار        ⇒ EMP-<8 من المعرّف>
+  // الربط الآن غير مشروط، لكن مصدره يتغيّر (00377):
+  //   · سجل قائم (بـlink_employee_id أو برقم وظيفي موجود) ⇒ UPDATE للربط فقط
+  //   · لا سجل ⇒ رقم مولَّد: مسؤول قسم/قاطع ⇒ MGR-<8>، غيره ⇒ EMP-<8>
   // المُعرّف UUID فريد، فالبادئة + 8 أحرف تكفي عملياً، ونمنع التصادم بفحص
   // مسبق احترازي بدل الاعتماد على قيد UNIQUE لينفجر الطلب.
   {
-    let empNumber = employeeNumber
-    if (!empNumber) {
-      const prefix = isManager || isSectorManager ? 'MGR' : 'EMP'
-      empNumber = `${prefix}-${userId.replace(/-/g, '').slice(0, 8).toUpperCase()}`
-      // فحص تصادم احترازي — نطيل القصّ تدريجياً عند اللزوم
-      for (let len = 8; len < 32; len += 4) {
-        const { data: clash } = await admin
-          .from('employees')
-          .select('id')
-          .eq('employee_number', empNumber)
-          .maybeSingle()
-        if (!clash) break
-        empNumber = `${prefix}-${userId.replace(/-/g, '').slice(0, len + 4).toUpperCase()}`
+    if (linkTarget) {
+      // ①/② سجل قائم ⇒ UPDATE للربط فقط. لا نلمس الرقم ولا الاسم ولا القسم —
+      // بيانات الموارد البشرية هي المرجع، وشاشة المستخدمين تعرضها كما هي.
+      const { error: linkError } = await admin
+        .from('employees')
+        .update({ user_id: userId })
+        .eq('id', linkTarget.id)
+      if (linkError) {
+        await admin.auth.admin.deleteUser(userId)
+        return json({ error: 'EMPLOYEE_LINK_FAILED', detail: linkError.message }, 500)
       }
-    }
-    const { error: empError } = await admin.from('employees').insert({
-      user_id: userId,
-      employee_number: empNumber,
-      full_name: fullName,
-      department_id: departmentId,
-      job_title: jobTitle ?? (isManager ? 'مسؤول قسم' : null),
-    })
-    if (empError) {
-      // الربط إلزامي لكل الأدوار: حساب بلا صفّ موظف = حساب بلا اسم ولا
-      // بيانات وظيفية (عطل lvn@akram.iq). لا نُبقي حساباً نصف مُنشأ —
-      // تراجع نظيف بدل 207 بحساب معطوب يعمل بصرياً ويفشل وظيفياً.
-      await admin.auth.admin.deleteUser(userId)
-      return json({ error: 'EMPLOYEE_LINK_FAILED', detail: empError.message }, 500)
+    } else {
+      // ③ لا سجل ⇒ رقم مولَّد (حسابات إدارية/بوابات بلا سجل HR مسبق).
+      let empNumber = employeeNumber
+      if (!empNumber) {
+        const prefix = isManager || isSectorManager ? 'MGR' : 'EMP'
+        empNumber = `${prefix}-${userId.replace(/-/g, '').slice(0, 8).toUpperCase()}`
+        for (let len = 8; len < 32; len += 4) {
+          const { data: clash } = await admin
+            .from('employees')
+            .select('id')
+            .eq('employee_number', empNumber)
+            .maybeSingle()
+          if (!clash) break
+          empNumber = `${prefix}-${userId.replace(/-/g, '').slice(0, len + 4).toUpperCase()}`
+        }
+      }
+      const { error: empError } = await admin.from('employees').insert({
+        user_id: userId,
+        employee_number: empNumber,
+        full_name: fullName,
+        department_id: departmentId,
+        job_title: jobTitle ?? (isManager ? 'مسؤول قسم' : null),
+      })
+      if (empError) {
+        // الربط إلزامي لكل الأدوار: حساب بلا صفّ موظف = حساب بلا اسم ولا
+        // بيانات وظيفية (عطل lvn@akram.iq). لا نُبقي حساباً نصف مُنشأ.
+        await admin.auth.admin.deleteUser(userId)
+        return json({ error: 'EMPLOYEE_LINK_FAILED', detail: empError.message }, 500)
+      }
     }
   }
 

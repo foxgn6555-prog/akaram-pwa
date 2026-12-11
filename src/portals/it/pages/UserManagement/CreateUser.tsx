@@ -19,10 +19,29 @@ import { PARENT_AR } from '@features/contractors/format'
 import { Button } from '@components/ui'
 import { Icon } from '@components/ui/Icon/Icon'
 import { useParentSectors } from '@features/sectors'
+import { useHrEmployees } from '@features/hr'
+import { useUsers } from '@features/user-management'
 
 /** إنشاء مستخدم جديد: حساب auth + دور + ربط سجل موظف (اختياري) */
 export default function CreateUser() {
   const navigate = useNavigate()
+  // 00377: ربط بسجل موظف قائم — لا يُنشأ سجل مكرَّر ولا يُرفض الطلب
+  const { data: hrEmployees = [] } = useHrEmployees({ status: 'active' })
+  const [linkEmployeeId, setLinkEmployeeId] = useState('')
+  const [empSearch, setEmpSearch] = useState('')
+  // الموظفون المرتبطون بحساب = employee_id في list_platform_users (المصدر الموثوق)
+  const { data: platformUsers = [] } = useUsers(undefined, true)
+  const linkedEmployeeIds = new Set(
+    platformUsers.map((u) => u.employee_id).filter((v): v is string => !!v),
+  )
+  const linkable = hrEmployees.filter((e) => !linkedEmployeeIds.has(e.id))
+  const shownLinkable = linkable
+    .filter((e) => {
+      if (!empSearch.trim()) return true
+      const q = empSearch.trim()
+      return e.full_name.includes(q) || e.employee_number.includes(q)
+    })
+    .slice(0, 60)
   const create = useCreateUser()
   const { data: departments } = useDepartments()
   const { data: sectors } = useSectors()
@@ -109,6 +128,8 @@ export default function CreateUser() {
         full_name: data.full_name,
         role: data.role,
         employee_number: data.employee_number || undefined,
+        // 00377: الربط الصريح بسجل قائم يتقدّم على الرقم الوظيفي في الخادم
+        link_employee_id: linkEmployeeId || undefined,
         department_id: data.department_id || undefined,
         job_title: data.job_title || undefined,
         ...(data.role === 'department_manager'
@@ -441,13 +462,56 @@ export default function CreateUser() {
           <legend className="px-1 text-xs font-semibold text-slate-500">
             ربط سجل موظف (اختياري — موصى به)
           </legend>
+          {/* 00377: اختيار السجل القائم أولاً — يمنع الموظف المكرَّر ورقم MGR-المولَّد */}
+          <div className="mb-4 rounded-lg border border-brand-200 bg-brand-50/50 p-3">
+            <Field label="اربط بموظف موجود في الموارد البشرية" htmlFor="cu-link-emp">
+              <input
+                className={clsx(inputClass(false), 'mb-2')}
+                placeholder="ابحث بالاسم أو الرقم الوظيفي"
+                value={empSearch}
+                onChange={(e) => setEmpSearch(e.target.value)}
+                data-testid="cu-emp-search"
+              />
+              <select
+                id="cu-link-emp"
+                className={inputClass(false)}
+                value={linkEmployeeId}
+                onChange={(e) => {
+                  const v = e.target.value
+                  setLinkEmployeeId(v)
+                  // نملأ الرقم للعرض فقط؛ الخادم يتحقق من التطابق
+                  const pick = linkable.find((x) => x.id === v)
+                  setValue('employee_number', pick?.employee_number ?? '')
+                }}
+                data-testid="cu-link-emp"
+              >
+                <option value="">— بدون ربط (سأنشئ سجلاً جديداً) —</option>
+                {shownLinkable.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.full_name} — {e.employee_number}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <p className="mt-2 text-[11px] text-slate-600">
+              {linkable.length === 0
+                ? 'كل موظفي الموارد البشرية النشطين مرتبطون بحسابات بالفعل.'
+                : `${linkable.length} موظفاً بلا حساب — اختيار أحدهم يربط حسابه بسجله دون إنشاء نسخة ثانية.`}
+            </p>
+            {linkEmployeeId && (
+              <p className="mt-1 text-[11px] font-bold text-brand-700" data-testid="cu-link-chosen">
+                سيُربط الحساب بالسجل الموجود، ولن يُنشأ موظف جديد.
+              </p>
+            )}
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="الرقم الوظيفي" htmlFor="cu-empno" error={errors.employee_number?.message}>
               <input
                 id="cu-empno"
                 dir="ltr"
                 placeholder="EMP-014"
-                className={inputClass(!!errors.employee_number)}
+                readOnly={!!linkEmployeeId}
+                className={clsx(inputClass(!!errors.employee_number), linkEmployeeId && 'bg-slate-100')}
                 {...register('employee_number')}
               />
             </Field>
