@@ -773,6 +773,34 @@ export interface LeaveLedgerEntry {
   note: string | null
   created_at: string
 }
+/** فلتر المنح الجماعي — 20261211000300. كل الحقول اختيارية وتتجمّع بـAND. */
+export interface BulkGrantFilter {
+  year?: number | null
+  departmentId?: string | null
+  branchId?: string | null
+  jobTitleId?: string | null
+  shiftId?: string | null
+  employeeIds?: string[] | null
+  excludeIds?: string[] | null
+}
+/** صف معاينة قبل التنفيذ — يعرض الحالة الحالية والاسم ليتأكد المستخدم. */
+export interface BulkGrantRow {
+  employee_id: string
+  employee_number: string
+  full_name: string
+  department_name: string | null
+  shift_name: string | null
+  current_grant: number
+  has_grant: boolean
+}
+export interface BulkGrantResult {
+  year: number
+  mode: 'set' | 'add'
+  days: number
+  created: number
+  updated: number
+  total_days: number
+}
 export type LeaveScope = 'mine' | 'team' | 'all' | 'garage'   // 00208: garage = موظفو قسم الكراج
 export interface LeaveRequestRow {
   id: string

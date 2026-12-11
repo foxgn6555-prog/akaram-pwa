@@ -18,6 +18,7 @@ import { field, hhmm, isoDay, monthStart } from '../../components/hr-format'
 import { ExportButton } from '../../components/ExportButton'
 import { exportToExcel, leavesSpec } from '@features/hr/lib/hrExcel'
 import { AlertsTable, BalanceCard, LeaveRequestForm, LeaveRequestsTable } from '../../components/leaves/LeaveShared'
+import { BulkGrantPanel } from '../../components/leaves/BulkGrantPanel'
 import { LEAVE_STATUS_LABELS } from '../../components/leaves/leaveUtils'
 import { ExecPageHeader } from '@components/executive/ExecPageHeader'
 
@@ -101,17 +102,20 @@ function BalancesTab() {
   const [grantDays, setGrantDays] = useState('')
   const [adjDays, setAdjDays] = useState('')
   const [adjReason, setAdjReason] = useState('')
+  const [bulkOpen, setBulkOpen] = useState(false)
   const selected = employees.find((e) => e.id === employeeId)
   return (
     <div className="grid gap-3 lg:grid-cols-[18rem_1fr]" data-testid="lv-balances-tab">
       <aside className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
         <input className={field} placeholder="ابحث عن موظف" value={search} onChange={(e) => setSearch(e.target.value)} data-testid="bal-search" />
         <select className={field} value={selectedYear} onChange={(e) => setSelectedYear(Number(e.target.value))} data-testid="bal-year">{[year + 1, year, year - 1].map((y) => <option key={y} value={y}>{y}</option>)}</select>
+        <Button size="sm" variant={bulkOpen ? 'primary' : 'secondary'} className="w-full" onClick={() => setBulkOpen((v) => !v)} data-testid="bal-bulk-toggle">{bulkOpen ? 'إغلاق المنح الجماعي' : 'منح جماعي / تعديل جماعي'}</Button>
         <ul className="max-h-[28rem] divide-y divide-slate-100 overflow-y-auto text-sm">
           {shown.map((e) => <li key={e.id}><button type="button" className={clsx('w-full px-2 py-1.5 text-start hover:bg-slate-50', employeeId === e.id && 'bg-brand-50 font-bold text-brand-700')} onClick={() => { setEmployeeId(e.id); setGrantDays('') }} data-testid={`bal-emp-${e.employee_number}`}>{e.full_name}<span className="block text-[10px] text-slate-500">{e.employee_number}{e.biometric_pin ? '' : ' · بلا بصمة'}</span></button></li>)}
         </ul>
       </aside>
       <div className="space-y-3">
+        {bulkOpen && <BulkGrantPanel year={selectedYear} />}
         {!employeeId ? <EmptyState title="اختر موظفاً" hint="لعرض رصيده السنوي وتعديله" /> : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-black">{selected?.full_name} · {selectedYear}</h2>{selected && !selected.biometric_pin && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700">بلا رقم بصمة — لا يُحتسب حضوره</span>}</div>

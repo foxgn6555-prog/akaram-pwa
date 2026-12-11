@@ -4,7 +4,7 @@ import { hrKeys } from '@lib/query-keys/hr.keys'
 import { departmentsKeys } from '@lib/query-keys/departments.keys'
 import { hr, hrErrorMessage } from '@sdk/hr.sdk'
 import { useUiStore } from '@stores/ui.store'
-import type { AttendanceFilters, BehaviorPeriodKind, DeputyDeductionKind, CreateEmployeeInput, DocType, EmployeeDocument, HrHireRequestStatusFilter, HrPolicy, HrShift, ImportEmployeeRow, LeaveRequestInput, LeaveType, TerminationType } from '../types'
+import type { AttendanceFilters, BehaviorPeriodKind, DeputyDeductionKind, CreateEmployeeInput, DocType, EmployeeDocument, HrHireRequestStatusFilter, HrPolicy, HrShift, ImportEmployeeRow, LeaveRequestInput, LeaveType, TerminationType, BulkGrantFilter, BulkGrantResult } from '../types'
 
 function useToast() {
   const addToast = useUiStore((s) => s.addToast)
@@ -460,6 +460,27 @@ export function useAdjustBalance() {
   return useMutation({
     mutationFn: (v: { employeeId: string; year: number; days: number; reason: string }) => hr.adjustBalance(v.employeeId, v.year, v.days, v.reason),
     onSuccess: () => { invalidateLeaves(qc); t.ok('سُجّل التعديل على الرصيد') },
+    onError: t.err,
+  })
+}
+/** معاينة المنح الجماعي — لا تكتب شيئاً، تُظهر من سيتأثر قبل التأكيد */
+export function useBulkGrantPreview(filters: BulkGrantFilter, enabled = true) {
+  return useQuery({
+    queryKey: ['hr', 'bulk-grant-preview', filters],
+    queryFn: () => hr.bulkGrantPreview(filters),
+    enabled: enabled && (!!filters.departmentId || !!filters.branchId || !!filters.jobTitleId || !!filters.shiftId || !!filters.employeeIds?.length),
+    staleTime: 10_000,
+  })
+}
+export function useBulkGrant() {
+  const qc = useQueryClient(); const t = useToast()
+  return useMutation({
+    mutationFn: (v: BulkGrantFilter & { days: number; mode: 'set' | 'add'; note?: string | null }) => hr.bulkGrant(v),
+    onSuccess: (r: BulkGrantResult) => {
+      invalidateLeaves(qc)
+      void qc.invalidateQueries({ queryKey: ['hr', 'bulk-grant-preview'] })
+      t.ok(`تم المنح الجماعي: ${r.created} جديد · ${r.updated} محدّث · ${r.total_days} يوماً`)
+    },
     onError: t.err,
   })
 }
