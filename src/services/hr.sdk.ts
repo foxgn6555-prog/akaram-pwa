@@ -11,7 +11,7 @@ import type { OvertimeOverview, OvertimeDay, OvertimeRateRow, OvertimeHistoryRow
   FinanceNotice, HrDashboardStats, HrEmployeeFull, HrEmployeeRow, HrLeave, HrShift, MonthExport, OpsExportRow, PayrollSheetRow, PayrollReconcileRow,
   SalaryProfile, ShiftAssignment, TerminationType, HrDepartment, HrJobTitle, ImportEmployeeRow, ImportResult,
   HrPolicy, BehaviorEmployeeReport, BehaviorPeriodKind, BehaviorReport, BehaviorSeries, CreditTiers, DeductionRule, DeductionRuleSettings, DeductionTargetType, DeductionExemption, DeductionEmployeeRow, DeductionSimulation, DeductionSimulationV2, DeductionSimCase, DeductionAuditRow, LeaveType, LeaveBalance, LeaveLedgerEntry, LeaveRequestRow, LeaveRequestInput, LeaveScope, OpsLeavesSummary, OpsLeaveEmployee, HrAlert, LeavesDashboard, MyEmployee,
-  MonthExportStatus, EmployeeMonthDeduction, AttendanceGridRow, AttendanceConfirmation, RentedTaxOverview, RentedTaxAudit, RentedTaxPreviewRow, HrHireRequest, HrHireRequestStatusFilter } from '@features/hr/types'
+  MonthExportStatus, EmployeeMonthDeduction, AttendanceGridRow, AttendanceConfirmation, RentedTaxOverview, RentedTaxAudit, RentedTaxPreviewRow, HrHireRequest, HrHireRequestStatusFilter, BulkGrantFilter, BulkGrantRow, BulkGrantResult } from '@features/hr/types'
 
 export interface MissingPunchRegisterRow {
   employee_id: string; employee_number: string; full_name: string; work_date: string
@@ -550,6 +550,24 @@ export const hr = {
   },
   setGrant(employeeId: string, year: number, days: number, note?: string | null) {
     return sdkVoid(supabase.rpc('hr_balance_set_grant', { p_employee: employeeId, p_year: year, p_days: days, p_note: note || null } as never))
+  },
+  /** 20261211000300: منح/تعديل رصيد جماعي — قسم · قسم فرعي · مسمى · شفت · أفراد */
+  bulkGrantPreview(f: BulkGrantFilter) {
+    return rpc<BulkGrantRow[]>('hr_balance_bulk_preview', {
+      p_year: f.year ?? null, p_department: f.departmentId || null, p_branch: f.branchId || null,
+      p_job_title: f.jobTitleId || null, p_shift: f.shiftId || null,
+      p_employee_ids: f.employeeIds?.length ? f.employeeIds : null,
+      p_exclude_ids: f.excludeIds?.length ? f.excludeIds : null,
+    })
+  },
+  bulkGrant(f: BulkGrantFilter & { days: number; mode: 'set' | 'add'; note?: string | null }) {
+    return rpc<BulkGrantResult>('hr_balance_bulk_grant', {
+      p_days: f.days, p_year: f.year ?? null, p_department: f.departmentId || null,
+      p_branch: f.branchId || null, p_job_title: f.jobTitleId || null, p_shift: f.shiftId || null,
+      p_employee_ids: f.employeeIds?.length ? f.employeeIds : null,
+      p_exclude_ids: f.excludeIds?.length ? f.excludeIds : null,
+      p_mode: f.mode, p_note: f.note || null,
+    })
   },
   adjustBalance(employeeId: string, year: number, days: number, reason: string) {
     return rpc<string>('hr_balance_adjust', { p_employee: employeeId, p_year: year, p_days: days, p_reason: reason })

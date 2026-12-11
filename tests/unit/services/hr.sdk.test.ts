@@ -134,3 +134,40 @@ describe('hr.sdk — الاستيراد والهيكل التنظيمي (00143)'
     for (const c of ['HR_IMPORT_DEPT_UNKNOWN', 'HR_IMPORT_DUP_IN_FILE', 'HR_DEPT_CYCLE', 'HR_DEPT_HAS_EMPLOYEES', 'HR_DEPT_CODE_TAKEN']) expect(hrErrorMessage(new Error(c))).not.toBe(c)
   })
 })
+
+// 20261211000300: المنح الجماعي — عقد الحقول والتحويل بين الشاشة وRPC
+describe('hr.sdk — المنح الجماعي (20261211000300)', () => {
+  it('المعاينة تمرر الفلاتر الخمسة وتحوّل الفارغ إلى null', async () => {
+    await hr.bulkGrantPreview({ year: 2026, departmentId: 'd1' })
+    expect(h.rpc).toHaveBeenCalledWith('hr_balance_bulk_preview', {
+      p_year: 2026, p_department: 'd1', p_branch: null, p_job_title: null,
+      p_shift: null, p_employee_ids: null, p_exclude_ids: null,
+    })
+  })
+  it('المعاينة ترسل employeeIds و excludeIds عندما تُملأ', async () => {
+    await hr.bulkGrantPreview({ year: 2026, employeeIds: ['e1', 'e2'], excludeIds: ['e9'] })
+    expect(h.rpc).toHaveBeenLastCalledWith('hr_balance_bulk_preview', expect.objectContaining({
+      p_employee_ids: ['e1', 'e2'], p_exclude_ids: ['e9'],
+    }))
+  })
+  it('المعاينة تحوّل المصفوفات الفارغة إلى null (لا ترشيح بلا اختيار)', async () => {
+    await hr.bulkGrantPreview({ employeeIds: [], excludeIds: [] })
+    expect(h.rpc).toHaveBeenLastCalledWith('hr_balance_bulk_preview', expect.objectContaining({
+      p_employee_ids: null, p_exclude_ids: null,
+    }))
+  })
+  it('المنح يمرر المقدار والنمط لكل النطاقات', async () => {
+    await hr.bulkGrant({ days: 12, mode: 'set', jobTitleId: 'j1', shiftId: 's1', note: 'ملاحظة' })
+    expect(h.rpc).toHaveBeenLastCalledWith('hr_balance_bulk_grant', {
+      p_days: 12, p_year: null, p_department: null, p_branch: null,
+      p_job_title: 'j1', p_shift: 's1', p_employee_ids: null, p_exclude_ids: null,
+      p_mode: 'set', p_note: 'ملاحظة',
+    })
+  })
+  it('المنح بلا ملاحظة يرسل null لا نصاً فارغاً', async () => {
+    await hr.bulkGrant({ days: 3, mode: 'add', departmentId: 'd1' })
+    expect(h.rpc).toHaveBeenLastCalledWith('hr_balance_bulk_grant', expect.objectContaining({
+      p_note: null, p_mode: 'add', p_department: 'd1',
+    }))
+  })
+})
