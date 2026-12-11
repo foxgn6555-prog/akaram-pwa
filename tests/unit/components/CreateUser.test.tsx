@@ -17,12 +17,24 @@ vi.mock('@features/user-management', async (importOriginal) => {
   return {
     ...actual,
     useCreateUser: () => ({ mutateAsync: mockMutateAsync, isPending: false }),
+    // 00377: قائمة المستخدمين تُستعمل لاستبعاد الموظفين المرتبطين من المنتقي
+    useUsers: () => ({ data: [], isLoading: false }),
   }
 })
 
 vi.mock('@features/departments', () => ({
   useDepartments: () => ({
     data: [{ id: 'd1', name: 'تقنية المعلومات', code: 'IT', parent_id: null, is_active: true }],
+  }),
+}))
+
+// 00377: منتقي ربط الموظف القائم يحتاج قائمة موظفي HR (بلا QueryClient في هذا الاختبار)
+vi.mock('@features/hr', () => ({
+  useHrEmployees: () => ({
+    data: [
+      { id: 'e96', employee_number: '96', full_name: 'علي حسين عباس', job_title: null, phone: null, department_id: null, department_name: null, branch_id: null, branch_name: null, employment_status: 'active', contract_type: 'permanent', hire_date: '2026-01-01', terminated_at: null, biometric_pin: null, photo_path: null, shift_id: null, shift_name: null, salary_status: 'defined' },
+      { id: 'e94', employee_number: '94', full_name: 'كرار ثائر', job_title: null, phone: null, department_id: null, department_name: null, branch_id: null, branch_name: null, employment_status: 'active', contract_type: 'permanent', hire_date: '2026-01-01', terminated_at: null, biometric_pin: null, photo_path: null, shift_id: null, shift_name: null, salary_status: 'defined' },
+    ],
   }),
 }))
 

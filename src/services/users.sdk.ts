@@ -68,6 +68,12 @@ export interface CreateUserInput {
   full_name: string
   role: Role
   employee_number?: string
+  /**
+   * 00377: ربط الحساب بسجل موظف **قائم** في الموارد البشرية.
+   * بدونه: الرقم الوظيفي الموجود يرفض الإنشاء (EMPLOYEE_NUMBER_TAKEN)، والفراغ
+   * يولّد رقماً وهمياً MGR-xxxxxxxx وينشئ موظفاً مكرَّراً. هذا الحقل يلغي كلا المسارين.
+   */
+  link_employee_id?: string
   department_id?: string
   job_title?: string
   /** إسناد مسؤول القسم (فقط مع role = department_manager) */
@@ -212,6 +218,11 @@ const ERROR_MESSAGES: Record<string, string> = {
   USER_REQUIRED: 'المستخدم غير محدد',
   EMAIL_TAKEN: 'البريد الإلكتروني مستخدم مسبقاً',
   EMPLOYEE_NUMBER_TAKEN: 'الرقم الوظيفي مستخدم مسبقاً',
+  // 00377: ربط حساب بسجل موظف قائم
+  BAD_EMPLOYEE_ID: 'معرّف الموظف غير صالح',
+  EMPLOYEE_NOT_FOUND: 'لم يُعثر على سجل الموظف المختار — تأكد من الرقم الوظيفي',
+  EMPLOYEE_ALREADY_LINKED: 'هذا الموظف مرتبط بحساب آخر — افصل الربط أولاً',
+  EMPLOYEE_NUMBER_MISMATCH: 'الرقم الوظيفي المُدخل لا يطابق سجل الموظف المختار',
   EMPLOYEE_LINK_FAILED: 'فشل ربط سجل الموظف — أُجهض الإنشاء أو أُنجز جزئياً؛ أعد المحاولة',
   SELF_FORBIDDEN: 'لا يمكنك تنفيذ هذه العملية على حسابك — استخدم قنواتك الشخصية',
   FORBIDDEN: 'لا تملك صلاحية إدارة المستخدمين',
