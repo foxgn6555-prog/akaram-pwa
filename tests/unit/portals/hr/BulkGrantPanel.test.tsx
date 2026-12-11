@@ -56,7 +56,7 @@ describe('BulkGrantPanel — المنح الجماعي', () => {
     expect(screen.getByTestId('bulk-days')).toHaveValue(12)
     await user.selectOptions(screen.getByTestId('bulk-department'), 'd1')
     await waitFor(() => expect(mockPreview).toHaveBeenCalled())
-    expect(mockPreview.mock.calls[0][0]).toMatchObject({ year: 2026, departmentId: 'd1', employeeIds: null })
+    expect(mockPreview).toHaveBeenCalledWith(expect.objectContaining({ year: 2026, departmentId: 'd1', employeeIds: null }))
     expect(await screen.findByTestId('bulk-exclude-E-1')).toBeInTheDocument()
     expect(screen.getByTestId('bulk-apply')).toHaveTextContent('تطبيق على 2 موظفاً')
   })
@@ -99,7 +99,9 @@ describe('BulkGrantPanel — المنح الجماعي', () => {
     await screen.findByTestId('bulk-apply')
     await user.click(screen.getByTestId('bulk-apply'))
     await waitFor(() => expect(mockGrant).toHaveBeenCalled())
-    expect(mockGrant.mock.calls[0][0]).toMatchObject({ year: 2026, departmentId: 'd1', days: 12, mode: 'set' })
+    // فصل الحقول لتفادي noUncheckedIndexedAccess و toHaveBeenCalledWith الصارم
+    const grantArg = mockGrant.mock.calls.at(-1)?.[0]
+    expect(grantArg).toMatchObject({ year: 2026, departmentId: 'd1', days: 12, mode: 'set' })
   })
 
   it('نطاق الأفراد يتطلب اختيار موظف واحد على الأقل', async () => {
