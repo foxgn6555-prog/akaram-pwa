@@ -16,6 +16,8 @@ import {
   FileText,
   Loader2,
   MapPinOff,
+  RotateCcw,
+  Ban,
   TrendingUp,
 } from 'lucide-react'
 import { ExecPageHeader } from '@components/executive/ExecPageHeader'
@@ -38,6 +40,8 @@ import {
   useCoverageRollupRange,
   useCoverageTrend,
   useMapZones,
+  useOutOfScopePlaces,
+  useSetPlaceScope,
 } from '@features/map-planning/hooks/useMapPlanning'
 import {
   SCOPE_LABEL_AR,
@@ -188,6 +192,48 @@ export default function MapCoveragePage() {
 
   const { data: vehicles = [] } = useCoverageByVehicle(activeZoneId, day)
   const { data: trend = [] } = useCoverageTrend(activeZoneId, day, 14)
+
+  /**
+   * النطاق: إيقاف مكان لا نخدمه، وإرجاعه.
+   *
+   * الإيقاف لا يحذف: الصف يبقى والزيارات القديمة تبقى. يخرج من حساب التغطية
+   * ومن بناء زيارات جديدة فقط — فالنسبة تصبح صادقة بلا أزقة حكومية تُفسدها.
+   */
+  const scopeMutation = useSetPlaceScope()
+  const { data: stopped = [] } = useOutOfScopePlaces(activeZoneId)
+  const scopeBusy = scopeMutation.isPending
+  const [scopeError, setScopeError] = useState<string | null>(null)
+
+  const onStop = (r: PlaceCoverageRow) => {
+    if (!activeZoneId) return
+    setScopeError(null)
+    /*
+     * `confirm` مقصود: الإيقاف يغيّر محتوى تقرير رسمي. صفّ ينزلق بنقرة
+     * خاطئة يجب ألا يكون ممكناً بلا خطوة تأكيد.
+     */
+    const label = `${r.place_code}${r.place_name ? ` — ${r.place_name}` : ''}`
+    if (!window.confirm(`إيقاف ${label}؟\n\nسيختفي من تغطية الأزقة ولا يُحتسب «غير مزار». لا يُحذف شيء، ويمكن إرجاعه من «الموقوفة».`)) {
+      return
+    }
+    scopeMutation.mutate({
+      kind: r.place_kind,
+      id: r.place_id,
+      zoneId: activeZoneId,
+      stop: true,
+      reason: 'خارج نطاق الخدمة — أُوقف يدوياً',
+    })
+  }
+
+  const onRestore = (p: { place_kind: 'street' | 'alley'; place_id: string; place_code: string }) => {
+    if (!activeZoneId) return
+    setScopeError(null)
+    scopeMutation.mutate({
+      kind: p.place_kind,
+      id: p.place_id,
+      zoneId: activeZoneId,
+      stop: false,
+    })
+  }
 
   const grouped = useMemo(() => {
     const rows = places as PlaceCoverageRow[]
@@ -657,6 +703,7 @@ export default function MapCoveragePage() {
                 <th className="p-3">غير مؤكد</th>
                 <th className="p-3">أماكن</th>
                 <th className="p-3">مكوث</th>
+                <th className="p-3">النطاق</th>
               </tr>
             </thead>
             <tbody>
@@ -739,12 +786,62 @@ export default function MapCoveragePage() {
                   <td className="p-3 font-bold text-slate-700">
                     {formatDwell(r.total_dwell_seconds)}
                   </td>
+                  <td className="p-3">
+                    <button
+                      type="button"
+                      disabled={scopeBusy}
+                      onClick={() => onStop(r)}
+                      title={`إيقاف ${r.place_code} — يخرج من حساب التغطية ولا يُحتسب «غير مزار». قابل للإرجاع من زر «الموقوفة».`}
+                      className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2 py-1 text-[10px] font-black text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100 disabled:opacity-50"
+                    >
+                      <Ban size={11} />
+                      إيقاف
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </section>
+
+      {/* ── الأماكن الموقوفة — باب الرجوع ───────────────────────────────
+          بلا هذا القسم يصبح الإيقاف بلا رجعة من الواجهة: المكان يختفي من
+          كل جدول، فلا يبقى ما يُضغط عليه لإرجاعه. */}
+      {stopped.length > 0 && (
+        <section className="rounded-2xl border border-amber-200 bg-amber-50 p-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="flex items-center gap-1 text-[11px] font-black text-amber-900">
+              <Ban size={13} /> خارج نطاق الخدمة ({stopped.length})
+            </p>
+            <p className="text-[10px] font-bold text-amber-700">
+              لا تُحتسب في التغطية · لا تُنشأ لها زيارات جديدة · زياراتها القديمة محفوظة
+            </p>
+          </div>
+          {scopeError && (
+            <p className="mb-2 rounded-lg bg-rose-100 p-2 text-[10px] font-black text-rose-800">{scopeError}</p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {stopped.map((p) => (
+              <button
+                key={`${p.place_kind}-${p.place_id}`}
+                type="button"
+                disabled={scopeBusy}
+                onClick={() => onRestore(p)}
+                title={p.out_of_scope_reason ?? 'إرجاع إلى نطاق الخدمة'}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-2.5 py-1.5 text-[10px] font-black text-amber-900 ring-1 ring-amber-300 hover:bg-amber-100 disabled:opacity-50"
+              >
+                <RotateCcw size={11} />
+                {p.place_code}
+                <span className="font-bold text-amber-600">{p.place_name ?? '—'}</span>
+                <span className={p.place_kind === 'alley' ? 'text-violet-700' : 'text-sky-800'}>
+                  {p.place_kind === 'alley' ? 'زقاق' : 'شارع'}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {rollup && rollup.places_total === 0 && (
         <p className="rounded-xl bg-slate-100 p-3 text-center text-[11px] font-bold text-slate-600">
