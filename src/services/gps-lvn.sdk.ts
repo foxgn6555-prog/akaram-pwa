@@ -973,25 +973,58 @@ export const gpsLvn = {
  */
 export class LvnSyncError extends Error {
   readonly code: string
-  constructor(code: string, cause?: unknown) {
+  /** حالة HTTP إن وُجدت — تُميّز «جلسة ميتة» (401) عن «دور ناقص» (403). */
+  readonly status?: number
+  constructor(code: string, cause?: unknown, status?: number) {
     super(code)
     this.name = 'LvnSyncError'
     this.code = code
+    this.status = status
     if (cause !== undefined) (this as { cause?: unknown }).cause = cause
   }
 }
+/**
+ * 00377-I: تصنيف موحّد لأخطاء الدالة الخادمية.
+ *
+ * القياس (اختبار وحدة على هذا الملف) كشف ثلاث ثغرات:
+ *  ① رد البوابة 401 (`UNAUTHORIZED_NO_AUTH_HEADER`) جسمُه `{code,message}` بلا
+ *    `error` ⇒ كان يسقط إلى الرسالة العامة، فيظهر «Edge Function returned a
+ *    non-2xx status code» بدل «انتهت الجلسة».
+ *  ② الحالة (401/403) كانت تُفقد تماماً، فلا يمكن التمييز بين جلسة ميتة
+ *    ودور ناقص — والاثنان يحتاجان معالجة مختلفة.
+ *  ③ الخطأ الشبكي بلا حالة كان يظهر برسالته الإنجليزية الخام.
+ */
+const NETWORK_MESSAGE = /Failed to send a request|Failed to fetch|networkerror|load failed/i
 async function toLvnError(error: unknown): Promise<LvnSyncError> {
   if (error instanceof LvnSyncError) return error
   const context = (error as { context?: Response }).context
+  const status = typeof context?.status === 'number' ? context.status : undefined
+
+  /**
+   * 401 يعني دائماً جلسة غير صالحة — سواء ردّت البوابة (`UNAUTHORIZED_NO_AUTH_HEADER`،
+   * `INVALID_JWT`) أو ردّت الدالة (`INVALID_CALLER`). الرموز الخام تختلف في اللفظ
+   * وتتفق في المعنى والعلاج، فنوحّدها إلى رمز واحد له رسالة عربية واحدة.
+   */
+  if (status === 401) return new LvnSyncError('LVN_SESSION_INVALID', error, 401)
+
   if (context && typeof context.json === 'function') {
     try {
-      const body = (await context.json()) as { error?: string }
-      if (body?.error) return new LvnSyncError(String(body.error), error)
+      const body = (await context.json()) as { error?: string; code?: string; message?: string }
+      const code = body?.error ?? body?.code
+      if (code) return new LvnSyncError(String(code), error, status)
+      if (body?.message) return new LvnSyncError(String(body.message), error, status)
     } catch {
-      /* الجسم ليس JSON — نستخدم الرسالة العامة */
+      /* الجسم ليس JSON — نكمل بالحالة أو الرسالة */
     }
   }
-  return new LvnSyncError((error as { message?: string })?.message ?? 'LVN_SYNC_FAILED', error)
+
+  // 401 بلا جسم مفهوم: جلسة غير صالحة من البوابة — رمز صريح لا رسالة إنجليزية خام
+  if (status === 401) return new LvnSyncError('LVN_SESSION_INVALID', error, 401)
+  if (status === 403) return new LvnSyncError('GPS_SYNC_FORBIDDEN', error, 403)
+
+  const message = (error as { message?: string })?.message ?? ''
+  if (NETWORK_MESSAGE.test(message)) return new LvnSyncError('LVN_NETWORK', error, status)
+  return new LvnSyncError(message || 'LVN_SYNC_FAILED', error, status)
 }
 
 /* ─── 00342: أنواع مسار الانطلاقية ─── */

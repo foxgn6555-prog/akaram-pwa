@@ -258,8 +258,9 @@ describe('LVN GPS SDK', () => {
     await expect(gpsLvn.sync('test')).rejects.toMatchObject({ name: 'LvnSyncError', code: 'LVN_LOGIN_REJECTED', message: 'LVN_LOGIN_REJECTED' })
     h.invoke.mockResolvedValueOnce({ data: { ok: false, error: 'LVN_FULL_SYNC_REQUIRED' }, error: null })
     await expect(gpsLvn.sync('incremental')).rejects.toMatchObject({ code: 'LVN_FULL_SYNC_REQUIRED' })
+    /* 00377-I: الخطأ الشبكي صار رمزاً صريحاً بدل تسريب الرسالة الإنجليزية الخام */
     h.invoke.mockResolvedValueOnce({ data: null, error: { message: 'Failed to send a request to the Edge Function' } })
-    await expect(gpsLvn.sync('test')).rejects.toMatchObject({ code: 'Failed to send a request to the Edge Function' })
+    await expect(gpsLvn.sync('test')).rejects.toMatchObject({ code: 'LVN_NETWORK' })
   })
   it('00342: مسار الانطلاقية — الإعدادات والقراءة عبر RPC، و«سحب الآن» عبر الدالة الخادمية بالإجراء trip', async () => {
     h.rpc.mockResolvedValueOnce({ data: { stop_min_seconds: 120 }, error: null })
@@ -455,5 +456,63 @@ describe('LVN GPS SDK', () => {
         { done: 2, total: 2, inserted: 6 },
       ])
     })
+  })
+})
+
+/**
+ * 00377-I — تصنيف أخطاء المزامنة.
+ *
+ * سبب الوجود: قياس حيّ أظهر أن رد البوابة 401 جسمُه `{code,message}` بلا `error`،
+ * فكان يسقط إلى الرسالة العامة، وتُفقد الحالة (401/403) كلياً. النتيجة: المستخدم
+ * يرى «non-2xx» بلا سبب، ولا يمكن التمييز بين «جلسة ميتة» و«دور ناقص».
+ */
+describe('00377-I — تصنيف أخطاء المزامنة بالحالة والرمز', () => {
+  const httpError = (status: number, body: unknown) => ({
+    name: 'FunctionsHttpError',
+    message: 'Edge Function returned a non-2xx status code',
+    context: { status, json: async () => body },
+  })
+
+  it('401 من البوابة (جسم code/message) ⇒ LVN_SESSION_INVALID مع الحالة', async () => {
+    h.invoke.mockResolvedValueOnce({
+      data: null,
+      error: httpError(401, { code: 'UNAUTHORIZED_NO_AUTH_HEADER', message: 'Missing authorization header' }),
+    })
+    await expect(gpsLvn.sync('incremental')).rejects.toMatchObject({
+      name: 'LvnSyncError',
+      code: 'LVN_SESSION_INVALID',
+      status: 401,
+    })
+  })
+
+  it('403 بجسم error ⇒ GPS_SYNC_FORBIDDEN مع الحالة', async () => {
+    h.invoke.mockResolvedValueOnce({ data: null, error: httpError(403, { error: 'GPS_SYNC_FORBIDDEN' }) })
+    await expect(gpsLvn.sync('incremental')).rejects.toMatchObject({
+      code: 'GPS_SYNC_FORBIDDEN',
+      status: 403,
+    })
+  })
+
+  it('403 بلا جسم مفهوم ⇒ GPS_SYNC_FORBIDDEN لا رسالة non-2xx', async () => {
+    h.invoke.mockResolvedValueOnce({
+      data: null,
+      error: { name: 'FunctionsHttpError', message: 'Edge Function returned a non-2xx status code', context: { status: 403, json: async () => { throw new Error('not json') } } },
+    })
+    await expect(gpsLvn.sync('incremental')).rejects.toMatchObject({ code: 'GPS_SYNC_FORBIDDEN', status: 403 })
+  })
+
+  it('خطأ شبكي بلا حالة ⇒ LVN_NETWORK وstatus غير معرَّف', async () => {
+    h.invoke.mockResolvedValueOnce({ data: null, error: { message: 'Failed to fetch' } })
+    const error: { code: string; status?: number } = await gpsLvn
+      .sync('incremental')
+      .then(() => ({ code: '' }))
+      .catch((e: unknown) => e as { code: string; status?: number })
+    expect(error.code).toBe('LVN_NETWORK')
+    expect(error.status).toBeUndefined()
+  })
+
+  it('خطأ 500 بخاصية error يُحفظ رمزه الأصلي ولا يُستبدل', async () => {
+    h.invoke.mockResolvedValueOnce({ data: null, error: httpError(500, { error: 'LVN_HTTP_502' }) })
+    await expect(gpsLvn.sync('incremental')).rejects.toMatchObject({ code: 'LVN_HTTP_502', status: 500 })
   })
 })

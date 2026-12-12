@@ -1,4 +1,4 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient } from 'npm:@supabase/supabase-js@2'
 import { corsHeaders, handleCors } from '../_shared/cors.ts'
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '',
   SERVICE_ROLE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
@@ -579,7 +579,40 @@ Deno.serve(async (req: Request) => {
   if (cors) return cors
   if (req.method !== 'POST') return response({ error: 'METHOD_NOT_ALLOWED' }, 405)
   const user = await actor(req)
-  if (!user) return response({ error: 'GPS_SYNC_FORBIDDEN' }, 403)
+  if (!user) {
+    /**
+     * 00377-I: الرفض كان يقع **قبل** إنشاء صف gps_sync_runs (كان الإدراج أدناه)،
+     * فلا يُسجَّل أي فشل — وكانت الواجهة تُبرّر ابتلاع الخطأ بأن «سجل المزامنة
+     * المرئي يُبلّغ عن الأخطاء»، وهو غير صحيح في هذه الحالة بالذات: لا صف يُكتب.
+     * النتيجة: مستخدم بلا صلاحية يرى شاشة صامتة بلا أي أثر.
+     *
+     * نسجّل الآن الرفض كصف «failed»، فيظهر في سجل المزامنة مع سبب مفهوم.
+     * محاولة التسجيل محاطة بحماية: فشلها (مزوّد غير مهيّأ مثلاً) لا يغيّر الرد.
+     */
+    try {
+      const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+      const body = (await req.clone().json().catch(() => ({}))) as SyncBody
+      const { data: provider } = await admin
+        .from('gps_providers')
+        .select('id')
+        .eq('type', 'vendor_api')
+        .eq('base_url', BASE)
+        .maybeSingle()
+      if (provider) {
+        await admin.from('gps_sync_runs').insert({
+          provider_id: provider.id,
+          sync_type: body.action ?? 'incremental',
+          status: 'failed',
+          finished_at: new Date().toISOString(),
+          error_code: 'GPS_SYNC_FORBIDDEN',
+          error_message: token ? 'GPS_SYNC_FORBIDDEN' : 'GPS_SYNC_FORBIDDEN_NO_TOKEN',
+        })
+      }
+    } catch {
+      /* التسجيل مساعد تشخيصي — لا يُسقط الرد */
+    }
+    return response({ error: 'GPS_SYNC_FORBIDDEN' }, 403)
+  }
   let action: Action = 'incremental'
   try {
     const body = (await req.json().catch(() => ({}))) as SyncBody

@@ -169,27 +169,48 @@ const useInvalidate = () => {
 export function useGpsAutoSync(enabled = true) {
   const qc = useQueryClient(),
     running = useRef(false),
-    [lastAttempt, setLastAttempt] = useState<string | null>(null)
+    [lastAttempt, setLastAttempt] = useState<string | null>(null),
+    /**
+     * 00377-I: سبب التوقف. `null` = يعمل.
+     * كان المؤقت يقرع كل ثانية إلى الأبد حتى بعد رفض دائم (403)، فلا تتغيّر
+     * النتيجة أبداً في الجلسة نفسها. الآن نتوقف عند الرفض ونعود عند تغيّر الحالة.
+     */
+    [blocked, setBlocked] = useState<'forbidden' | 'session' | null>(null)
+  const syncCode = gpsKeys.all
   useEffect(() => {
-    if (!enabled) return
+    if (!enabled || blocked) return
     const execute = async () => {
       if (document.visibilityState !== 'visible' || running.current) return
       running.current = true
       try {
         await gpsLvn.sync('incremental')
-        await qc.invalidateQueries({ queryKey: gpsKeys.all })
+        await qc.invalidateQueries({ queryKey: syncCode })
         setLastAttempt(new Date().toISOString())
-      } catch {
-        // The visible sync log reports failures; avoid a toast every second.
+      } catch (error) {
+        // The visible sync log reports data failures; avoid a toast every second.
+        const status = (error as { status?: number }).status
+        const code = (error as { code?: string }).code
+        if (status === 403 || code === 'GPS_SYNC_FORBIDDEN') {
+          // دور ناقص: لا يتغيّر في هذه الجلسة ⇒ توقّف (والرسالة في لائحة GPS)
+          setBlocked('forbidden')
+        } else if (status === 401 || code === 'LVN_SESSION_INVALID') {
+          // جلسة ميتة: التوقف لا يفيد — حارس `useRevokedSessionWatch` سيطرد المستخدم
+          setBlocked('session')
+        }
+        // بقية الأخطاء (شبكة/مزوّد/قاعدة) مؤقتة: نكمل المحاولة
       } finally {
         running.current = false
       }
     }
-    // مزامنة أجهزة GPS كل ثانية (كانت 30 ثانية) — حارس running يمنع تراكب الطلبات.
-    const timer = window.setInterval(() => void execute(), 1_000)
+    /**
+     * كان `setInterval(1000)` مع عمل يستغرق ~٢ ثانية (قياس: متوسط ٢.٠٧ث لـ٨٠٢ تشغيلاً)،
+     * أي مؤقت أسرع من عمله فيقرع ويُرفض دائماً. صار ٥ ثوانٍ: أطول من العمل، وأقرب
+     * لتحديث شاشة GPS (GPS_SCREEN_REFRESH_MS = ٥ ثوانٍ) فلا يسبق الشاشة.
+     */
+    const timer = window.setInterval(() => void execute(), 5_000)
     return () => window.clearInterval(timer)
-  }, [enabled, qc])
-  return { lastAttempt }
+  }, [enabled, qc, blocked, syncCode])
+  return { lastAttempt, blocked }
 }
 export function useGpsAlertWorkflow() {
   const invalidate = useInvalidate(),

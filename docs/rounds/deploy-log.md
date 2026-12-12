@@ -107,3 +107,84 @@
 1. `enforce` يبقى `false` — أي تفعيل لاحق يمر بجولة مستقلة وموافقة صريحة.
 2. أول دخول بعد النشر: `staff-login` v14 يسجّل في `security_events` (تسجيل غير حاجب: أي فشل في السجل لا يمنع الدخول).
 3. `sensitive-role-approval` فشل محلي قائم سابقاً (غير مرتبط بهذه الجولة) — يحتاج جولة إصلاح مستقلة.
+
+## 2026-12-12 — 00377-H: `esm.sh` معطوب على المنصة ⇒ BOOT_ERROR 503
+
+**العَرَض:** المتصفح يعرض «blocked by CORS policy … preflight does not have HTTP ok status» عند إنشاء مستخدم.
+
+**التشخيص (بالدليل، لا بالحدس):** قياس حيّ عبر Edge Function مجسّ أرسلت `OPTIONS` إلى أربع دوال:
+
+| الدالة | استيراد | `OPTIONS` |
+|---|---|---|
+| `admin-users` | `https://esm.sh/...` | **503 BOOT_ERROR** |
+| `mailgun-send` | `https://esm.sh/...` | 200 |
+| `notification-push-dispatch` | `https://esm.sh/...` | 200 |
+| `staff-login` | `npm:@supabase/...` | 200 |
+
+ثم دالتان اختباريتان بمحتوى متطابق:
+
+- `import ... from 'npm:@supabase/supabase-js@2'` ⇒ **200 `npm-ok`**
+- `import ... from 'https://esm.sh/@supabase/supabase-js@2'` ⇒ **503 BOOT_ERROR**
+
+**السبب:** `esm.sh` لم يعد يُحمَّل على المنصة. فشل الاستيراد = فشل إقلاع = 503 قبل تشغيل أي كود، فلا تُعاد ترويسات CORS إطلاقاً (والبوابة تضيف `acao: *` بديلاً بلا `Allow-Methods`)، فيفسّر المتصفح ذلك كإخفاق preflight.
+
+**⚠️ خطأ في التشخيص الأول:** ظُنّ أن `/**` مفقودة من جسم الدالة المنشورة. غير صحيح — `get_edge_function` يعيد `body` **بلا أول حرفين**. المصدر في الريبو سليم.
+
+**الإصلاح:** `admin-users/index.ts` يستورد من `npm:` بدل `https://esm.sh/`. نُشرت النسخة ٣٢ واختُبرت حياً: `OPTIONS` ⇒ **200** · `acao: https://jazirat-alakarim.com` · `ok`.
+
+**⚠️ تصحيح ٢ (مهم):** العطل **لا يخصّ `esm.sh` كله**، بل **الاستيراد غير المثبَّت (`@2`)** عبر `esm.sh`. القياس:
+
+| الحالة | النتيجة |
+|---|---|
+| `https://esm.sh/@supabase/supabase-js@2` (غير مثبّت) | **503 BOOT_ERROR** |
+| `https://esm.sh/@supabase/supabase-js@2.114.0` (مثبَّت) | **503 BOOT_ERROR** |
+| `https://esm.sh/lodash-es@4.17.21` (مثبَّت، حزمة أخرى) | **503 BOOT_ERROR** |
+| `npm:@supabase/supabase-js@2` | **200** |
+
+⇒ **`esm.sh` كله محجوب على المنصة، مثبَّتاً كان أو غير مثبَّت** — لا علاقة للإصدار.
+
+**فحص حيّ لكل الدوال (١٧ دالة، `OPTIONS`) — كلها `OK` عدا** الجداول:
+
+| OK | ليس OK |
+|---|---|
+| `admin-users`, `biometric-bridge`, `biometric-pull`, `complaint-generate-report`, `gps-warehouse`, `lvn-gps-sync`, `mailgun-send`, `notification-push-dispatch`, `staff-login`, `login-support`, `webhooks`, `complaint-permanent-delete` | `t-pinned` = 503 (اختبار مثبَّت على esm.sh) |
+
+**كيف تعمل ١١ دالة على `esm.sh` وواحدة تفشل؟** التفسير الوحيد المتسق مع القياس: الاستيراد يُحلّ **لحظة بناء الحزمة (deploy)** لا لحظة التشغيل، والحزمة تُخزَّن. الدوال الحيّة تحمل نسخة مبنية قديماً (قبل حجب `esm.sh`)، والدوال المنشورة **الآن** تفشل. ⇒ **الخطر ليس عشوائياً: أي إعادة نشر لأي دالة على `esm.sh` ستُسقطها بـ503.**
+
+## 2026-12-12 — 00377-I: مزامنة GPS — تصحيح قياس، وتسجيل الرفض، والتوقف عند الفشل الدائم
+
+**الشكوى:** أخطاء `403` متكررة على `lvn-gps-sync` + `401` على RPC + `403` على logout.
+
+### ما ثبت بالقياس (وما نُقض)
+
+| الادعاء | الحكم | الدليل |
+|---|---|---|
+| المؤقت يُطلق طلباً كل ثانية | **خطأ** | ٨٠٢ تشغيلاً/ساعتين = ~١٤/دقيقة. متوسط المدة ٢.٠٧ث، و٠ من ١٣٣ متداخلة (حارس `running` يعمل). الفجوة الفعلية ٤.٣٤ث |
+| الخطأ يُبتلع بلا أثر | **صحيح، وأسوأ** | الرفض (سطر ٥٨٢) يسبق إدراج `gps_sync_runs` (سطر ٦٣٢) ⇒ **لا صف يُكتب**، فتعليق الكود «السجل المرئي يُبلّغ» غير صحيح |
+| `GPS_SYNC_FORBIDDEN` مترجم للمستخدم | **خطأ** | غير موجود في `lvn-errors.ts` إطلاقاً ⇒ «خطأ غير مصنّف» |
+| 401 يُعطي رسالة مفهومة | **خطأ** | جسم البوابة `{code,message}` بلا `error` ⇒ يسقط إلى «non-2xx status code» |
+| سبب تكرار 401 على RPC | **صحيح** | `sectors_tree`/`shift_options` ممنوحة لـ`authenticated` فقط (`anon_ok=false`) ⇒ أي طلب بلا رمز صالح = 401 |
+
+**سبب تكرار 403 عند المستخدم:** حسابه يحمل `ops_room` (فحص `user_roles`)، فالرفض ليس نقص دور بل رمز ميت في تلك اللحظة — ولهذا ظهرت 401 على RPC في نفس الطلب.
+
+### الإصلاحات
+
+| # | الملف | التغيير |
+|---|---|---|
+| ١ | `src/services/gps-lvn.sdk.ts` | `LvnSyncError.status` + تصنيف: 401⇒`LVN_SESSION_INVALID`، 403⇒`GPS_SYNC_FORBIDDEN`، شبكة⇒`LVN_NETWORK`، ويُقرأ `body.code` لا `body.error` وحده |
+| ٢ | `src/features/gps-lvn/lvn-errors.ts` | إضافة `GPS_SYNC_FORBIDDEN` · `GPS_SYNC_FORBIDDEN_NO_TOKEN` · `LVN_SESSION_INVALID` · `LVN_NETWORK` برسائل عربية |
+| ٣ | `src/features/gps-lvn/hooks.ts` | `setInterval` ١٠٠٠ ⇒ ٥٠٠٠ (أطول من أقصى مدة مقيسة ٤.٨٩ث، ويساوي `GPS_SCREEN_REFRESH_MS`) + `blocked` يتوقف عند 403/401 بدل محاولة أبدية |
+| ٤ | `supabase/functions/lvn-gps-sync/index.ts` | عند الرفض: إدراج صف `failed` بـ`error_code='GPS_SYNC_FORBIDDEN'` — فصار السجل المرئي يُبلّغ فعلاً. محاط بـ`try/catch` فلا يُسقط الرد |
+
+**نُشرت الدالة — النسخة ٢٨**، ومعه تحويل الاستيراد إلى `npm:` (قاعدة 00377-H).
+**تحقق حيّ:** `OPTIONS` ⇒ **200** · `acao: https://jazirat-alakarim.com` · لا `BOOT_ERROR`.
+
+### اختبارات
+- `gps-lvn.sdk.test.ts` **٢٧/٢٧** (٥ جديدة: 401/403/403 بلا جسم/شبكة/500)
+- `auto-sync.test.tsx` **٥/٥** (جديد: التوقف عند 403، عند 401، الاستمرار عند الشبكة، دورة ٥ ثوانٍ، `enabled=false`)
+- عقد الأمان `lvn-gps-contract.test.ts` **١٨/١٨** — حُدِّث بالسبب المقيس بدل تثبيت `1_000`
+- الاختبار الكامل: **٤٩٨١ ناجح · ٠ فشل** · `tsc` نظيف · `eslint --max-warnings 0` صفر
+
+### ما لم يُصلح (بوعي)
+- **حارس `blocked` لا يُصفَّر تلقائياً.** إن أُسند الدور لاحقاً أثناء فتح الصفحة، تعود المزامنة بإعادة التحميل فقط. تصفيره تلقائياً يحتاج إشارة من الخادم لم تُبنَ بعد.
+- **الدوال الأخرى ما زالت على `esm.sh`** — تعمل الآن لكن أي إعادة نشر لها يسقطها (00377-H).
