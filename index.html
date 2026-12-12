@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- التكبير اليدوي متاح (إمكانية الوصول): حجبه كان يمنع المستخدم من قراءة النصوص الصغيرة
+         على الهاتف بلا أي مقابل — التصميم متجاوب، والتكبير التلقائي عند الكتابة عولج في globals.css -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- لون شريط الحالة: **نقطة البداية فقط**. كل شاشة تضبط لونها بنفسها عبر
+         src/lib/ui/status-bar.ts (بوابة = #005f8d · دخول = #041936 · مواطن = #005f8d
+         · عام = #005f8d). القيمة هنا تُغطّي لحظة التحميل الأولى قبل تركيب React. -->
+    <meta name="theme-color" content="#f5f8fa" />
+    <meta name="description" content="جزيرة الأكارم — النظام الإلكتروني لإدارة شركة البلدية" />
+
+    <!-- ═══ CSP أساسية (تُكمَّل بمطابقة headers على الاستضافة — انظر docs/login-security.md) ═══ -->
+    <meta http-equiv="Content-Security-Policy"
+          content="default-src 'self';
+                   script-src 'self' 'sha256-yz4skhV7FLqI5qoSEPgdprhmA0gD4z42Q0bFeAsbjPc=';
+                   worker-src 'self' blob:;
+                   style-src 'self' 'unsafe-inline';
+                   img-src 'self' data: blob: https://*.supabase.co https://*.tile.openstreetmap.org https://server.arcgisonline.com;
+                   font-src 'self' data:;
+                   connect-src 'self' http://localhost:54321 ws://localhost:54321 https://*.supabase.co wss://*.supabase.co https://*.deno.net https://*.deno.dev https://*.workers.dev;
+                   base-uri 'self';
+                   form-action 'self'" />
+
+    <!-- حماية النقر المزيف فعلياً (frame-ancestors لا يعمل في meta) -->
+    <script>
+      if (window.top !== window.self) {
+        window.top.location = window.self.location
+      }
+    </script>
+
+    <link rel="icon" href="/icons/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <!-- 00349 B: iOS — يفتح بشاشة كاملة بعد «إضافة إلى الشاشة الرئيسية» -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <!-- شريط حالة iOS — **لا** نضع apple-mobile-web-app-status-bar-style إطلاقاً.
+         منذ iOS 26.1 لم يعد `black-translucent` يرسم شريطاً شفافاً: النظام يرسم فوق
+         أعلى الصفحة تدرّجاً/ضباباً (scrim) **لا يُلغى بأي CSS**، ورد Apple في
+         WebKit 317153 هو حذف الوسم، فيأخذ الشريط لون الصفحة (`theme-color`) ويبدأ
+         المحتوى تحته ⇒ env(safe-area-inset-top) تصبح 0 على iOS.
+         تأكيد بالقياس على جهاز المستخدم: أعلى شاشة الدخول ظهر rgb(117,130,146)
+         فوق الكحلي الذي كنا نرسمه (#041936) — أي أن الضباب كان يغطّي طبقتنا.
+         بديل أندرويد لما كان يفترضه الوسم: src/lib/ui/status-bar.ts (لون لكل شاشة).
+
+         ⚠️ iOS يقرأ هذا عند **التثبيت**: الحذف لا يظهر على جهاز مثبَّت سابقاً إلا بعد
+         إزالة التطبيق من الشاشة الرئيسية وإضافة الصفحة من جديد. -->
+    <meta name="apple-mobile-web-app-title" content="الأكارم" />
+    <!-- iOS: شاشات البدء — بدل الوميض الأبيض عند فتح التطبيق المثبَّت.
+         لون واحد من هوية الشركة (#005f8d) بنفس خلفية المانيفست، فلا تبدو الشاشة «عالقة».
+         المقاسات بالبكسل الفيزيائي (portrait) مع media queries للمطابقة الدقيقة. -->
+    <link rel="apple-touch-startup-image" href="/splash/iphone-14-pro-max.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)" />
+    <link rel="apple-touch-startup-image" href="/splash/iphone-14-pro.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)" />
+    <link rel="apple-touch-startup-image" href="/splash/iphone-12-13-pro-max.png" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3)" />
+    <link rel="apple-touch-startup-image" href="/splash/iphone-12-13-14.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)" />
+    <link rel="apple-touch-startup-image" href="/splash/iphone-xs-max-11pro-max.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3)" />
+    <link rel="apple-touch-startup-image" href="/splash/iphone-xr-11.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)" />
+    <link rel="apple-touch-startup-image" href="/splash/iphone-x-xs-11pro.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)" />
+    <link rel="apple-touch-startup-image" href="/splash/iphone-se-8.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)" />
+    <title>جزيرة الأكارم — تسجيل الدخول</title>
+    <script type="module" crossorigin src="/assets/index--c5pXl1v.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/monitoring-KHe7e1sL.js">
+    <link rel="modulepreload" crossorigin href="/assets/query-CbseLqlh.js">
+    <link rel="modulepreload" crossorigin href="/assets/react-core-D_oZ3GmO.js">
+    <link rel="modulepreload" crossorigin href="/assets/supabase-rGanuP7S.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-DiQNm48p.js">
+    <link rel="modulepreload" crossorigin href="/assets/i18n-CZILbiLG.js">
+    <link rel="modulepreload" crossorigin href="/assets/icons-Cvzd2WCw.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-BMe3xzAo.css">
+  <link rel="manifest" href="/manifest.webmanifest"></head>
+  <body>
+    <div id="root"></div>
+    <!-- ٣-هـ: حارس الإقلاع — ملف مستقل (لا inline) كي يعمل حتى لو فشل تحميل الحزمة نفسها -->
+    <script src="/boot-watchdog.js"></script>
+  </body>
+</html>

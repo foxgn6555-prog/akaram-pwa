@@ -1,0 +1,2 @@
+const s=["created","updated","db","sector","category","shift","drivers"],e={created:"الأحدث إضافة",updated:"آخر تعديل",db:"رقم DB",sector:"القاطع",category:"نوع الآلية",shift:"الشفت",drivers:"عدد السائقين"},t=["assigned","unassigned","multi"],a={assigned:"مُسنَد إلى آلية",unassigned:"بلا آلية (متاح)",multi:"على أكثر من آلية"},c=["name","number","sector","shift","vehicles"],A={name:"اسم السائق",number:"رقم الموظف",sector:"القاطع",shift:"الشفت",vehicles:"عدد الآليات"};export{s as G,e as a,a as b,t as c,c as d,A as e};
+//# sourceMappingURL=types-B0QCo5hr.js.map
