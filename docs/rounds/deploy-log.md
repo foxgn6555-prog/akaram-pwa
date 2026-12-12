@@ -132,4 +132,21 @@
 
 **الإصلاح:** `admin-users/index.ts` يستورد من `npm:` بدل `https://esm.sh/`. نُشرت النسخة ٣٢ واختُبرت حياً: `OPTIONS` ⇒ **200** · `acao: https://jazirat-alakarim.com` · `ok`.
 
-**درس باقٍ:** الدوال الأخرى ما زالت على `esm.sh` وتعمل **الآن**، لكنها معرّضة لنفس العطل. تُهاجَر تدريجياً عند أي لمسة.
+**⚠️ تصحيح ٢ (مهم):** العطل **لا يخصّ `esm.sh` كله**، بل **الاستيراد غير المثبَّت (`@2`)** عبر `esm.sh`. القياس:
+
+| الحالة | النتيجة |
+|---|---|
+| `https://esm.sh/@supabase/supabase-js@2` (غير مثبّت) | **503 BOOT_ERROR** |
+| `https://esm.sh/@supabase/supabase-js@2.114.0` (مثبَّت) | **503 BOOT_ERROR** |
+| `https://esm.sh/lodash-es@4.17.21` (مثبَّت، حزمة أخرى) | **503 BOOT_ERROR** |
+| `npm:@supabase/supabase-js@2` | **200** |
+
+⇒ **`esm.sh` كله محجوب على المنصة، مثبَّتاً كان أو غير مثبَّت** — لا علاقة للإصدار.
+
+**فحص حيّ لكل الدوال (١٧ دالة، `OPTIONS`) — كلها `OK` عدا** الجداول:
+
+| OK | ليس OK |
+|---|---|
+| `admin-users`, `biometric-bridge`, `biometric-pull`, `complaint-generate-report`, `gps-warehouse`, `lvn-gps-sync`, `mailgun-send`, `notification-push-dispatch`, `staff-login`, `login-support`, `webhooks`, `complaint-permanent-delete` | `t-pinned` = 503 (اختبار مثبَّت على esm.sh) |
+
+**كيف تعمل ١١ دالة على `esm.sh` وواحدة تفشل؟** التفسير الوحيد المتسق مع القياس: الاستيراد يُحلّ **لحظة بناء الحزمة (deploy)** لا لحظة التشغيل، والحزمة تُخزَّن. الدوال الحيّة تحمل نسخة مبنية قديماً (قبل حجب `esm.sh`)، والدوال المنشورة **الآن** تفشل. ⇒ **الخطر ليس عشوائياً: أي إعادة نشر لأي دالة على `esm.sh` ستُسقطها بـ503.**
