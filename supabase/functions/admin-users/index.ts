@@ -11,7 +11,7 @@
  *  3) service_role مستخدم داخل الدالة فقط — لا يلمسه العميل أبداً
  *  4) تدقيق: كل عملية تُسجَّل في audit_logs
  */
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient } from 'npm:@supabase/supabase-js@2'
 import { corsHeaders, handleCors } from '../_shared/cors.ts'
 
 /* mirror لـ ASSIGNABLE_ROLES في src/features/user-management/types.ts */

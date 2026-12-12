@@ -107,3 +107,29 @@
 1. `enforce` يبقى `false` — أي تفعيل لاحق يمر بجولة مستقلة وموافقة صريحة.
 2. أول دخول بعد النشر: `staff-login` v14 يسجّل في `security_events` (تسجيل غير حاجب: أي فشل في السجل لا يمنع الدخول).
 3. `sensitive-role-approval` فشل محلي قائم سابقاً (غير مرتبط بهذه الجولة) — يحتاج جولة إصلاح مستقلة.
+
+## 2026-12-12 — 00377-H: `esm.sh` معطوب على المنصة ⇒ BOOT_ERROR 503
+
+**العَرَض:** المتصفح يعرض «blocked by CORS policy … preflight does not have HTTP ok status» عند إنشاء مستخدم.
+
+**التشخيص (بالدليل، لا بالحدس):** قياس حيّ عبر Edge Function مجسّ أرسلت `OPTIONS` إلى أربع دوال:
+
+| الدالة | استيراد | `OPTIONS` |
+|---|---|---|
+| `admin-users` | `https://esm.sh/...` | **503 BOOT_ERROR** |
+| `mailgun-send` | `https://esm.sh/...` | 200 |
+| `notification-push-dispatch` | `https://esm.sh/...` | 200 |
+| `staff-login` | `npm:@supabase/...` | 200 |
+
+ثم دالتان اختباريتان بمحتوى متطابق:
+
+- `import ... from 'npm:@supabase/supabase-js@2'` ⇒ **200 `npm-ok`**
+- `import ... from 'https://esm.sh/@supabase/supabase-js@2'` ⇒ **503 BOOT_ERROR**
+
+**السبب:** `esm.sh` لم يعد يُحمَّل على المنصة. فشل الاستيراد = فشل إقلاع = 503 قبل تشغيل أي كود، فلا تُعاد ترويسات CORS إطلاقاً (والبوابة تضيف `acao: *` بديلاً بلا `Allow-Methods`)، فيفسّر المتصفح ذلك كإخفاق preflight.
+
+**⚠️ خطأ في التشخيص الأول:** ظُنّ أن `/**` مفقودة من جسم الدالة المنشورة. غير صحيح — `get_edge_function` يعيد `body` **بلا أول حرفين**. المصدر في الريبو سليم.
+
+**الإصلاح:** `admin-users/index.ts` يستورد من `npm:` بدل `https://esm.sh/`. نُشرت النسخة ٣٢ واختُبرت حياً: `OPTIONS` ⇒ **200** · `acao: https://jazirat-alakarim.com` · `ok`.
+
+**درس باقٍ:** الدوال الأخرى ما زالت على `esm.sh` وتعمل **الآن**، لكنها معرّضة لنفس العطل. تُهاجَر تدريجياً عند أي لمسة.
