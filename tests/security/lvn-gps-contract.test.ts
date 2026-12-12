@@ -53,8 +53,21 @@ describe('عقد أمان LVN GPS', () => {
   })
   it('يستورد مناطق LVN ويدعم التحديث التلقائي وCron الموثوق', () => {
     expect(hooks).toContain("gpsLvn.sync('incremental')")
-    // دورة المزامنة كل ثانية — حارس running يمنع تراكب الطلبات.
-    expect(hooks).toContain('1_000')   // (00386-أ: أُزيل شرط 30_000 — كان يخص خطافات بقع التوقف القديمة فقط)
+    /**
+     * 00377-I: الدورة صارت ٥ ثوانٍ بدل ثانية، بالقياس لا بالرأي.
+     *
+     * سبب التغيير (قياس على gps_sync_runs، ٨٠٢ تشغيلاً في ساعتين):
+     *   متوسط مدة المزامنة ٢.٠٧ث (p50 ١.٨٦ · أقصى ٤.٨٩) مقابل مؤقت ١ث،
+     *   فكان المؤقت يقرع أسرع من عمله فيُرفض بحارس running دائماً — عملياً
+     *   دورة ٤.٣ث مع ٣ قرعات ضائعة من كل ٤.
+     * ٥ ثوانٍ = أطول من أقصى مدة مقيسة، ومساوية لدورة تحديث شاشة GPS
+     * (GPS_SCREEN_REFRESH_MS = 5_000) فلا تسبق المزامنة شاشتها.
+     * (00386-أ أزال شرط 30_000 الذي كان يخص خطافات بقع التوقف القديمة.)
+     */
+    expect(hooks).toContain('setInterval(() => void execute(), 5_000)')
+    // وحارس التوقف عند رفض دائم — لا محاولة أبدية برمز لا يتغيّر
+    expect(hooks).toContain("setBlocked('forbidden')")
+    expect(hooks).toContain("setBlocked('session')")
     expect(edge).toContain("request('/add_report_data'")
     expect(edge).toContain("from('gps_geofences')")
     expect(edge).toContain('token === SERVICE_ROLE')
