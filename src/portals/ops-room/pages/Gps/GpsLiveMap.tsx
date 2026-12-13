@@ -141,19 +141,21 @@ export const GPS_CSS = `
 .akaram-map-dark .gps-arrow__halo { opacity: .45; filter: blur(4px); }
 @keyframes gps-pulse { 0% { transform: scale(.7); opacity: .55; } 100% { transform: scale(1.9); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .gps-arrow--moving .gps-arrow__halo { animation: none; } }
-/* 00419 — نافذة الآلية: بنية واضحة وإطار. كل القواعد مقيّدة بـ.gps-veh-card
-   فلا تمسّ نوافذ الزونات/المعالم ولا أي خريطة أخرى في المنصة. */
+/* 00419/00420 — نافذة الآلية. كل القواعد مقيّدة بـ.gps-veh-card
+   فلا تمسّ نوافذ الزونات/المعالم ولا أي خريطة أخرى في المنصة.
+   00420: ضُبط الحجم ليكون «ناعماً» كواجهة المزوّد (كانت 244px وكبيرة على الجوال):
+   عرض 212px، حشوة أقل، خطوط أصغر بدرجة، ومسافات متقاربة. */
 .gps-veh-popup .leaflet-popup-content-wrapper {
-  border-radius: 14px;
-  box-shadow: 0 10px 30px rgba(2,6,23,.22), 0 1px 0 rgba(255,255,255,.7) inset;
+  border-radius: 12px;
+  box-shadow: 0 6px 20px rgba(2,6,23,.18), 0 1px 0 rgba(255,255,255,.7) inset;
   border: 1px solid rgba(148,163,184,.45);
   padding: 0;
 }
 .gps-veh-popup .leaflet-popup-content {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.45;
-  width: 244px !important;
+  font-size: 12px;
+  line-height: 1.4;
+  width: 212px !important;
 }
 .gps-veh-popup .leaflet-popup-tip { box-shadow: none; }
 .akaram-map-dark .gps-veh-popup .leaflet-popup-content-wrapper {
@@ -167,24 +169,24 @@ export const GPS_CSS = `
 .akaram-map-dark .gps-veh-card__plate { color: #94a3b8; }
 .akaram-map-dark .gps-veh-card__cta { background: #164e63; color: #e0f2fe; }
 
-.gps-veh-card { padding: 11px 12px 10px; direction: rtl; }
-.gps-veh-card__title { margin: 0; font-size: 13px; font-weight: 900; color: #0f172a; line-height: 1.35; }
-.gps-veh-card__plate { margin: 2px 0 0; font-size: 11.5px; font-weight: 800; color: #64748b; letter-spacing: .3px; }
+.gps-veh-card { padding: 9px 10px 8px; direction: rtl; }
+.gps-veh-card__title { margin: 0; font-size: 12px; font-weight: 900; color: #0f172a; line-height: 1.3; }
+.gps-veh-card__plate { margin: 1px 0 0; font-size: 10.5px; font-weight: 800; color: #64748b; letter-spacing: .3px; }
 .gps-veh-card__state {
-  display: flex; align-items: center; gap: 6px;
-  margin-top: 8px; border-radius: 9px; padding: 6px 9px;
-  font-size: 12px; font-weight: 900;
+  display: flex; align-items: center; gap: 5px;
+  margin-top: 7px; border-radius: 8px; padding: 5px 8px;
+  font-size: 11.5px; font-weight: 900;
 }
-.gps-veh-card__dot { width: 7px; height: 7px; border-radius: 9999px; background: currentColor; flex: none; }
+.gps-veh-card__dot { width: 6px; height: 6px; border-radius: 9999px; background: currentColor; flex: none; }
 .gps-veh-card__rows {
-  margin-top: 8px; padding-top: 4px;
+  margin-top: 6px; padding-top: 2px;
   border-top: 1px solid #e2e8f0;
 }
 .gps-veh-card__cta {
   display: flex; align-items: center; justify-content: space-between;
-  margin-top: 9px; border-radius: 9px;
+  margin-top: 8px; border-radius: 8px;
   background: #0e7490; color: #fff;
-  padding: 7px 10px; font-size: 11.5px; font-weight: 900;
+  padding: 6px 9px; font-size: 11px; font-weight: 900;
   text-decoration: none;
 }
 .gps-veh-card__cta:hover { background: #155e75; }
@@ -383,7 +385,7 @@ export default function GpsLiveMap({
                 )
               })()}
             >
-              <Popup className="gps-veh-popup" maxWidth={260} minWidth={244}>
+              <Popup className="gps-veh-popup" maxWidth={232} minWidth={212}>
                 <GpsVehiclePopupBody
                   row={row}
                   vehicleHref={row.garage_vehicle_id ? `/ops-room/vehicles-database/${row.garage_vehicle_id}` : null}

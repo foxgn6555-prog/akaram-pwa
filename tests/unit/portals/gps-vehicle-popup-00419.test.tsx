@@ -20,6 +20,7 @@ import {
   STALE_MINUTES,
 } from '@portals/ops-room/pages/Gps/GpsVehiclePopupBody'
 import { isStaleFix, STALE_ICON_MINUTES } from '@portals/ops-room/pages/Gps/GpsLiveMap'
+import { isRealMovement, MOVE_THRESHOLD_KPH } from '@portals/ops-room/pages/Gps/gpsMovement'
 import type { GpsLiveDevice } from '@sdk/gps-lvn.sdk'
 
 const NOW = new Date('2026-12-13T17:00:00Z')
@@ -103,6 +104,51 @@ describe('00419 · حساب الحالة اللحظية', () => {
     expect(STALE_MINUTES).toBe(10)
     expect(vehicleLiveState(row({ fix_time: ago(9) }), NOW).kind).not.toBe('stale')
     expect(vehicleLiveState(row({ fix_time: ago(11) }), NOW).kind).toBe('stale')
+  })
+})
+
+describe('00420 · عتبة الحركة الحقيقية (إصلاح DB-110)', () => {
+  // العطل: نبضة اهتزاز (عينتان، 60 ثانية، 1 كم/س) كانت تصفر مدة التوقف
+  // فظهر «37 دقيقة» بدل 01:01:08 عند المزوّد — فرق 24 دقيقة بالضبط.
+  it('العتبة 3 كم/س والقيمة 0 ليست حركة', () => {
+    expect(MOVE_THRESHOLD_KPH).toBe(3)
+    expect(isRealMovement(0)).toBe(false)
+    expect(isRealMovement(1)).toBe(false) // ← النبضة المسببة للعطل
+    expect(isRealMovement(2.9)).toBe(false)
+    expect(isRealMovement(3)).toBe(true)
+    expect(isRealMovement(null)).toBe(false)
+  })
+
+  it('سرعة 1 كم/س مع توقف منذ ساعة تُعرض «متوقفة» لا «تتحرك»', () => {
+    // هذه هي الحالة الواقعية لـ DB-110 عند 17:13
+    const s = vehicleLiveState(row({ speed: 1, fix_time: ago(1), stopped_since: ago(61) }), NOW)
+    expect(s.kind).toBe('stopped')
+    expect(s.label).toBe('متوقفة منذ 1 ساعة و1 دقيقة')
+  })
+
+  it('سرعة 1 كم/س لا تُظهر «تتحرك الآن» إطلاقاً', () => {
+    const s = vehicleLiveState(row({ speed: 1, stopped_since: ago(30) }), NOW)
+    expect(s.label).not.toContain('تتحرك')
+  })
+
+  it('سرعة 3 كم/س فما فوق تُعرض «تتحرك الآن»', () => {
+    const s = vehicleLiveState(row({ speed: 3, stopped_since: ago(30) }), NOW)
+    expect(s.kind).toBe('moving')
+    expect(s.label).toContain('تتحرك الآن')
+  })
+
+  it('قاعدة البيانات تستخدم نفس العتبة في الوضع والحساب معاً', () => {
+    const sql = readFileSync(
+      join(process.cwd(), 'supabase/migrations/20261213000200_gps_move_threshold.sql'),
+      'utf8',
+    )
+    // (١) الحالة التشغيلية
+    expect(sql).toMatch(/coalesce\(p\.speed, 0\) >= 3 then 'moving'/)
+    // (٢) حساب وقت آخر حركة
+    expect(sql).toMatch(/coalesce\(h\.speed, 0\) >= 3/)
+    // (٣) لا يبقى أي اعتبار للسرعة الموجبة الضئيلة كحركة
+    expect(sql).not.toMatch(/coalesce\(p\.speed, 0\) > 0 then 'moving'/)
+    expect(sql).not.toMatch(/coalesce\(h\.speed, 0\) > 0/);
   })
 })
 
@@ -231,9 +277,9 @@ describe('00419 · عزل الأنماط (لا إتلاف لخرائط أخرى)
     expect(mapSrc).not.toContain('<b>{row.vehicle_name ?? row.device_name}</b>')
   })
 
-  it('الحجم محدود فلا تتجاوز النافذة الشاشة', () => {
-    expect(mapSrc).toContain('maxWidth={260}')
-    expect(mapSrc).toContain('minWidth={244}')
+  it('00420: الحجم أصغر وأنعم (212px بدل 244px)', () => {
+    expect(mapSrc).toContain('maxWidth={232}')
+    expect(mapSrc).toContain('minWidth={212}')
   })
 })
 
