@@ -10,6 +10,7 @@ import { ProviderZoneToggle } from '@features/gps-lvn/components/ProviderZoneTog
 import 'leaflet/dist/leaflet.css'
 import type { GpsLiveDevice, GpsMapGeofence, GpsMapLandmark } from '@sdk/gps-lvn.sdk'
 import { landmarkDivIcon } from './LandmarkIcon'
+import { GpsVehiclePopupBody } from './GpsVehiclePopupBody'
 const colors = { moving: '#16a34a', idle: '#2563eb', parked: '#eab308', unknown: '#64748b' }
 const landmarkLabels: Record<GpsMapLandmark['category'], string> = {
   landmark: 'معلم عام',
@@ -131,7 +132,7 @@ function InvalidateSize({ dep }: { dep: unknown }) {
 // كل مزامنة (يمنع الوميض ويثبّت الرسم)
 // 00388-ج: توهّج المركبات — هالة نابضة للمتحركة، توهّج ساكن للمتوقفة؛ أقوى في الوضع الليلي
 const GPS_CSS_ID = 'gps-live-map-style'
-const GPS_CSS = `
+export const GPS_CSS = `
 .gps-arrow { position: relative; width: 100%; height: 100%; line-height: 0; }
 .gps-arrow__halo { position: absolute; inset: 15%; border-radius: 9999px; background: var(--c); opacity: .25; filter: blur(3px); }
 .gps-arrow--moving .gps-arrow__halo { animation: gps-pulse 1.8s ease-out infinite; }
@@ -140,6 +141,53 @@ const GPS_CSS = `
 .akaram-map-dark .gps-arrow__halo { opacity: .45; filter: blur(4px); }
 @keyframes gps-pulse { 0% { transform: scale(.7); opacity: .55; } 100% { transform: scale(1.9); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .gps-arrow--moving .gps-arrow__halo { animation: none; } }
+/* 00419 — نافذة الآلية: بنية واضحة وإطار. كل القواعد مقيّدة بـ.gps-veh-card
+   فلا تمسّ نوافذ الزونات/المعالم ولا أي خريطة أخرى في المنصة. */
+.gps-veh-popup .leaflet-popup-content-wrapper {
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(2,6,23,.22), 0 1px 0 rgba(255,255,255,.7) inset;
+  border: 1px solid rgba(148,163,184,.45);
+  padding: 0;
+}
+.gps-veh-popup .leaflet-popup-content {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  width: 244px !important;
+}
+.gps-veh-popup .leaflet-popup-tip { box-shadow: none; }
+.akaram-map-dark .gps-veh-popup .leaflet-popup-content-wrapper {
+  background: #0f172a;
+  border-color: rgba(255,255,255,.18);
+  box-shadow: 0 12px 34px rgba(0,0,0,.6);
+}
+.akaram-map-dark .gps-veh-popup .leaflet-popup-tip { background: #0f172a; }
+.akaram-map-dark .gps-veh-card__rows { border-top-color: rgba(255,255,255,.12); }
+.akaram-map-dark .gps-veh-card__title { color: #f1f5f9; }
+.akaram-map-dark .gps-veh-card__plate { color: #94a3b8; }
+.akaram-map-dark .gps-veh-card__cta { background: #164e63; color: #e0f2fe; }
+
+.gps-veh-card { padding: 11px 12px 10px; direction: rtl; }
+.gps-veh-card__title { margin: 0; font-size: 13px; font-weight: 900; color: #0f172a; line-height: 1.35; }
+.gps-veh-card__plate { margin: 2px 0 0; font-size: 11.5px; font-weight: 800; color: #64748b; letter-spacing: .3px; }
+.gps-veh-card__state {
+  display: flex; align-items: center; gap: 6px;
+  margin-top: 8px; border-radius: 9px; padding: 6px 9px;
+  font-size: 12px; font-weight: 900;
+}
+.gps-veh-card__dot { width: 7px; height: 7px; border-radius: 9999px; background: currentColor; flex: none; }
+.gps-veh-card__rows {
+  margin-top: 8px; padding-top: 4px;
+  border-top: 1px solid #e2e8f0;
+}
+.gps-veh-card__cta {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-top: 9px; border-radius: 9px;
+  background: #0e7490; color: #fff;
+  padding: 7px 10px; font-size: 11.5px; font-weight: 900;
+  text-decoration: none;
+}
+.gps-veh-card__cta:hover { background: #155e75; }
 `
 function useInjectGpsStyle() {
   useEffect(() => {
@@ -147,6 +195,19 @@ function useInjectGpsStyle() {
     const el = document.createElement('style'); el.id = GPS_CSS_ID; el.textContent = GPS_CSS; document.head.appendChild(el)
   }, [])
 }
+/**
+ * 00419: هل إشارة الجهاز قديمة؟
+ * الخريطة كانت تعرض ٨٩ آلية بإشارة عمرها أكثر من يوم (أقدمها ٤٥٢ يوماً) بنفس
+ * ألوان الآليات الحيّة. هنا نفصلها: قديمة ⇒ رمادي باهت بلا توهّج.
+ * عتبة الرمادي أكبر من عتبة «متوقفة» (١٠ دقائق) لأن الآلية قد تقف ساعة وهي متصلة.
+ */
+export const STALE_ICON_MINUTES = 60
+export const isStaleFix = (fixTime: string | null, now: number = Date.now()) => {
+  if (!fixTime) return true
+  const t = new Date(fixTime).getTime()
+  return !Number.isFinite(t) || now - t > STALE_ICON_MINUTES * 60000
+}
+const STALE_COLOR = '#94a3b8'
 const iconCache = new Map<string, L.DivIcon>()
 export const arrowIcon = (color: string, course: number | null, active: boolean, moving = false) => {
   const deg = (Math.round((course ?? 0) / 10) * 10) % 360
@@ -311,31 +372,22 @@ export default function GpsLiveMap({
             <Marker
               key={row.device_id}
               position={[row.latitude, row.longitude]}
-              icon={arrowIcon(
-                colors[row.operational_status],
-                row.course,
-                Boolean(row.departure_id),
-                row.operational_status === 'moving',
-              )}
+              icon={(() => {
+                // 00419: الإشارة الميتة رمادية بلا توهّج — لا تُوهم بأنها حيّة
+                const stale = isStaleFix(row.fix_time)
+                return arrowIcon(
+                  stale ? STALE_COLOR : colors[row.operational_status],
+                  row.course,
+                  Boolean(row.departure_id),
+                  !stale && row.operational_status === 'moving',
+                )
+              })()}
             >
-              <Popup>
-                <b>{row.vehicle_name ?? row.device_name}</b>
-                <br />
-                {row.db_number ? `DB ${row.db_number}` : `LVN ${row.external_id}`}
-                <br />
-                {labels[row.operational_status]} · {row.speed ?? 0} كم/س
-                <br />
-                {row.driver_name ?? 'السائق غير محدد'}
-                <br />
-                {row.address ?? 'العنوان غير متوفر'}
-                <br />
-                {row.departure_id ? 'ضمن انطلاقة حالية' : 'لا توجد انطلاقة'}
-                <br />
-                {row.assigned_zone_count === 0
-                  ? 'لا يوجد زون مخصص'
-                  : row.inside_assigned_zone
-                    ? 'داخل الزون'
-                    : 'خارج الزون'}
+              <Popup className="gps-veh-popup" maxWidth={260} minWidth={244}>
+                <GpsVehiclePopupBody
+                  row={row}
+                  vehicleHref={row.garage_vehicle_id ? `/ops-room/vehicles-database/${row.garage_vehicle_id}` : null}
+                />
               </Popup>
             </Marker>
           ))}
