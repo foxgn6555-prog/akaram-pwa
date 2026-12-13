@@ -40,3 +40,6 @@ supabase/.branches/
 # Python
 __pycache__/
 *.pyc
+
+# معاينة محلية لعرض نافذة الآلية (00419) — ليست جزءاً من التطبيق
+.preview/

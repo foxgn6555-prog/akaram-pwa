@@ -214,6 +214,10 @@ export interface GpsLiveDevice {
   trip_stage: GpsDevice['trip_stage']
   assigned_zone_count: number
   inside_assigned_zone: boolean
+  /** 00419: آخر لحظة تحركت فيها الآلية — بها تُحسب «متوقفة منذ…» في الواجهة. null = لا حركة في نافذة السجل (٣٦ ساعة) */
+  stopped_since: string | null
+  /** 00419: هل السائق مرتبط بملف موظف فعلاً (لا نص بديل)؟ */
+  driver_linked: boolean
 }
 export interface GpsOperationalAlert {
   id: string
