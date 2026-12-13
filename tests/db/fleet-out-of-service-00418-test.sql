@@ -16,7 +16,7 @@ begin;
 -- ── المهاد: قاطع + شفت + آليتان + سائق ────────────────────────────────
 do $fix$
 declare
-  v1 uuid; v2 uuid; emp uuid; sec smallint; sh text; actor uuid;
+  v1 uuid; v2 uuid; emp uuid; sec smallint; sh text; actor uuid; jt uuid;
 begin
   select id into sec from public.sectors limit 1;
   if sec is null then raise exception 'FIXTURE: لا يوجد قاطع في القاعدة'; end if;
@@ -35,8 +35,17 @@ begin
     insert into public.user_roles(user_id, role) values (actor, 'ops_room');
   end if;
 
-  insert into public.employees(full_name, employment_status, employee_number)
-  values ('TEST سائق 00418', 'active', 'T00418A') returning id into emp;
+  -- require_fleet_driver يرفض من ليس مسارُه الوظيفي drives_vehicles
+  insert into public.departments(name, code, is_job_title, drives_vehicles)
+  values ('TEST سائق', 'T00418JT', true, true)
+  on conflict (code) do update set drives_vehicles = true
+  returning id into jt;
+  if jt is null then
+    select id into jt from public.departments where code = 'T00418JT';
+  end if;
+
+  insert into public.employees(full_name, employment_status, employee_number, job_title_id)
+  values ('TEST سائق 00418', 'active', 'T00418A', jt) returning id into emp;
 
   -- garage_vehicles: image_path و created_by إلزامية (garage_parent_sector يشتقّه trigger)
   insert into public.garage_vehicles(vehicle_name, db_number, plate_number, chassis_number,
@@ -71,7 +80,7 @@ declare r text;
 begin
   begin
     insert into public.garage_vehicle_shift_assignments(vehicle_id, shift, driver_role, driver_name,
-                                                        driver_employee_id, sector_id, change_reason)
+                                                        driver_employee_id, sector_id, change_reason, created_by)
     values (current_setting('test.v2')::uuid, current_setting('test.shift'), 'primary', 'TEST',
             current_setting('test.emp')::uuid, current_setting('test.sector')::smallint, 'قبل الإصلاح',
             current_setting('test.actor')::uuid);
@@ -156,20 +165,35 @@ begin
   if nb <> 1 then raise exception '⑤ فشل: لم يُسجَّل أثر إداري في الأعطال (وجدنا %)', nb; end if;
 end $t$;
 
--- ── ٦) لا فكّ لآلية خارج الخدمة (خطؤها مفهوماً: FLEET_VEHICLE_OFF_FLEET) ─
+-- ── ٦) لا فكّ أساسي على آلية خارج الخدمة (FLEET_VEHICLE_OFF_FLEET) ───
+--     الآلية أ خرجت من الخدمة في ② ⇒ فكّ إسنادها مرفوض بكودها المفهوم.
 do $t$
-declare r text;
+declare asg uuid; r text;
 begin
+  insert into public.garage_vehicle_shift_assignments(vehicle_id, shift, driver_role, driver_name,
+                                                      driver_employee_id, sector_id, change_reason, created_by)
+  values (current_setting('test.v1')::uuid, current_setting('test.shift'), 'primary', 'TEST سائق 00418',
+          current_setting('test.emp')::uuid, current_setting('test.sector')::smallint, 'إسناد مؤقت للفحص',
+          current_setting('test.actor')::uuid)
+  returning id into asg;
+
   begin
-    perform public.garage_end_vehicle_shift_assignment(
-      (select id from public.garage_vehicle_shift_assignments
-        where vehicle_id = current_setting('test.v2')::uuid order by starts_at desc limit 1),
-      'محاولة على آلية خارج الخدمة');
+    perform public.garage_end_vehicle_shift_assignment(asg, 'محاولة على آلية خارج الخدمة');
     r := 'ALLOWED';
   exception when others then r := SQLERRM;
   end;
-  -- الإسناد منتهٍ أصلاً ⇒ لا شيء يُنهى، وهذا مقبول: نتحقق فقط أنه لا ينهي إسناداً حياً
-  if r like 'FLEET_VEHICLE_OFF_FLEET%' then null; end if;
+
+  if r not like 'FLEET_VEHICLE_OFF_FLEET%' then
+    raise exception '⑥ فشل: توقّعنا FLEET_VEHICLE_OFF_FLEET — وصلنا: %', r;
+  end if;
+
+  -- الإسناد ما زال حياً (لم يُنهَ)
+  if not exists (select 1 from public.garage_vehicle_shift_assignments where id = asg and ends_at is null) then
+    raise exception '⑥ فشل: الإسناد أُنهي رغم الرفض';
+  end if;
+
+  -- تنظيف: نُنهي الإسناد المؤقت مباشرة حتى لا يعطّل ⑦/⑧
+  update public.garage_vehicle_shift_assignments set ends_at = now() where id = asg;
 end $t$;
 
 -- ── ٧) الإعلان عن آلية في الخدمة: مرفوض ──────────────────────────────
