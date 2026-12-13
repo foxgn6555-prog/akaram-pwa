@@ -98,6 +98,9 @@ function vehicleRow(row: Record<string, unknown>): GarageVehicle {
     activeDriverCount: row.active_driver_count == null ? undefined : Number(row.active_driver_count),
     extraDriverNames: (row.extra_driver_names as string | null) ?? null,
     shiftName: (row.shift_name as string | null) ?? null,
+    // 00412: الحالة التشغيلية — null = في الخدمة
+    outOfServiceAt: (row.out_of_service_at as string | null) ?? null,
+    outOfServiceReason: (row.out_of_service_reason as string | null) ?? null,
   }
 }
 
@@ -282,6 +285,8 @@ export const centralGarage = {
         // 20261206000300 — الترتيب من القاعدة (لا يرتّب المتصفح إلا الصفحة الحالية)
         p_sort: filter.sort ?? null,
         p_dir: filter.dir ?? null,
+        // 00412 — حالة الخدمة (في الخدمة / خارج الخدمة)
+        p_service_state: filter.serviceState ?? null,
       }),
     )
     const source = (data ?? []) as unknown as Record<string, unknown>[]
@@ -521,6 +526,28 @@ export const centralGarage = {
     await sdkVoid(
       supabase.rpc('garage_archive_vehicle', { p_vehicle_id: vehicleId, p_reason: reason.trim() }),
     )
+  },
+
+  /** 00412: إعلان آلية «خارج الخدمة» — تُنهى إسناداتها ويُفرَّغ سائقها فوراً (ليست أرشفة) */
+  async setOutOfService(vehicleId: string, reason: string): Promise<GarageVehicle> {
+    const data = await sdkGuard(
+      supabase.rpc('garage_set_out_of_service' as never, {
+        p_vehicle_id: vehicleId,
+        p_reason: reason.trim(),
+      } as never),
+    )
+    return vehicleRow(data as unknown as Record<string, unknown>)
+  },
+
+  /** 00412: إعادة آلية إلى الخدمة بعد إصلاحها */
+  async returnToService(vehicleId: string, reason: string): Promise<GarageVehicle> {
+    const data = await sdkGuard(
+      supabase.rpc('garage_return_to_service' as never, {
+        p_vehicle_id: vehicleId,
+        p_reason: reason.trim(),
+      } as never),
+    )
+    return vehicleRow(data as unknown as Record<string, unknown>)
   },
 
   async restoreVehicle(vehicleId: string, reason: string): Promise<GarageVehicle> {

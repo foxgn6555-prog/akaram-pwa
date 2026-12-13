@@ -22,7 +22,13 @@ import {
   useGarageVehicles,
 } from '@features/central-garage/hooks'
 import { garageVehicleSchema } from '@features/central-garage/schemas'
-import type { GarageArea, GarageDriverState, GarageShift, GarageVehicleSort } from '@features/central-garage/types'
+import type {
+  GarageArea,
+  GarageDriverState,
+  GarageServiceState,
+  GarageShift,
+  GarageVehicleSort,
+} from '@features/central-garage/types'
 import {
   GARAGE_OWNERSHIP_LABELS,
   GARAGE_VEHICLE_CATEGORY_LABELS,
@@ -78,6 +84,8 @@ export default function VehiclesDatabasePage({
   const [driverState, setDriverState] = useState<'' | GarageDriverState>('')
   const [category, setCategory] = useState('')
   const [ownership, setOwnership] = useState<'' | 'owned' | 'rented'>('')
+  // 00412: حالة الخدمة
+  const [serviceState, setServiceState] = useState<'' | GarageServiceState>('')
   const [driverId, setDriverId] = useState('')
   const [page, setPage] = useState(1)
   /*
@@ -108,6 +116,7 @@ export default function VehiclesDatabasePage({
     if (q('driverState')) setDriverState(q('driverState') as GarageDriverState)
     if (q('category')) setCategory(q('category'))
     if (q('ownership')) setOwnership(q('ownership') as 'owned' | 'rented')
+    if (q('serviceState')) setServiceState(q('serviceState') as GarageServiceState)
     if (q('driver')) setDriverId(q('driver'))
     if (q('page')) setPage(Math.max(1, Number(q('page')) || 1))
   }, [searchParams])
@@ -121,18 +130,19 @@ export default function VehiclesDatabasePage({
     if (driverState) next.set('driverState', driverState)
     if (category) next.set('category', category)
     if (ownership) next.set('ownership', ownership)
+    if (serviceState) next.set('serviceState', serviceState)
     if (driverId) next.set('driver', driverId)
     if (sort !== 'created') next.set('sort', sort)
     if (dir !== 'desc') next.set('dir', dir)
     if (page > 1) next.set('page', String(page))
     setSearchParams(next, { replace: true })
-  }, [search, sectorId, shift, driverState, category, ownership, driverId, sort, dir, page, setSearchParams])
+  }, [search, sectorId, shift, driverState, category, ownership, serviceState, driverId, sort, dir, page, setSearchParams])
 
   useEffect(() => { syncUrl() }, [syncUrl])
 
   useEffect(
     () => setPage(1),
-    [deferredSearch, sectorId, shift, driverState, category, ownership, driverId, sort, dir],
+    [deferredSearch, sectorId, shift, driverState, category, ownership, serviceState, driverId, sort, dir],
   )
   const areas = useGarageAreas()
   // خيارات الفلاتر من القاعدة (فئات/ملكية/سائقون) — لا قوائم ثابتة في الكود
@@ -148,6 +158,7 @@ export default function VehiclesDatabasePage({
     driverState: driverState || undefined,
     category: category || undefined,
     ownership: ownership || undefined,
+    serviceState: serviceState || undefined,
     driverId: driverId || undefined,
     sort,
     dir,
@@ -175,6 +186,7 @@ export default function VehiclesDatabasePage({
               driverState: driverState || undefined,
               category: category || undefined,
               ownership: ownership || undefined,
+              serviceState: serviceState || undefined,
               driverId: driverId || undefined,
             } })} disabled={fleetExport.isPending} className="inline-flex h-9 items-center gap-1 rounded-xl bg-white/10 px-3 text-xs font-black text-white ring-1 ring-white/25 disabled:opacity-50">
               <FileSpreadsheet size={16} />{fleetExport.isPending ? 'جارٍ التصدير…' : 'تصدير Excel'}
@@ -243,6 +255,19 @@ export default function VehiclesDatabasePage({
           </select>
         </label>
         <label className="block">
+          <span className="mb-1 block text-[11px] font-bold text-slate-500">حالة الخدمة</span>
+          <select
+            data-testid="vehicle-service-state-filter"
+            value={serviceState}
+            onChange={(e) => setServiceState(e.target.value as '' | GarageServiceState)}
+            className={inputClass}
+          >
+            <option value="">الكل</option>
+            <option value="inservice">في الخدمة</option>
+            <option value="outofservice">خارج الخدمة</option>
+          </select>
+        </label>
+        <label className="block">
           <span className="mb-1 block text-[11px] font-bold text-slate-500">الملكية</span>
           <select
             data-testid="vehicle-ownership-filter"
@@ -306,7 +331,7 @@ export default function VehiclesDatabasePage({
         >
           {dir === 'asc' ? 'تصاعدي ↑' : 'تنازلي ↓'}
         </button>
-        {(search || sectorId || shift || driverState || category || ownership || driverId || sort !== 'created' || dir !== 'desc') && (
+        {(search || sectorId || shift || driverState || category || ownership || serviceState || driverId || sort !== 'created' || dir !== 'desc') && (
           <button
             type="button"
             data-testid="vehicle-clear-filters"
@@ -317,6 +342,7 @@ export default function VehiclesDatabasePage({
               setDriverState('')
               setCategory('')
               setOwnership('')
+              setServiceState('')
               setDriverId('')
               setSort('created')
               setDir('desc')
@@ -331,9 +357,14 @@ export default function VehiclesDatabasePage({
       </div>
 
       {/* ملخّص الفلاتر النشطة — يمنع الالتباس حين لا تظهر نتائج */}
-      {(driverState || category || ownership || driverId) && (
+      {(driverState || category || ownership || serviceState || driverId) && (
         <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="vehicle-active-filters">
           <span className="font-bold text-slate-600">فلاتر مطبّقة:</span>
+          {serviceState && (
+            <button type="button" onClick={() => setServiceState('')} className="rounded-full bg-orange-50 px-3 py-1 font-bold text-orange-800 hover:bg-orange-100">
+              {serviceState === 'inservice' ? 'في الخدمة' : 'خارج الخدمة'} ✕
+            </button>
+          )}
           {driverState && (
             <button type="button" onClick={() => setDriverState('')} className="rounded-full bg-cyan-50 px-3 py-1 font-bold text-cyan-800 hover:bg-cyan-100">
               {driverState === 'none' ? 'غير مرتبطة بسائق' : driverState === 'single' ? 'سائق واحد' : 'أكثر من سائق'} ✕

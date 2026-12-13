@@ -43,6 +43,9 @@ vi.mock('@features/central-garage/hooks', () => ({
   useGarageDepartures: () => ({ data: [], isLoading: false }),
   useArchiveGarageVehicle: () => ({ mutate: vi.fn(), isPending: false }),
   useRestoreGarageVehicle: () => ({ mutate: h.restore, isPending: false }),
+  // 00412
+  useSetGarageOutOfService: () => ({ mutate: vi.fn(), isPending: false }),
+  useReturnGarageToService: () => ({ mutate: vi.fn(), isPending: false }),
   useUpdateGarageVehicle: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
   useAssignGarageDriver: () => ({ mutate: vi.fn(), isPending: false }),
 }))

@@ -219,6 +219,16 @@ const APP_ERROR_AR: Record<string, string> = {
   FLEET_BACKUP_NEEDS_PRIMARY: 'السائق الاحتياطي يحتاج سائقاً أساسياً في الشفت نفسه — أضف الأساسي أولاً.',
   FLEET_PRIMARY_DRIVER_REQUIRED: 'يلزم سائق أساسي للشفت الرئيسي للآلية.',
   FLEET_PRIMARY_CANNOT_BE_REMOVED: 'السائق الأساسي يُستبدل ولا يُزال — اختر «استبدال».',
+  // 00418: مرونة الأسطول — خارج الخدمة وفك الإسناد الأساسي بسبب
+  GARAGE_OUT_OF_SERVICE_REASON_REQUIRED: 'سبب إخراج الآلية من الخدمة إلزامي (5 أحرف على الأقل).',
+  GARAGE_VEHICLE_ALREADY_OUT_OF_SERVICE: 'هذه الآلية خارج الخدمة بالفعل.',
+  GARAGE_VEHICLE_NOT_OUT_OF_SERVICE: 'هذه الآلية في الخدمة — لا حاجة لإعادتها.',
+  GARAGE_RETURN_TO_SERVICE_REASON_REQUIRED: 'سبب إعادة الآلية إلى الخدمة إلزامي (5 أحرف على الأقل).',
+  GARAGE_SERVICE_STATE_INVALID: 'حالة الخدمة المحددة غير صحيحة — في الخدمة أو خارجها فقط.',
+  FLEET_PRIMARY_RELEASE_REASON_REQUIRED:
+    'فك إسناد السائق الأساسي يحتاج سبباً واضحاً (10 أحرف على الأقل) — يُسجَّل في سجل الأعطال.',
+  FLEET_VEHICLE_OFF_FLEET:
+    'لا يمكن فك الإسناد من هنا: الآلية مؤرشفة أو خارج الخدمة — استخدم «إعادة للخدمة» أو غيّر السائق من صفحة الآلية.',
   FLEET_EXTERNAL_DRIVER_NOT_FOUND: 'سائق المتعهد غير موجود أو موقوف في السجل.',
   FLEET_DRIVER_ONE_ONLY: 'اختر سائقاً واحداً فقط: موظف HR أو سائق متعهد.',
   FLEET_DRIVERS_TOO_MANY: 'عدد السائقين عند الإضافة يتجاوز الحد (12).',

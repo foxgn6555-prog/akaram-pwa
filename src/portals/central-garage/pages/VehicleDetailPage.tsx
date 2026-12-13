@@ -8,6 +8,8 @@ import {
   Hash,
   MapPin,
   Pencil,
+  Power,
+  PowerOff,
   RotateCcw,
   ShieldCheck,
   UserRound,
@@ -21,6 +23,8 @@ import {
   useGarageVehicle,
   useGarageVehicleMovements,
   useRestoreGarageVehicle,
+  useReturnGarageToService,
+  useSetGarageOutOfService,
 } from '@features/central-garage/hooks'
 import { garageArchiveReasonSchema } from '@features/central-garage/schemas'
 import { garageUnitLabel } from '@features/central-garage/fuel-units'
@@ -57,10 +61,17 @@ export default function VehicleDetailPage({
   const shiftName = useShiftLabel()
   const archive = useArchiveGarageVehicle()
   const restore = useRestoreGarageVehicle()
+  // 00412: خارج الخدمة — يحرّر السائق بلا أرشفة الآلية
+  const outOfService = useSetGarageOutOfService()
+  const backToService = useReturnGarageToService()
   const [assignOpen, setAssignOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [restoreOpen, setRestoreOpen] = useState(false)
+  const [oosOpen, setOosOpen] = useState(false)
+  const [oosReason, setOosReason] = useState('')
+  const [backOpen, setBackOpen] = useState(false)
+  const [backReason, setBackReason] = useState('')
   const [reason, setReason] = useState('')
   if (vehicle.isLoading)
     return (
@@ -94,9 +105,27 @@ export default function VehicleDetailPage({
       { onSuccess: () => navigate('/central-garage/vehicles-database') },
     )
   }
+  // 00412: إخراج من الخدمة / إعادة إليها
+  const submitOutOfService = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!garageArchiveReasonSchema.safeParse(oosReason).success) return
+    outOfService.mutate(
+      { vehicleId: v.id, reason: oosReason.trim() },
+      { onSuccess: () => setOosOpen(false) },
+    )
+  }
+  const submitBackToService = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!garageArchiveReasonSchema.safeParse(backReason).success) return
+    backToService.mutate(
+      { vehicleId: v.id, reason: backReason.trim() },
+      { onSuccess: () => setBackOpen(false) },
+    )
+  }
+  const isOutOfService = Boolean(v.outOfServiceAt)
   return (
     <section className="space-y-5" dir="rtl" data-testid="vehicle-detail-page">
-      <ExecPageHeader icon="truck" title={`ملف الآلية — ${v.vehicleName}`} subtitle={<>DB {v.dbNumber} · السائق: {v.driverName}{v.archivedAt ? ' · مؤرشفة' : ''}</>} actions={
+      <ExecPageHeader icon="truck" title={`ملف الآلية — ${v.vehicleName}`} subtitle={<>DB {v.dbNumber} · السائق: {v.driverName}{v.archivedAt ? ' · مؤرشفة' : ''}{isOutOfService ? ' · خارج الخدمة' : ''}</>} actions={
       <Link
         to={
           managementMode
@@ -125,6 +154,20 @@ export default function VehicleDetailPage({
       {inField && (
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-bold text-emerald-800">
           الآلية في الميدان الآن؛ تغيير الإسناد والأرشفة مقفلان حتى تسجيل العودة.
+        </div>
+      )}
+      {isOutOfService && (
+        <div
+          data-testid="vehicle-out-of-service-banner"
+          className="rounded-2xl border border-orange-200 bg-orange-50 p-4 text-sm"
+        >
+          <b className="text-orange-900">هذه الآلية خارج الخدمة</b>
+          <p className="mt-1 text-orange-800">
+            السبب: {v.outOfServiceReason ?? 'غير مسجل'} · {arDate(v.outOfServiceAt!)}
+          </p>
+          <p className="mt-1 text-xs text-orange-700">
+            سائقها محرَّر ويمكن إسناده إلى آلية أخرى. أعدها إلى الخدمة بعد إصلاحها.
+          </p>
         </div>
       )}
       {v.archivedAt && (
@@ -164,6 +207,34 @@ export default function VehicleDetailPage({
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
+                {managementMode && !v.archivedAt && !inField && (
+                  isOutOfService ? (
+                    <button
+                      data-testid="open-return-to-service"
+                      onClick={() => {
+                        setBackReason('')
+                        setBackOpen(true)
+                      }}
+                      className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 text-xs font-black text-white"
+                    >
+                      <Power size={15} />
+                      إعادة للخدمة
+                    </button>
+                  ) : (
+                    <button
+                      data-testid="open-out-of-service"
+                      title="تُعلن الآلية معطّلة ويُحرَّر سائقها بلا أرشفة"
+                      onClick={() => {
+                        setOosReason('')
+                        setOosOpen(true)
+                      }}
+                      className="inline-flex h-10 items-center gap-2 rounded-xl border border-orange-200 bg-orange-50 px-4 text-xs font-black text-orange-800"
+                    >
+                      <PowerOff size={15} />
+                      خارج الخدمة
+                    </button>
+                  )
+                )}
                 {managementMode &&
                   (v.archivedAt ? (
                     <button
@@ -395,6 +466,85 @@ export default function VehicleDetailPage({
                 className="h-10 rounded-xl bg-red-600 px-5 font-black text-white disabled:opacity-40"
               >
                 تأكيد الأرشفة
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+      {managementMode && oosOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="إخراج الآلية من الخدمة"
+        >
+          <form onSubmit={submitOutOfService} className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+            <PowerOff className="text-orange-700" />
+            <h2 className="mt-3 text-xl font-black">إخراج الآلية من الخدمة</h2>
+            <p className="mt-1 text-sm text-slate-500">
+              تبقى الآلية في قاعدة الآليات ويُحفظ تاريخها، لكن سائقها يُحرَّر فوراً ويمكن إسناده
+              إلى آلية أخرى. هذا ليس أرشفة — يمكنك إعادتها للخدمة في أي وقت.
+            </p>
+            <textarea
+              data-testid="out-of-service-reason"
+              value={oosReason}
+              onChange={(e) => setOosReason(e.target.value)}
+              className="mt-4 min-h-28 w-full rounded-xl border p-3 text-sm"
+              placeholder="سبب الإخراج من الخدمة (5 أحرف على الأقل) — مثال: عطل في ناقل الحركة"
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setOosOpen(false)}
+                className="h-10 rounded-xl border px-4 font-bold"
+              >
+                إلغاء
+              </button>
+              <button
+                data-testid="out-of-service-submit"
+                disabled={oosReason.trim().length < 5 || outOfService.isPending}
+                className="h-10 rounded-xl bg-orange-600 px-5 font-black text-white disabled:opacity-40"
+              >
+                تأكيد الإخراج من الخدمة
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+      {managementMode && backOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="إعادة الآلية للخدمة"
+        >
+          <form onSubmit={submitBackToService} className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+            <Power className="text-emerald-700" />
+            <h2 className="mt-3 text-xl font-black">إعادة الآلية للخدمة</h2>
+            <p className="mt-1 text-sm text-slate-500">
+              تعود الآلية للعمل. لا يُسند لها سائق تلقائياً — أسند لها سائقاً من «تغيير الانطلاقية».
+            </p>
+            <textarea
+              data-testid="return-to-service-reason"
+              value={backReason}
+              onChange={(e) => setBackReason(e.target.value)}
+              className="mt-4 min-h-28 w-full rounded-xl border p-3 text-sm"
+              placeholder="سبب الإعادة للخدمة (5 أحرف على الأقل) — مثال: أُصلح العطل"
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setBackOpen(false)}
+                className="h-10 rounded-xl border px-4 font-bold"
+              >
+                إلغاء
+              </button>
+              <button
+                data-testid="return-to-service-submit"
+                disabled={backReason.trim().length < 5 || backToService.isPending}
+                className="h-10 rounded-xl bg-emerald-700 px-5 font-black text-white disabled:opacity-40"
+              >
+                تأكيد الإعادة للخدمة
               </button>
             </div>
           </form>

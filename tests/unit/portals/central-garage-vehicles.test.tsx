@@ -99,6 +99,9 @@ vi.mock('@features/central-garage/hooks', () => ({
   useCreateGarageVehicle: () => ({ mutate: h.createMutate, isPending: false, isError: false }),
   useUpdateGarageVehicle: () => ({ mutate: h.updateMutate, isPending: false, isError: false }),
   useRestoreGarageVehicle: () => ({ mutate: h.restoreMutate, isPending: false, isError: false }),
+  // 00412: خارج الخدمة — يحرّر السائق بلا أرشفة
+  useSetGarageOutOfService: () => ({ mutate: h.archiveMutate, isPending: false, isError: false }),
+  useReturnGarageToService: () => ({ mutate: h.restoreMutate, isPending: false, isError: false }),
   useAssignGarageDriver: () => ({ mutate: h.assignMutate, isPending: false }),
   useArchiveGarageVehicle: () => ({ mutate: h.archiveMutate, isPending: false }),
   useGarageFleetFilters: () => ({
