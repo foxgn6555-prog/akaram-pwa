@@ -281,7 +281,7 @@ export function useArchiveGarageVehicle() {
     onError,
   })
 }
-/** 00412: إعلان آلية خارج الخدمة — يحرّر سائقها فوراً */
+/** 00418: إعلان آلية خارج الخدمة — يحرّر سائقها فوراً */
 export function useSetGarageOutOfService() {
   const qc = useQueryClient()
   const addToast = useUiStore((state) => state.addToast)
@@ -300,7 +300,7 @@ export function useSetGarageOutOfService() {
   })
 }
 
-/** 00412: إعادة آلية إلى الخدمة */
+/** 00418: إعادة آلية إلى الخدمة */
 export function useReturnGarageToService() {
   const qc = useQueryClient()
   const addToast = useUiStore((state) => state.addToast)

@@ -219,7 +219,7 @@ const APP_ERROR_AR: Record<string, string> = {
   FLEET_BACKUP_NEEDS_PRIMARY: 'السائق الاحتياطي يحتاج سائقاً أساسياً في الشفت نفسه — أضف الأساسي أولاً.',
   FLEET_PRIMARY_DRIVER_REQUIRED: 'يلزم سائق أساسي للشفت الرئيسي للآلية.',
   FLEET_PRIMARY_CANNOT_BE_REMOVED: 'السائق الأساسي يُستبدل ولا يُزال — اختر «استبدال».',
-  // 00412: مرونة الأسطول — خارج الخدمة وفك الإسناد الأساسي بسبب
+  // 00418: مرونة الأسطول — خارج الخدمة وفك الإسناد الأساسي بسبب
   GARAGE_OUT_OF_SERVICE_REASON_REQUIRED: 'سبب إخراج الآلية من الخدمة إلزامي (5 أحرف على الأقل).',
   GARAGE_VEHICLE_ALREADY_OUT_OF_SERVICE: 'هذه الآلية خارج الخدمة بالفعل.',
   GARAGE_VEHICLE_NOT_OUT_OF_SERVICE: 'هذه الآلية في الخدمة — لا حاجة لإعادتها.',

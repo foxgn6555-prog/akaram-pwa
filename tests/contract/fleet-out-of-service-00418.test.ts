@@ -1,5 +1,5 @@
 /**
- * 00412: عقد مرونة الأسطول — «خارج الخدمة» وفك إسناد السائق الأساسي.
+ * 00418: عقد مرونة الأسطول — «خارج الخدمة» وفك إسناد السائق الأساسي.
  *
  * الخلفية المقيسة (2026-12-12): الآلية ١٠٤ كانت معطّلة فعلياً وغير مؤرشفة،
  * فبقي سائقها مُسنداً إليها بإسناد `primary` نشط. النتيجة أن الحلقة أُغلقت:
@@ -17,7 +17,7 @@ const ROOT = process.cwd()
 const MIG = join(ROOT, 'supabase/migrations/20261211000400_fleet_out_of_service_and_primary_release.sql')
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8')
 
-describe('00412 — قاعدة البيانات', () => {
+describe('00418 — قاعدة البيانات', () => {
   const sql = readFileSync(MIG, 'utf8')
 
   it('يضيف أعمدة الحالة الثلاثة على garage_vehicles', () => {
@@ -99,7 +99,7 @@ describe('00412 — قاعدة البيانات', () => {
   })
 })
 
-describe('00412 — الواجهة', () => {
+describe('00418 — الواجهة', () => {
   it('SDK يمرّر فلتر حالة الخدمة ويقرأ الحالة', () => {
     const sdk = read('src/services/central-garage.sdk.ts')
     expect(sdk).toMatch(/p_service_state: filter\.serviceState/)

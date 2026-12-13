@@ -1,4 +1,4 @@
--- 00412: مرونة الأسطول — «خارج الخدمة» وفك إسناد السائق الأساسي.
+-- 00418: مرونة الأسطول — «خارج الخدمة» وفك إسناد السائق الأساسي.
 --
 -- الخلفية: الآلية ١٠٤ كانت معطّلة فعلياً وغير مؤرشفة، فبقي سائقها مُسنداً
 -- إليها بإسناد `primary` نشط. النتيجة أن الحلقة أُغلقت من الجهتين:
@@ -8,7 +8,7 @@
 -- يفحص هذا الملف أن المسارين صارا يعملان، وأن الضوابط لم تُهدَم.
 --
 -- التشغيل:
---   psql -d <db> -v ON_ERROR_STOP=1 -f tests/db/fleet-out-of-service-00412-test.sql
+--   psql -d <db> -v ON_ERROR_STOP=1 -f tests/db/fleet-out-of-service-00418-test.sql
 
 \set ON_ERROR_STOP on
 begin;
@@ -24,11 +24,11 @@ begin
   if sh is null then sh := 'morning'; end if;
 
   insert into public.employees(full_name, employment_status, employee_number)
-  values ('TEST سائق 00412', 'active', 'T00412A') returning id into emp;
+  values ('TEST سائق 00418', 'active', 'T00418A') returning id into emp;
 
   insert into public.garage_vehicles(vehicle_name, db_number, plate_number, chassis_number,
                                      vehicle_category, ownership_type, shift, sector_id, driver_name)
-  values ('TEST آلية أ', 'T0412A', 'P0412A', 'CH0412A', 'truck', 'owned', sh, sec, 'TEST سائق 00412')
+  values ('TEST آلية أ', 'T0412A', 'P0412A', 'CH0412A', 'truck', 'owned', sh, sec, 'TEST سائق 00418')
   returning id into v1;
 
   insert into public.garage_vehicles(vehicle_name, db_number, plate_number, chassis_number,
@@ -38,7 +38,7 @@ begin
 
   insert into public.garage_vehicle_shift_assignments(vehicle_id, shift, driver_role, driver_name,
                                                       driver_employee_id, sector_id, change_reason)
-  values (v1, sh, 'primary', 'TEST سائق 00412', emp, sec, 'مهاد الاختبار');
+  values (v1, sh, 'primary', 'TEST سائق 00418', emp, sec, 'مهاد الاختبار');
 
   perform set_config('test.emp',    emp::text,    false);
   perform set_config('test.v1',     v1::text,     false);

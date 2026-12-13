@@ -1,4 +1,4 @@
--- 00412: مرونة الأسطول — «خارج الخدمة» + فك إسناد السائق الأساسي بسبب
+-- 00418: مرونة الأسطول — «خارج الخدمة» + فك إسناد السائق الأساسي بسبب
 --
 -- المشكلة المقيسة (2026-12-12):
 --   الآلية ١٠٤ (DB 104) معطّلة فعلياً ولا تعمل منذ فترة، لكن لا يوجد في
@@ -40,11 +40,11 @@ alter table public.garage_vehicles
   add column if not exists out_of_service_by uuid;
 
 comment on column public.garage_vehicles.out_of_service_at is
-  '00412: متى خرجت الآلية من الخدمة (عطل/توقف طويل). null = في الخدمة. ليست أرشفة.';
+  '00418: متى خرجت الآلية من الخدمة (عطل/توقف طويل). null = في الخدمة. ليست أرشفة.';
 comment on column public.garage_vehicles.out_of_service_reason is
-  '00412: سبب الخروج من الخدمة كما أدخله مدير قاعدة الآليات.';
+  '00418: سبب الخروج من الخدمة كما أدخله مدير قاعدة الآليات.';
 comment on column public.garage_vehicles.out_of_service_by is
-  '00412: من أعلن خروج الآلية من الخدمة.';
+  '00418: من أعلن خروج الآلية من الخدمة.';
 
 create index if not exists idx_garage_vehicles_out_of_service
   on public.garage_vehicles (out_of_service_at)
@@ -67,7 +67,7 @@ begin
   from public.garage_vehicle_shift_assignments a join public.garage_vehicles v on v.id = a.vehicle_id
   where a.shift = new.shift and a.ends_at is null and a.vehicle_id <> new.vehicle_id
     and v.archived_at is null
-    and v.out_of_service_at is null          -- 00412: آلية خارج الخدمة لا تحجز سائقها
+    and v.out_of_service_at is null          -- 00418: آلية خارج الخدمة لا تحجز سائقها
     and ((new.driver_employee_id is not null and a.driver_employee_id = new.driver_employee_id) or (new.driver_external_id is not null and a.driver_external_id = new.driver_external_id))
   limit 1;
   if other is not null then raise exception 'FLEET_DRIVER_ALREADY_ASSIGNED' using detail = other; end if;
@@ -175,7 +175,7 @@ begin
   if r.id is null then raise exception 'GARAGE_SHIFT_ASSIGNMENT_NOT_FOUND'; end if;
 
   if r.driver_role <> 'backup' then
-    -- 00412: فك الأساسي مسموح لمدير قاعدة الآليات، بقيود لا تنفع بدونها.
+    -- 00418: فك الأساسي مسموح لمدير قاعدة الآليات، بقيود لا تنفع بدونها.
     if length(trim(coalesce(p_reason, ''))) < 10 then raise exception 'FLEET_PRIMARY_RELEASE_REASON_REQUIRED'; end if;
 
     select * into v from public.garage_vehicles where id = r.vehicle_id for update;
@@ -371,8 +371,8 @@ grant execute on function public.garage_return_to_service(uuid, text) to authent
 -- ٦) تتبع الإدارة الحالية (نفس الأسلوب المتبع في بقية الترحيلات)
 -- ─────────────────────────────────────────────────────────────
 comment on function public.garage_set_out_of_service(uuid, text) is
-  '00412: إعلان آلية خارج الخدمة — تُنهى إسناداتها ويُفرَّغ سائقها فوراً (ليست أرشفة).';
+  '00418: إعلان آلية خارج الخدمة — تُنهى إسناداتها ويُفرَّغ سائقها فوراً (ليست أرشفة).';
 comment on function public.garage_return_to_service(uuid, text) is
-  '00412: إعادة آلية إلى الخدمة بعد إصلاحها.';
+  '00418: إعادة آلية إلى الخدمة بعد إصلاحها.';
 comment on function public.garage_end_vehicle_shift_assignment(uuid, text) is
-  '00252/00412: إنهاء إسناد. الاحتياطي: سبب ≥3. الأساسي: سبب ≥10، لا انطلاقية مفتوحة، ويُفرَّغ رأس الآلية.';
+  '00252/00418: إنهاء إسناد. الاحتياطي: سبب ≥3. الأساسي: سبب ≥10، لا انطلاقية مفتوحة، ويُفرَّغ رأس الآلية.';
