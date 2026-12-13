@@ -1,0 +1,20 @@
+{
+  "id": "/citizen",
+  "start_url": "/citizen",
+  "scope": "/citizen",
+  "name": "شكاوى المواطنين — جزيرة الأكارم",
+  "short_name": "شكاوى",
+  "description": "بوابة رسمية لتقديم شكاوى المواطنين ومتابعتها — شركة جزيرة الأكارم",
+  "lang": "ar",
+  "dir": "rtl",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f8fafc",
+  "theme_color": "#005f8d",
+  "categories": ["government", "utilities"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

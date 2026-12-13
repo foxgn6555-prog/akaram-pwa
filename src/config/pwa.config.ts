@@ -12,7 +12,7 @@ export const pwaConfig: Partial<VitePWAOptions> = {
   registerType: 'prompt',
   // offline.html يلتقطه نمط glob الافتراضي (html) فيدخل precache مرة واحدة؛
   // إضافته هنا كانت تُدرجه مرتين. robots.txt ليس ضمن نمط glob فيحتاج ذكراً صريحاً.
-  includeAssets: ['robots.txt'],
+  includeAssets: ['robots.txt', 'manifest-citizen.webmanifest'],
   manifest: {
     name: 'جزيرة الأكارم — النظام الإلكتروني',
     short_name: 'الأكارم',

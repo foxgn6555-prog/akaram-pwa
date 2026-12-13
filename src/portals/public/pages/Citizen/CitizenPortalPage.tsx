@@ -16,6 +16,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   BadgeCheck, Camera, CheckCircle2, ChevronRight, Clock, FileText, Headset, ImagePlus, Info, Landmark, ListChecks, Loader2, LocateFixed, LogOut, MapPin, MessageSquareText, Phone, Send, ShieldCheck, ShieldOff, Star, Trash2, UserRound, X,
 } from 'lucide-react'
+import { CitizenInstall } from './CitizenInstall'
 import { SCREEN_GUARD_PRINT_CSS, useScreenGuard } from '@features/citizen/screen-guard'
 import {
   CITIZEN_STATUS_LABEL, citizen, citizenErrorMessage, citizenKeys, compressImage, useCitizenChat, useCitizenInfo, useCitizenPhotoUrls, useCitizenSession, useMyComplaints,
@@ -101,6 +102,8 @@ export default function CitizenPortalPage() {
           </>
         )}
       </main>
+
+      <CitizenInstall />
 
       <footer className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 backdrop-blur print:hidden">
         <nav className="mx-auto grid max-w-3xl grid-cols-5 text-[11px] font-bold text-slate-500" aria-label="التنقل">
