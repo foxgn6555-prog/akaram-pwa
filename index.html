@@ -9,7 +9,58 @@
          src/lib/ui/status-bar.ts (بوابة = #005f8d · دخول = #041936 · مواطن = #005f8d
          · عام = #005f8d). القيمة هنا تُغطّي لحظة التحميل الأولى قبل تركيب React. -->
     <meta name="theme-color" content="#f5f8fa" />
-    <meta name="description" content="جزيرة الأكارم — النظام الإلكتروني لإدارة شركة البلدية" />
+    <meta name="description" content="شركة جزيرة الأكارم — خدمات بلدية متكاملة في بغداد: كنس وغسل الشوارع، رفع النفايات، إدارة الحاويات، وتنظيف شبكات الأمطار بالتعاون مع أمانة بغداد." />
+
+    <!-- ═══ 00421: تعريف الزاحف بالشركة — لا يظهر منه حرف على أي شاشة ═══
+         وسوم og:* تُقرأ عند مشاركة الرابط فقط، والبيانات المنظّمة (JSON-LD)
+         لا يرسمها المتصفح إطلاقاً. مصدرها src/config/organization.ts.
+         الصفحات العامة المفهرسة: /about و /citizen (انظر robots.txt). -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="شركة جزيرة الأكارم" />
+    <meta property="og:title" content="شركة جزيرة الأكارم — خدمات بلدية ومنصة إلكترونية متكاملة" />
+    <meta property="og:description" content="خدمات بلدية في بغداد: كنس وغسل الشوارع، رفع النفايات، إدارة الحاويات. ومنصة إلكترونية لمتابعة الأسطول وشكاوى المواطنين." />
+    <meta property="og:url" content="https://jazirat-alakarim.com" />
+    <meta property="og:image" content="https://jazirat-alakarim.com/icons/icon-512.png" />
+    <meta property="og:locale" content="ar_IQ" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        "@id": "https://jazirat-alakarim.com/#organization",
+        "name": "شركة جزيرة الأكارم",
+        "alternateName": "جزيرة الأكارم",
+        "url": "https://jazirat-alakarim.com",
+        "logo": "https://jazirat-alakarim.com/icons/icon-512.png",
+        "description": "شركة عراقية متخصصة في الخدمات البلدية وإدارة النفايات، تعمل بالتعاون مع أمانة بغداد في تنفيذ حملات كنس وغسل الشوارع، ورفع النفايات وإزالة المشوهات البصرية، وإدارة حاويات النفايات وتوزيعها، وتنظيف شبكات تصريف مياه الأمطار. تدير الشركة منصتها الإلكترونية المتكاملة لمتابعة الآليات والمسارات ونظام المتعهدين، إلى جانب بوابة إلكترونية لاستقبال شكاوى المواطنين ومتابعتها.",
+        "foundingLocation": { "@type": "Place", "name": "بغداد، العراق" },
+        "areaServed": [
+          { "@type": "Place", "name": "الكرادة" },
+          { "@type": "Place", "name": "الزعفرانية" }
+        ],
+        "knowsAbout": [
+          "الخدمات البلدية", "إدارة النفايات", "كنس وغسل الشوارع", "إدارة الحاويات",
+          "تنظيف شبكات تصريف الأمطار", "إدارة الأسطول", "تتبع المركبات عبر GPS"
+        ],
+        "founder": { "@type": "Person", "name": "كرار يوسف عبدعلي" },
+        "telephone": "+9647723932386",
+        "email": "alakaremm11@gmail.com",
+        "sameAs": [
+          "https://www.facebook.com/share/1EePsDn85D/",
+          "https://www.tiktok.com/@jaziratalakrm"
+        ],
+        "hasOfferCatalog": {
+          "@type": "OfferCatalog",
+          "name": "الخدمات البلدية",
+          "itemListElement": [
+            { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "كنس وغسل الشوارع" } },
+            { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "رفع النفايات وإزالة المشوهات البصرية" } },
+            { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "توزيع واستبدال حاويات النفايات" } },
+            { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "تنظيف شبكات تصريف مياه الأمطار" } }
+          ]
+        }
+      }
+    </script>
 
     <!-- ═══ CSP أساسية (تُكمَّل بمطابقة headers على الاستضافة — انظر docs/login-security.md) ═══ -->
     <meta http-equiv="Content-Security-Policy"
@@ -58,7 +109,7 @@
     <link rel="apple-touch-startup-image" href="/splash/iphone-xr-11.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)" />
     <link rel="apple-touch-startup-image" href="/splash/iphone-x-xs-11pro.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)" />
     <link rel="apple-touch-startup-image" href="/splash/iphone-se-8.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)" />
-    <title>جزيرة الأكارم — تسجيل الدخول</title>
+    <title>شركة جزيرة الأكارم — الخدمات البلدية والمنصة الإلكترونية</title>
   </head>
   <body>
     <div id="root"></div>
