@@ -16,31 +16,49 @@ begin;
 -- ── المهاد: قاطع + شفت + آليتان + سائق ────────────────────────────────
 do $fix$
 declare
-  v1 uuid; v2 uuid; emp uuid; sec smallint; sh text;
+  v1 uuid; v2 uuid; emp uuid; sec smallint; sh text; actor uuid;
 begin
   select id into sec from public.sectors limit 1;
   if sec is null then raise exception 'FIXTURE: لا يوجد قاطع في القاعدة'; end if;
-  select code into sh from public.hr_shifts where active limit 1;
-  if sh is null then sh := 'morning'; end if;
+  select code into sh from public.hr_shifts where is_active limit 1;
+  if sh is null then raise exception 'FIXTURE: لا يوجد شفت نشط — الترحيلات تنشئها'; end if;
+
+  -- المنشئ: مدير قاعدة الآليات (created_by إلزامي بلا افتراضي).
+  -- على قاعدة فارغة (CI) لا يوجد مستخدم — ننشئه هنا ليصير الملف مكتفياً بذاته.
+  select ur.user_id into actor from public.user_roles ur
+   where ur.role in ('ops_room','super_admin') order by ur.role limit 1;
+  if actor is null then
+    -- pgcrypto غير مضمون في صندوق الاختبار ⇒ نملأ ما هو إلزامي فقط
+    insert into auth.users(id, email, created_at)
+    values (gen_random_uuid(), 'test-00418@local', now())
+    returning id into actor;
+    insert into public.user_roles(user_id, role) values (actor, 'ops_room');
+  end if;
 
   insert into public.employees(full_name, employment_status, employee_number)
   values ('TEST سائق 00418', 'active', 'T00418A') returning id into emp;
 
+  -- garage_vehicles: image_path و created_by إلزامية (garage_parent_sector يشتقّه trigger)
   insert into public.garage_vehicles(vehicle_name, db_number, plate_number, chassis_number,
-                                     vehicle_category, ownership_type, shift, sector_id, driver_name)
-  values ('TEST آلية أ', 'T0412A', 'P0412A', 'CH0412A', 'truck', 'owned', sh, sec, 'TEST سائق 00418')
+                                     image_path, vehicle_category, ownership_type, shift,
+                                     sector_id, driver_name, created_by)
+  values ('TEST آلية أ', 'T0418A', 'P0418A', 'CH0418A', 'import/no-photo', 'truck', 'owned', sh,
+          sec, 'TEST سائق 00418', actor)
   returning id into v1;
 
   insert into public.garage_vehicles(vehicle_name, db_number, plate_number, chassis_number,
-                                     vehicle_category, ownership_type, shift, sector_id, driver_name)
-  values ('TEST آلية ب', 'T0412B', 'P0412B', 'CH0412B', 'truck', 'owned', sh, sec, 'بلا سائق')
+                                     image_path, vehicle_category, ownership_type, shift,
+                                     sector_id, driver_name, created_by)
+  values ('TEST آلية ب', 'T0418B', 'P0418B', 'CH0418B', 'import/no-photo', 'truck', 'owned', sh,
+          sec, 'بلا سائق', actor)
   returning id into v2;
 
   insert into public.garage_vehicle_shift_assignments(vehicle_id, shift, driver_role, driver_name,
-                                                      driver_employee_id, sector_id, change_reason)
-  values (v1, sh, 'primary', 'TEST سائق 00418', emp, sec, 'مهاد الاختبار');
+                                                      driver_employee_id, sector_id, change_reason, created_by)
+  values (v1, sh, 'primary', 'TEST سائق 00418', emp, sec, 'مهاد الاختبار', actor);
 
   perform set_config('test.emp',    emp::text,    false);
+  perform set_config('test.actor',  actor::text,  false);
   perform set_config('test.v1',     v1::text,     false);
   perform set_config('test.v2',     v2::text,     false);
   perform set_config('test.shift',  sh,           false);
@@ -55,7 +73,8 @@ begin
     insert into public.garage_vehicle_shift_assignments(vehicle_id, shift, driver_role, driver_name,
                                                         driver_employee_id, sector_id, change_reason)
     values (current_setting('test.v2')::uuid, current_setting('test.shift'), 'primary', 'TEST',
-            current_setting('test.emp')::uuid, current_setting('test.sector')::smallint, 'قبل الإصلاح');
+            current_setting('test.emp')::uuid, current_setting('test.sector')::smallint, 'قبل الإصلاح',
+            current_setting('test.actor')::uuid);
     r := 'ALLOWED';
   exception when others then r := SQLERRM;
   end;
