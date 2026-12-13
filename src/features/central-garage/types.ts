@@ -54,6 +54,10 @@ export interface GarageVehicle {
   extraDriverNames?: string | null
   /** اسم الشفت المقروء (بعض الأكواد تقنية مثل shift_08f99593) */
   shiftName?: string | null
+  /** 00412: متى خرجت الآلية من الخدمة — null = في الخدمة. ليست أرشفة. */
+  outOfServiceAt?: string | null
+  /** 00412: سبب الخروج من الخدمة كما سجّله مدير قاعدة الآليات */
+  outOfServiceReason?: string | null
 }
 
 /**
@@ -63,6 +67,13 @@ export interface GarageVehicle {
  *   multi  — أكثر من سائق (تظهر في فلتر «يعمل فيها أكثر من سائق»)
  */
 export type GarageDriverState = 'none' | 'single' | 'multi'
+
+/**
+ * 00412: حالة الآلية التشغيلية.
+ *   inservice    — في الخدمة (out_of_service_at فارغ)
+ *   outofservice — خارج الخدمة (معطلة/موقوفة) وسائقها محرَّر
+ */
+export type GarageServiceState = 'inservice' | 'outofservice'
 
 export interface GarageVehiclePage {
   rows: GarageVehicle[]
@@ -84,6 +95,8 @@ export interface GarageVehicleFilter {
   /** 20261206000300 — الترتيب من القاعدة (لا من المتصفح: الصفحات ٢٤/صفحة) */
   sort?: GarageVehicleSort
   dir?: 'asc' | 'desc'
+  /** 00412 */
+  serviceState?: GarageServiceState
 }
 
 /**

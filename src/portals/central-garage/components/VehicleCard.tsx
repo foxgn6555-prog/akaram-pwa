@@ -63,7 +63,19 @@ export function VehicleCard({
             </span>
           </div>
           <div className="flex items-start justify-between gap-3">
-            <h2 className="font-black text-slate-900">{vehicle.vehicleName}</h2>
+            <div>
+              <h2 className="font-black text-slate-900">{vehicle.vehicleName}</h2>
+              {/* 00412: الحالة التشغيلية — «خارج الخدمة» ليست أرشفة ويجب أن تُرى */}
+              {vehicle.outOfServiceAt && (
+                <span
+                  data-testid={`out-of-service-${vehicle.id}`}
+                  title={vehicle.outOfServiceReason ?? undefined}
+                  className="mt-1 inline-flex items-center gap-1 rounded-md bg-orange-50 px-1.5 py-0.5 text-[10px] font-black text-orange-800"
+                >
+                  خارج الخدمة
+                </span>
+              )}
+            </div>
             <span
               className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${shift.color}`}
             >

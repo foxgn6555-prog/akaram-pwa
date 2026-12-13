@@ -281,6 +281,43 @@ export function useArchiveGarageVehicle() {
     onError,
   })
 }
+/** 00412: إعلان آلية خارج الخدمة — يحرّر سائقها فوراً */
+export function useSetGarageOutOfService() {
+  const qc = useQueryClient()
+  const addToast = useUiStore((state) => state.addToast)
+  const onError = useGarageMutationError('setGarageOutOfService')
+  return useMutation({
+    mutationFn: ({ vehicleId, reason }: { vehicleId: string; reason: string }) =>
+      centralGarage.setOutOfService(vehicleId, reason),
+    onSuccess: (_data, input) => {
+      void qc.invalidateQueries({ queryKey: centralGarageKeys.vehicles() })
+      void qc.invalidateQueries({ queryKey: centralGarageKeys.vehicle(input.vehicleId) })
+      void qc.invalidateQueries({ queryKey: centralGarageKeys.assignments(input.vehicleId) })
+      void qc.invalidateQueries({ queryKey: centralGarageKeys.dashboard() })
+      addToast({ type: 'warning', message: 'أُعلنت الآلية خارج الخدمة وتحرّر سائقها' })
+    },
+    onError,
+  })
+}
+
+/** 00412: إعادة آلية إلى الخدمة */
+export function useReturnGarageToService() {
+  const qc = useQueryClient()
+  const addToast = useUiStore((state) => state.addToast)
+  const onError = useGarageMutationError('returnGarageToService')
+  return useMutation({
+    mutationFn: ({ vehicleId, reason }: { vehicleId: string; reason: string }) =>
+      centralGarage.returnToService(vehicleId, reason),
+    onSuccess: (_data, input) => {
+      void qc.invalidateQueries({ queryKey: centralGarageKeys.vehicles() })
+      void qc.invalidateQueries({ queryKey: centralGarageKeys.vehicle(input.vehicleId) })
+      void qc.invalidateQueries({ queryKey: centralGarageKeys.dashboard() })
+      addToast({ type: 'success', message: 'عادت الآلية إلى الخدمة' })
+    },
+    onError,
+  })
+}
+
 export function useRestoreGarageVehicle() {
   const qc = useQueryClient()
   const addToast = useUiStore((state) => state.addToast)

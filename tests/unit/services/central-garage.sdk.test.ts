@@ -131,6 +131,8 @@ describe('SDK الكراج — الآليات والانطلاقية', () => {
       // 20261206000300: الترتيب يُرسل دائماً (null = ترتيب الخادم الافتراضي)
       p_sort: null,
       p_dir: null,
+      // 00412: حالة الخدمة تُرسل دائماً (null = بلا تصفية)
+      p_service_state: null,
     })
     expect(result.totalCount).toBe(71)
     expect(result.rows[0]).toMatchObject({
