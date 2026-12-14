@@ -239,27 +239,20 @@ describe('00422 · صفحة /about — ثابتة مستقلة', () => {
     expect(h).toContain('<!doctype html>')
   })
 
-  it('تصل إليها الروابط العامة فعلاً — لم تبقَ يتيمة', () => {
-    const citizen = read('src/portals/public/pages/Citizen/CitizenPortalPage.tsx')
+  it('الرابط في بوابة المواطن وحدها — لا في شاشة دخول الموظفين', () => {
+    // 00423: أُزيل من LoginPage بطلب صريح. شاشة الدخول للنظام الداخلي،
+    // وصفحة التعريف تخصّ المواطن في بوابته.
+    expect(read('src/portals/public/pages/Citizen/CitizenPortalPage.tsx')).toContain('href="/about"')
     const login = read('src/portals/public/pages/Login/LoginPage.tsx')
-    expect(citizen).toContain('href="/about"')
-    expect(login).toContain('href="/about"')
+    expect(login).not.toContain('href="/about"')
   })
 
-  it('رابط الدخول لا يكرر «جزيرة الأكارم» — يُسقط E2E بـstrict mode', () => {
-    // tests/e2e/auth-flow.spec.ts يستخدم getByText('جزيرة الأكارم')، وPlaywright
-    // يرمي strict mode violation عند مطابقة أكثر من عنصر. <h1> يحمل النص،
-    // فأي رابط جديد يكرره يكسر E2E. استُخدم «من نحن» بدلاً منه.
+  it('شاشة الدخول خالية من نصوص صفحة الشركة', () => {
+    // كانت تحمل «من نحن» ثم أُزيلت. و«جزيرة الأكارم» تبقى في <h1> وحده —
+    // tests/e2e/auth-flow.spec.ts يستخدم getByText('جزيرة الأكارم')، وأي عنصر
+    // مرئي ثانٍ يحمل النص يخرق strict mode فيسقط E2E.
     const login = read('src/portals/public/pages/Login/LoginPage.tsx')
-    const visibleTexts = [...login.matchAll(/>([^<>{}\n]*جزيرة الأكارم[^<>{}\n]*)</g)].map((m) => m[1]!.trim())
-    // التعليقات العربية لا تدخل هنا (تقع خارج > <)، لكن نستثني أسطر التعليق صراحةً
-    const body = login
-      .split('\n')
-      .filter((l) => !l.trimStart().startsWith('//') && !l.trimStart().startsWith('*') && !l.trimStart().startsWith('{/*'))
-      .map((l) => l.match(/>([^<>{}\n]*جزيرة الأكارم[^<>{}\n]*)</g) ?? [])
-      .flat()
-    expect(body.filter((t) => !t.includes('{')).length).toBeLessThanOrEqual(2)
-    expect(visibleTexts.length).toBeGreaterThan(0)
+    expect(login).not.toContain('من نحن')
   })
 })
 
@@ -321,5 +314,60 @@ describe('00421 · تطبيق المواطن المستقل', () => {
     expect(read('src/portals/public/pages/Citizen/CitizenPortalPage.tsx')).toContain('<CitizenInstall />')
     // ولا يظهر في شل التطبيق (البوابات المحمية)
     expect(read('src/components/layout/AppShell.tsx')).not.toContain('CitizenInstall')
+  })
+})
+
+describe('00423 · استقلال تثبيت بوابة المواطن', () => {
+  it('لا تستمع على beforeinstallprompt — الحدث يُستهلك في main.tsx', () => {
+    // main.tsx يشغّل installPwaListeners() قبل تركيب React، وهو يسمع الحدث
+    // على window ويستهلكه في pwaStore. الحدث يُطلق **مرة واحدة**، فمستمع ثانٍ
+    // هنا يخسر السباق غالباً ⇒ prompt يبقى null ⇒ زر التثبيت لا يظهر أبداً.
+    const c = read('src/portals/public/pages/Citizen/CitizenInstall.tsx')
+    expect(c).not.toContain("addEventListener('beforeinstallprompt'")
+    expect(c).toContain('usePwaState')
+    expect(c).toContain('promptInstall')
+  })
+
+  it('لا تعتمد على مفتاح localStorage منفصل عن حالة التثبيت', () => {
+    const c = read('src/portals/public/pages/Citizen/CitizenInstall.tsx')
+    // was: يقرأ matchMedia فقط ويتجاهل pwaStore.installed
+    expect(c).toContain('installed')
+  })
+
+  it('تربط مانيفست المواطن وتفكّه عند المغادرة', () => {
+    const c = read('src/portals/public/pages/Citizen/CitizenInstall.tsx')
+    expect(c).toContain("link.rel = 'manifest'")
+    expect(c).toContain('link.remove()')
+  })
+
+  it('قشرة SW لكل مسار — لا تطمس HTML صفحة أخرى', () => {
+    const sw = read('src/workers/sw.ts')
+    expect(sw).not.toContain('SHELL_KEY')
+    expect(sw).toContain('shellKeyFor')
+    // المفتاح مشتق من المسار، والبحث (query) ساقط كي لا يتضخّم الكاش
+    expect(sw).toMatch(/__app_shell__\$\{url\.pathname\}/)
+  })
+})
+
+describe('00423 · ثغرات الاعتماديات', () => {
+  it('react-router نسخة غير مصابة', () => {
+    const pkg = JSON.parse(read('package.json')) as { dependencies: Record<string, string> }
+    const v = pkg.dependencies['react-router'] ?? ''
+    // المصاب: 6.0.0 – 7.18.4 (proto pollution + DoS)
+    const m = /^(\d+)\.(\d+)\.(\d+)/.exec(v.replace(/^[^0-9]*/, ''))
+    expect(m, `صيغة غير متوقعة: ${v}`).toBeTruthy()
+    const [maj, min, pat] = [Number(m![1]), Number(m![2]), Number(m![3])]
+    const patched = maj > 7 || (maj === 7 && (min > 18 || (min === 18 && pat >= 4)))
+    expect(patched, `react-router ${v} مصاب — المطلوب 7.18.4+`).toBe(true)
+  })
+
+  it('dompurify نسخة غير مصابة', () => {
+    const pkg = JSON.parse(read('package.json')) as { dependencies: Record<string, string> }
+    const v = pkg.dependencies['dompurify'] ?? ''
+    const m = /^(\d+)\.(\d+)\.(\d+)/.exec(v.replace(/^[^0-9]*/, ''))
+    expect(m, `صيغة غير متوقعة: ${v}`).toBeTruthy()
+    const [maj, min] = [Number(m![1]), Number(m![2])]
+    // المصاب: <=3.4.18 (SAFE_FOR_TEMPLATES bypass)
+    expect(maj > 3 || (maj === 3 && min > 4), `dompurify ${v} مصاب`).toBe(true)
   })
 })

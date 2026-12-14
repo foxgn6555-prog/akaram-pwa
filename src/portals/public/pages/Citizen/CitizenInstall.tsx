@@ -1,30 +1,31 @@
 /**
- * 00422 — تثبيت بوابة المواطنين كتطبيق مستقل.
+ * 00423 — تثبيت بوابة المواطنين كتطبيق مستقل.
  *
- * ── المشكلة التي يحلها
+ * ── المشكلة الأولى (00368): المانيفست
  * المنصة لها مانيفست واحد `start_url: '/'`. فلو ثبّت مواطن التطبيق من صفحة
- * الشكاوى، تُفتح أيقونته على `/` ⇒ توجيه إلى `/login` ⇒ شاشة دخول موظفين،
- * وهو لا يملك حساباً. التطبيق المثبَّت يصبح عاطلاً بالنسبة له.
+ * الشكاوى، تُفتح أيقونته على `/` ⇒ توجيه إلى `/login` ⇒ شاشة دخول موظفين.
+ * الحل: مانيفست ثانٍ بنطاق `/citizen` يُربط في هذه الصفحة وحدها.
  *
- * ── الحل
- * مانيفست ثانٍ (public/manifest-citizen.webmanifest) بنطاق `/citizen`،
- * يُربط في هذه الصفحة وحدها عبر <link rel="manifest"> وقت التركيب.
+ * ── المشكلة الثانية (00423): الحدث يُستهلك في مكان آخر
+ * `main.tsx` يستدعي `installPwaListeners()` **قبل** تركيب React، وهو يسمع
+ * `beforeinstallprompt` على `window` ويستهلكه في `pwaStore` (لزر شاشة الدخول).
+ * وحدث `beforeinstallprompt` يُطلق **مرة واحدة**. فحين كان هذا المكوّن يستمع
+ * بنفسه على `window`، كان مستمع الشل يسبقه فيلتقط الحدث، فيبقى `prompt` هنا
+ * `null` ⇒ **زر التثبيت لا يظهر أبداً في بوابة المواطن**.
  *
- * ── عزل
- * لا يمس هذا المكوّن مانيفست النظام ولا Service Worker ولا أي بوابة أخرى.
- * إن أزال المستخدم الوسم عند الخروج، يعود المتصفح لمانيفست التطبيق الأصلي.
+ * الحل: لا نستمع على `window` مطلقاً. نقرأ `deferredPrompt` من `pwaStore`
+ * (المصدر الوحيد للحدث) عبر `usePwaState`، فنرى نفس الحدث الذي رآه الشل.
+ *
+ * ── العزل
+ * لا يمسّ هذا المكوّن مانيفست النظام ولا Service Worker ولا أي بوابة أخرى.
+ * وعند الخروج يُفكّ وسم المانيفست الذي أضافه فيعود المتصفح لمانيفست النظام.
  */
 import { useEffect, useState } from 'react'
 import { Download, X } from 'lucide-react'
+import { promptInstall, usePwaState } from '@features/pwa/pwa.store'
 
 const MANIFEST_HREF = '/manifest-citizen.webmanifest'
 const DISMISS_KEY = 'akaram.citizen.install.dismissed'
-
-/** حدث beforeinstallprompt — غير قياسي، فيُعرَّف محلياً */
-type InstallPromptEvent = Event & {
-  prompt: () => Promise<void>
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
-}
 
 /** هل نعمل كتطبيق مثبَّت بالفعل؟ عندها لا نعرض زر التثبيت */
 const isStandalone = () =>
@@ -53,7 +54,7 @@ function useCitizenManifest() {
 export function CitizenInstall() {
   useCitizenManifest()
 
-  const [prompt, setPrompt] = useState<InstallPromptEvent | null>(null)
+  const { deferredPrompt, installed } = usePwaState()
   const [hidden, setHidden] = useState(() => {
     try {
       return localStorage.getItem(DISMISS_KEY) === '1'
@@ -61,32 +62,25 @@ export function CitizenInstall() {
       return false
     }
   })
+  const [busy, setBusy] = useState(false)
 
-  useEffect(() => {
-    if (isStandalone()) return
-    const onPrompt = (e: Event) => {
-      // نمنع الشريط التلقائي للمتصفح كي نعرض زرنا في مكانه الصحيح
-      e.preventDefault()
-      setPrompt(e as InstallPromptEvent)
-    }
-    window.addEventListener('beforeinstallprompt', onPrompt)
-    const onInstalled = () => setPrompt(null)
-    window.addEventListener('appinstalled', onInstalled)
-    return () => {
-      window.removeEventListener('beforeinstallprompt', onPrompt)
-      window.removeEventListener('appinstalled', onInstalled)
-    }
-  }, [])
-
-  if (hidden || isStandalone() || !prompt) return null
+  if (hidden || installed || isStandalone() || !deferredPrompt) return null
 
   const dismiss = () => {
     setHidden(true)
     try {
       localStorage.setItem(DISMISS_KEY, '1')
     } catch {
-      /* التخزين قد يكون معطّلاً — الإخفاء للسشن الحالي يكفي */
+      /* التخزين قد يكون معطّلاً — الإخفاء للجلسة الحالية يكفي */
     }
+  }
+
+  const onInstall = async () => {
+    if (busy) return
+    setBusy(true)
+    const outcome = await promptInstall()
+    setBusy(false)
+    if (outcome === 'dismissed' || outcome === 'unavailable') dismiss()
   }
 
   return (
@@ -101,14 +95,9 @@ export function CitizenInstall() {
       </p>
       <button
         type="button"
-        onClick={() => {
-          void prompt.prompt()
-          void prompt.userChoice.then((c) => {
-            if (c.outcome === 'dismissed') dismiss()
-            else setPrompt(null)
-          })
-        }}
-        className="shrink-0 rounded-lg bg-[#0b4f8a] px-3 py-1.5 text-[12px] font-black text-white"
+        disabled={busy}
+        onClick={() => void onInstall()}
+        className="shrink-0 rounded-lg bg-[#0b4f8a] px-3 py-1.5 text-[12px] font-black text-white disabled:opacity-60"
       >
         تثبيت
       </button>
