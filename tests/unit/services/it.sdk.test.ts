@@ -26,6 +26,11 @@ vi.mock('@sdk/client', async () => {
       const { error } = await operation
       if (error) throw new SDKError(error.message, error.code ?? 'UNKNOWN', error)
     },
+    async sdkMaybe(operation: PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>) {
+      const { data, error } = await operation
+      if (error) throw new SDKError(error.message, error.code ?? 'UNKNOWN', error)
+      return data
+    },
     async sdkGuard(operation: PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>) {
       const { data, error } = await operation
       if (error) throw new SDKError(error.message, error.code ?? 'UNKNOWN', error)
@@ -42,6 +47,15 @@ describe('users.sdk', () => {
   beforeEach(() => {
     rpcMock.mockReset()
     invokeMock.mockReset()
+  })
+
+  it('ملف الكراج الاختياري: يقبل null ويُظهر الخطأ الفعلي', async () => {
+    rpcMock.mockResolvedValueOnce({ data: null, error: null })
+    await expect(users.garageProfileForUser('u')).resolves.toBeNull()
+    rpcMock.mockResolvedValueOnce({ data: 'karrada', error: null })
+    await expect(users.garageProfileForUser('u')).resolves.toBe('karrada')
+    rpcMock.mockResolvedValueOnce({ data: null, error: { message: 'denied', code: '42501' } })
+    await expect(users.garageProfileForUser('u')).rejects.toThrow('denied')
   })
 
   it('list يستدعي list_platform_users مع البحث', async () => {

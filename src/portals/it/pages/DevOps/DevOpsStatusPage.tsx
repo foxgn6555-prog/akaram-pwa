@@ -111,6 +111,7 @@ export default function DevOpsStatusPage() {
   const devices = s?.biometric.devices ?? []
   // «غير مستخدمة حالياً» لا تُحتسب إنذاراً: لا شيء يعتمد عليها في المنتج اليوم
   const edgeDown = (edge.data ?? []).filter((e) => e.state === 'down' && !EDGE_FUNCTIONS.find((f) => f.name === e.name)?.unused).length
+  const edgeUnknown = (edge.data ?? []).filter((e) => e.state === 'unknown' && !EDGE_FUNCTIONS.find((f) => f.name === e.name)?.unused).length
   const rlsOff = s?.database.rls_disabled_tables ?? []
   return (
     <div className="space-y-4" data-testid="devops-status-page">
@@ -171,7 +172,7 @@ export default function DevOpsStatusPage() {
       </section>
 
       <section>
-        <h2 className="mb-2 text-sm font-black">٣ · الدوال الطرفية (Edge Functions) {edge.data && <span className={clsx('ms-1 rounded-full border px-2 py-0.5 text-[10px]', TONE[edgeDown ? 'bad' : 'ok'])} data-testid="edge-summary">{edgeDown ? `${edgeDown} غير منشورة/لا تستجيب` : 'كل الدوال المستخدمة تستجيب'}</span>}</h2>
+        <h2 className="mb-2 text-sm font-black">٣ · الدوال الطرفية (Edge Functions) {edge.data && <span className={clsx('ms-1 rounded-full border px-2 py-0.5 text-[10px]', TONE[edgeDown ? 'bad' : edgeUnknown ? 'warn' : 'ok'])} data-testid="edge-summary">{edgeDown ? `${edgeDown} غير منشورة/لا تستجيب` : edgeUnknown ? `${edgeUnknown} غير قابل للفحص` : 'كل الدوال المستخدمة تستجيب'}</span>}</h2>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" data-testid="edge-grid">
           {(edge.data ?? []).map((e) => {
             const meta = EDGE_FUNCTIONS.find((f) => f.name === e.name)

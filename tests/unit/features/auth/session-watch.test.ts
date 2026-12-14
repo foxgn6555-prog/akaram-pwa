@@ -1,17 +1,17 @@
 /** 00312: زوال الجلسة داخل مسار محمي → /login؛ المسارات العامة لا تُمسّ؛ التهيئة الأولى لا تُحوّل */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const { listeners, clear } = vi.hoisted(() => ({ listeners: [] as Array<(t: string | null) => void>, clear: vi.fn() }))
+const { listeners, clear, cancelQueries, setQueryData } = vi.hoisted(() => ({ listeners: [] as Array<(t: string | null) => void>, clear: vi.fn(), cancelQueries: vi.fn(), setQueryData: vi.fn() }))
 vi.mock('@sdk/auth.sdk', () => ({
   auth: { onAuthStateChange: (cb: (t: string | null) => void) => { listeners.push(cb); return () => undefined } },
 }))
-vi.mock('@config/query-client.config', () => ({ queryClient: { clear } }))
+vi.mock('@config/query-client.config', () => ({ queryClient: { clear, cancelQueries, setQueryData } }))
 
 import { shouldRedirectToLogin, isPublicPath, startSessionWatch } from '@features/auth/session-watch'
 import { PUBLIC_ROUTES, PORTAL_ROUTES } from '@router/routes.config'
 
 describe('session-watch', () => {
-  beforeEach(() => { listeners.length = 0; clear.mockClear() })
+  beforeEach(() => { listeners.length = 0; clear.mockClear(); cancelQueries.mockClear(); setQueryData.mockClear() })
 
   it('كل المسارات العامة المعرّفة في الموجّه تُعتبر عامة', () => {
     for (const r of PUBLIC_ROUTES) expect(isPublicPath(r.path)).toBe(true)
@@ -48,5 +48,7 @@ describe('session-watch', () => {
     const emit = listeners[0]!
     emit('jwt'); emit(null)
     expect(navigate).not.toHaveBeenCalled()
+    expect(cancelQueries).toHaveBeenCalledWith({ queryKey: ['auth', 'session'] })
+    expect(setQueryData).toHaveBeenCalledWith(['auth', 'session'], null)
   })
 })

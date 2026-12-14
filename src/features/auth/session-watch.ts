@@ -7,6 +7,7 @@
  */
 import { auth } from '@sdk/auth.sdk'
 import { queryClient } from '@config/query-client.config'
+import { authKeys } from '@lib/query-keys/auth.keys'
 
 /** المسارات العامة التي لا تتطلب جلسة — mirror لـ PUBLIC_ROUTES (بلا استيراد الموجّه لتفادي الدورات) */
 export const PUBLIC_PATH_PREFIXES: readonly string[] = ['/login', '/forgot-password', '/reset-password', '/403', '/citizen']
@@ -32,9 +33,15 @@ export function startSessionWatch(router: MinimalRouter): () => void {
   return auth.onAuthStateChange((token) => {
     const has = token !== null
     // نتصرف فقط عند الانتقال من «جلسة قائمة» إلى «لا جلسة» — لا عند التهيئة الأولى
-    if (hadSession && !has && shouldRedirectToLogin(router.state.location.pathname, false)) {
-      queryClient.clear()
-      void router.navigate('/login', { replace: true })
+    if (hadSession && !has) {
+      if (shouldRedirectToLogin(router.state.location.pathname, false)) {
+        queryClient.clear()
+        void router.navigate('/login', { replace: true })
+      } else {
+        // أوقف استعلام الجلسة الجاري قبل تصفيره حتى لا يعيد بيانات قديمة.
+        void queryClient.cancelQueries({ queryKey: authKeys.session() })
+        queryClient.setQueryData(authKeys.session(), null)
+      }
     }
     hadSession = has
   })

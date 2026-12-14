@@ -17,9 +17,9 @@ beforeEach(() => vi.clearAllMocks())
 describe('citizen.sdk', () => {
   it('المواطن: الدخول والشكوى والمحادثة بالمعاملات الصحيحة (p_token أولاً)', async () => {
     // الجولة ٩: signIn لم تعد تُعيد استجابة بلا token كجلسة صالحة ⇒ نحاكي رمزاً حقيقياً
-    h.rpc.mockResolvedValueOnce({ data: { token: 'tok-1', full_name: 'علي حسين', phone: '0770', returning: true }, error: null })
-    await citizen.signIn('علي حسين', '0770')
-    expect(h.rpc).toHaveBeenLastCalledWith('citizen_sign_in', { p_name: 'علي حسين', p_phone: '0770' })
+    h.rpc.mockResolvedValueOnce({ data: { token: 'tok-1', full_name: 'علي حسين', phone: '07701234567', returning: true }, error: null })
+    await citizen.signIn('علي حسين', '07701234567')
+    expect(h.rpc).toHaveBeenLastCalledWith('citizen_sign_in', { p_name: 'علي حسين', p_phone: '07701234567' })
     await citizen.submitComplaint('t', { fullName: 'علي حسين كاظم', details: 'تفاصيل الشكوى هنا', lat: 33.3, lng: 44.4, photos: ['t/1.jpg'] })
     expect(h.rpc).toHaveBeenLastCalledWith('citizen_complaint_submit', { p_token: 't', p_full_name: 'علي حسين كاظم', p_details: 'تفاصيل الشكوى هنا', p_lat: 33.3, p_lng: 44.4, p_address: null, p_photos: ['t/1.jpg'] })
     await citizen.chatState('t', 7)

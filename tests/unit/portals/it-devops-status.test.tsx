@@ -45,6 +45,11 @@ describe('DevOpsStatusPage (00278)', () => {
     fireEvent.click(screen.getByTestId('status-refresh'))
     expect(h.refetch).toHaveBeenCalledTimes(2)
   })
+  it('الفحص غير المتاح لا يوصف بالنجاح', () => {
+    h.edge = [{ name: 'mailgun-inbound', what: 'x', state: 'unknown', http: null, latency_ms: null }]
+    render(<DevOpsStatusPage />)
+    expect(screen.getByTestId('edge-summary')).toHaveTextContent('غير قابل للفحص')
+  })
   it('فشل الوصول ⇒ رسالة واضحة وبطاقة حمراء؛ جداول بلا RLS تُسمّى', () => {
     h.error = new Error('Failed to fetch'); h.status = undefined
     const { unmount } = render(<DevOpsStatusPage />)
@@ -81,6 +86,10 @@ describe('devops.sdk edgeHealth (00278)', () => {
     }) as unknown as typeof fetch
     const r = await devops.edgeHealth(f)
     expect(r).toHaveLength(EDGE_FUNCTIONS.length)
+    for (const name of ['mailgun-inbound', 'mailgun-events']) {
+      expect(r.find((x) => x.name === name)).toMatchObject({ state: 'unknown', http: null })
+      expect((f as unknown as ReturnType<typeof vi.fn>).mock.calls.some((call: unknown[]) => String(call[0]).endsWith('/' + name))).toBe(false)
+    }
     expect(r.find((x) => x.name === 'adms-receiver')).toMatchObject({ state: 'up', http: 401 })
     expect(r.find((x) => x.name === 'biometric-pull')).toMatchObject({ state: 'down', http: 404 })
     expect(r.find((x) => x.name === 'lvn-gps-sync')).toMatchObject({ state: 'down', http: null })
@@ -98,13 +107,13 @@ describe('V-23: تمييز الفحص الحقيقي عن حجب CORS', () => {
     const f = vi.fn(async (url: string, init?: RequestInit) => {
       const method = (init as RequestInit | undefined)?.method
       if (method === 'OPTIONS') throw new TypeError('Failed to fetch')
-      if (url.endsWith('/mailgun-inbound')) return new Response(null, { status: 404 })
+      if (url.endsWith('/login-support')) return new Response(null, { status: 404 })
       return new Response(null, { status: 401 })
     }) as unknown as typeof fetch
     const r = await devops.edgeHealth(f)
-    expect(r.find((x) => x.name === 'mailgun-inbound')).toMatchObject({ state: 'down', http: 404 })
+    expect(r.find((x) => x.name === 'login-support')).toMatchObject({ state: 'down', http: 404 })
     expect(r.find((x) => x.name === 'admin-users')).toMatchObject({ state: 'up', http: 401 })
-    expect(r.filter((x) => x.state === 'down').map((x) => x.name)).toEqual(['mailgun-inbound'])
+    expect(r.filter((x) => x.state === 'down').map((x) => x.name)).toEqual(['login-support'])
     // 00409: الدوال الموسومة unused لا تُفحص شبكيًا إطلاقًا
     expect(r.find((x) => x.name === 'gps-receiver')).toMatchObject({ state: 'unknown', http: null })
   })
@@ -114,11 +123,11 @@ describe('V-23: تمييز الفحص الحقيقي عن حجب CORS', () => {
     const { devops } = await import('@sdk/devops.sdk')
     const f = vi.fn(async (url: string, init?: RequestInit) => {
       const mode = (init as RequestInit | undefined)?.mode
-      if (mode === 'no-cors' && url.endsWith('/mailgun-inbound')) return new Response(null, { status: 200 })
+      if (mode === 'no-cors' && url.endsWith('/login-support')) return new Response(null, { status: 200 })
       throw new TypeError('Failed to fetch')
     }) as unknown as typeof fetch
     const r = await devops.edgeHealth(f)
-    expect(r.find((x) => x.name === 'mailgun-inbound')).toMatchObject({ state: 'unknown', http: null })
+    expect(r.find((x) => x.name === 'login-support')).toMatchObject({ state: 'unknown', http: null })
     expect(r.find((x) => x.name === 'complaint-generate-report')).toMatchObject({ state: 'down', http: null })
     // 00409: webhooks غير منشورة ⇒ لا تُفحص
     expect(r.find((x) => x.name === 'webhooks')).toMatchObject({ state: 'unknown', http: null })

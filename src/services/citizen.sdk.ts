@@ -93,6 +93,18 @@ export function citizenErrorMessage(e: unknown): string {
 const rpc = <T,>(fn: string, args: Record<string, unknown>) => sdkGuard(supabase.rpc(fn, args as never)) as Promise<T>
 const rpcMaybe = <T,>(fn: string, args: Record<string, unknown>) => sdkMaybe(supabase.rpc(fn, args as never)) as Promise<T | null>
 
+/** صيغة القاعدة نفسها مع دعم أرقام لوحات المفاتيح العربية والفارسية. */
+export function normalizeCitizenPhone(value: string): string | null {
+  const ascii = value.replace(/[٠-٩۰-۹]/g, (digit) => {
+    const code = digit.charCodeAt(0)
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660)
+  })
+  let digits = ascii.replace(/[^0-9]/g, '')
+  if (digits.startsWith('00964')) digits = '0' + digits.slice(5)
+  else if (digits.startsWith('964')) digits = '0' + digits.slice(3)
+  return /^07[0-9]{9}$/.test(digits) ? digits : null
+}
+
 export const CITIZEN_BUCKET = 'citizen-complaints'
 export const CITIZEN_SESSION_KEY = 'citizen.session.v1'
 
@@ -105,8 +117,10 @@ export const citizen = {
    * مستقلة في PostgreSQL). هنا نحوّل الكائن إلى استثناء ليُعرض عبر citizenErrorMessage.
    */
   async signIn(name: string, phone: string) {
+    const normalizedPhone = normalizeCitizenPhone(phone)
+    if (!normalizedPhone) throw new Error('CITIZEN_PHONE_INVALID')
     const res = await rpc<CitizenSession & { error?: string; message?: string; attempts_left?: number }>(
-      'citizen_sign_in', { p_name: name, p_phone: phone },
+      'citizen_sign_in', { p_name: name, p_phone: normalizedPhone },
     )
     if (!res || !res.token) throw new Error(res?.error ?? 'CITIZEN_SESSION_INVALID')
     return res as CitizenSession
