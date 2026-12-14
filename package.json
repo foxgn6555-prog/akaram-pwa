@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "vite",
     "dev:phone": "node scripts/dev-phone.mjs",
-    "build": "npm run env:check && npm run pages:build && tsc -b && vite build",
+    "build": "npm run env:check && tsc -b && vite build && npm run pages:build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
@@ -36,7 +36,7 @@
     "functions:deploy": "bash scripts/deploy-functions.sh",
     "simulate": "bash scripts/simulate-devices.sh",
     "check:migrations": "node scripts/check-migration-history.mjs",
-    "pages:build": "tsx scripts/build-public-pages.mjs"
+    "pages:build": "tsx scripts/prerender-public-pages.mjs"
   },
   "dependencies": {
     "@fontsource/amiri": "^5.3.0",

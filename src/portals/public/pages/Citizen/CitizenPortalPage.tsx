@@ -105,6 +105,14 @@ export default function CitizenPortalPage() {
 
       <CitizenInstall />
 
+      {/* 00422 — صفحة التعريف بالشركة كانت «يتيمة»: لا رابط واحد يشير إليها،
+          فلا يصلها زائر إلا بكتابة العنوان يدوياً. الرابط هنا مرئي ومقصود. */}
+      <p className="mx-auto max-w-3xl px-4 pb-2 text-center print:hidden">
+        <a href="/about" className="text-[11px] font-bold text-slate-500 underline-offset-4 hover:text-slate-700 hover:underline">
+          عن شركة جزيرة الأكارم
+        </a>
+      </p>
+
       <footer className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 backdrop-blur print:hidden">
         <nav className="mx-auto grid max-w-3xl grid-cols-5 text-[11px] font-bold text-slate-500" aria-label="التنقل">
           {([['home', 'الرئيسية', Info], ['complaint', 'شكوى', Send], ['mine', 'شكاواي', ListChecks], ['support', 'الدعم', Headset], ['about', 'تواصل', Phone]] as const).map(([v, label, I]) => (
