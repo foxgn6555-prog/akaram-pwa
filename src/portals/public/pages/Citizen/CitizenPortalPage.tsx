@@ -108,7 +108,10 @@ export default function CitizenPortalPage() {
       {/* 00422 — صفحة التعريف بالشركة كانت «يتيمة»: لا رابط واحد يشير إليها،
           فلا يصلها زائر إلا بكتابة العنوان يدوياً. الرابط هنا مرئي ومقصود. */}
       <p className="mx-auto max-w-3xl px-4 pb-2 text-center print:hidden">
-        <a href="/about" className="text-[11px] font-bold text-slate-500 underline-offset-4 hover:text-slate-700 hover:underline">
+        {/* سلاش أخير مقصود (00424): الصفحة ملف ثابت in about/index.html،
+            وطلب `/about` بلا سلاش يُنتج 301 إلى `/about/`. التحويل مع Service
+            Worker كان يُستبدل بقشرة التطبيق فتظهر شاشة الدخول. */}
+        <a href="/about/" className="text-[11px] font-bold text-slate-500 underline-offset-4 hover:text-slate-700 hover:underline">
           عن شركة جزيرة الأكارم
         </a>
       </p>
