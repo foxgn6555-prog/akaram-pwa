@@ -48,10 +48,29 @@ if (IS_DEV) {
    * ويبقى العمل دون اتصال عبر نسخة القشرة المحفوظة ثم precache ثم offline.html.
    */
   const SHELL_CACHE = 'app-shell-r1'
-  const SHELL_KEY = new URL('/__app_shell__', self.location.origin).toString()
+  /**
+   * 00423 — مفتاح القشرة صار **لكل مسار على حدة**.
+   *
+   * كان مفتاحاً واحداً ثابتاً (`/__app_shell__`) لكل تنقّل. فأي زيارة لـ`/citizen`
+   * أو `/about` كانت تكتب HTML الخاص بها تحت المفتاح نفسه، وتطمس قشرة التطبيق.
+   * وعند انقطاع الشبكة (أو تجاوز مهلة ٣ ثوانٍ) كان `navigationHandler` يُرجع آخر
+   * ما خُزِّن تحت ذلك المفتاح — أي **صفحة الشركة أو بوابة المواطن تظهر كواجهة
+   * النظام الداخلي**، والعكس صحيح.
+   *
+   * الاختبار الحرج: فتح الموظف لتقرير الشركة `/about` ثم فتحه لبوابة الموظفين
+   * بلا اتصال ⇒ يرى صفحة الشركة الثابتة بلا أي تطبيق (شاشة ميتة).
+   *
+   * المفتاح الآن مشتقّ من مسار الطلب نفسه، فلكل صفحة قشرتها ونظيرها دون طمس.
+   */
+  const shellKeyFor = (request: Request): string => {
+    const url = new URL(request.url)
+    // نُسقط البحث (query) كي لا يتضخّم الكاش بلا نهاية — المسار وحده هوية الصفحة
+    return new URL(`/__app_shell__${url.pathname}`, self.location.origin).toString()
+  }
   const NAV_TIMEOUT_MS = 3000
 
   const navigationHandler = async (params: { request: Request }) => {
+    const shellKey = shellKeyFor(params.request)
     // ① الشبكة (بمهلة قصيرة) — القشرة الطازجة والأصول المتوافقة معها
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), NAV_TIMEOUT_MS)
@@ -60,7 +79,7 @@ if (IS_DEV) {
       if (fresh && fresh.ok) {
         try {
           const cache = await caches.open(SHELL_CACHE)
-          await cache.put(SHELL_KEY, fresh.clone())
+          await cache.put(shellKey, fresh.clone())
         } catch { /* تخزين محجوب/ممتلئ — لا يمنع العرض */ }
         return fresh
       }
@@ -71,7 +90,7 @@ if (IS_DEV) {
     }
     // ② آخر قشرة ناجحة من الشبكة
     try {
-      const cached = await (await caches.open(SHELL_CACHE)).match(SHELL_KEY)
+      const cached = await (await caches.open(SHELL_CACHE)).match(shellKey)
       if (cached) return cached
     } catch { /* تجاهل */ }
     // ③ قشرة البناء (precache) — متوافقة دائمًا مع أصول هذا الإصدار

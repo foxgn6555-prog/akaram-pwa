@@ -24,10 +24,21 @@ describe('📱 تحديث PWA على iOS (الجولة ٣-هـ)', () => {
     expect(sw).toContain("createHandlerBoundToURL('index.html')")
     expect(sw).toContain("createHandlerBoundToURL('offline.html')")
     // ترتيب الاحتياط: كاش القشرة يُقرأ قبل precache
-    const shellIdx = sw.indexOf('SHELL_CACHE)).match(SHELL_KEY)')
+    const shellIdx = sw.indexOf('SHELL_CACHE)).match(shellKey)')
     const precacheIdx = sw.indexOf('appShellHandler(params as never)')
     expect(shellIdx).toBeGreaterThan(0)
     expect(precacheIdx).toBeGreaterThan(shellIdx)
+  })
+
+  it('00423: مفتاح القشرة لكل مسار على حدة — لا يطمس HTML صفحة أخرى', () => {
+    // كان مفتاحاً ثابتاً واحداً (/__app_shell__) لكل تنقّل، فزيارة /about أو
+    // /citizen تكتب HTMLها تحته وتطمس قشرة التطبيق؛ وعند انقطاع الشبكة تُقدَّم
+    // صفحة الشركة كواجهة للنظام الداخلي.
+    expect(sw).not.toContain('SHELL_KEY')
+    expect(sw).toContain('shellKeyFor')
+    expect(sw).toMatch(/__app_shell__\$\{url\.pathname\}/)
+    // والمفتاح يسقط البحث (query) كي لا يتضخّم الكاش
+    expect(sw).toMatch(/new URL\(request\.url\)/)
   })
 
   it('زر التحديث يمرّ عبر applyPwaUpdate المضمون (لا SKIP_WAITING يتيماً)', () => {
