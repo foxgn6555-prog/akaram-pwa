@@ -65,8 +65,9 @@ describe('00421 · sitemap.xml', () => {
   it('يحتوي الصفحتين العامتين فقط', () => {
     const locs = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1])
     expect(locs).toHaveLength(2)
-    expect(locs).toContain('https://jazirat-alakarim.com/about')
-    expect(locs).toContain('https://jazirat-alakarim.com/citizen')
+    // 00424: سلاش أخير — هو العنوان النهائي بعد تحويل الخادم (about/index.html)
+    expect(locs).toContain('https://jazirat-alakarim.com/about/')
+    expect(locs).toContain('https://jazirat-alakarim.com/citizen/')
   })
 
   it('XML سليم البنية', () => {
@@ -131,7 +132,7 @@ describe('00421 · صفحة /about — يقرأها الزاحف بلا جافا
     expect(html()).toContain('og:description')
     expect(html()).toContain('og:image')
     expect(html()).toContain('rel="canonical"')
-    expect(html()).toContain('https://jazirat-alakarim.com/about')
+    expect(html()).toContain('https://jazirat-alakarim.com/about/')
   })
 
   it('تربط حسابات التواصل الرسمية', () => {
@@ -242,7 +243,9 @@ describe('00422 · صفحة /about — ثابتة مستقلة', () => {
   it('الرابط في بوابة المواطن وحدها — لا في شاشة دخول الموظفين', () => {
     // 00423: أُزيل من LoginPage بطلب صريح. شاشة الدخول للنظام الداخلي،
     // وصفحة التعريف تخصّ المواطن في بوابته.
-    expect(read('src/portals/public/pages/Citizen/CitizenPortalPage.tsx')).toContain('href="/about"')
+    // 00424: السلاش الأخير مقصود — `/about` بلا سلاش يُنتج 301، والتحويل مع
+    // Service Worker كان يُستبدل بقشرة التطبيق فتظهر شاشة دخول الموظفين.
+    expect(read('src/portals/public/pages/Citizen/CitizenPortalPage.tsx')).toContain('href="/about/"')
     const login = read('src/portals/public/pages/Login/LoginPage.tsx')
     expect(login).not.toContain('href="/about"')
   })
@@ -369,5 +372,38 @@ describe('00423 · ثغرات الاعتماديات', () => {
     const [maj, min] = [Number(m![1]), Number(m![2])]
     // المصاب: <=3.4.18 (SAFE_FOR_TEMPLATES bypass)
     expect(maj > 3 || (maj === 3 && min > 4), `dompurify ${v} مصاب`).toBe(true)
+  })
+})
+
+describe('00424 · التحويل من /about إلى شاشة الدخول', () => {
+  const sw = read('src/workers/sw.ts')
+
+  it('التحويل (opaqueredirect) ليس فشلاً — يُعاد كما هو ولا يُخزَّن', () => {
+    // طلبات التنقّل تستخدم redirect:'manual'، فتحويل 301 من /about إلى /about/
+    // يعود opaqueredirect بـ ok=false وstatus=0. معالجته بـ«ليس ok ⇒ احتياط»
+    // تُخفي **كل** تحويل في الموقع وتستبدله بقشرة التطبيق.
+    expect(sw).toContain("fresh.type === 'opaqueredirect'")
+    // يُعاد قبل فحص ok (وإلا لم يُنفَّذ أبداً — opaqueredirect له ok=false)
+    const redirIdx = sw.indexOf("fresh.type === 'opaqueredirect'")
+    const okIdx = sw.indexOf('if (fresh && fresh.ok)')
+    expect(redirIdx).toBeGreaterThan(0)
+    expect(okIdx).toBeGreaterThan(redirIdx)
+    // ولا يُخزَّن: لا جسم له وهدف التحويل غير مرئي
+    const putIdx = sw.indexOf('await cache.put(shellKey, fresh.clone())')
+    expect(putIdx).toBeGreaterThan(okIdx)
+  })
+
+  it('الصفحات المبنية مسبقاً لا يبتلعها التقاط التنقّل', () => {
+    // بدون هذا: قشرة التطبيق تُقدَّم مكان about/index.html ⇒ شاشة دخول الموظفين.
+    expect(sw).toMatch(/\^\\\/\(about\|citizen\)/)
+  })
+
+  it('الروابط تستخدم السلاش الأخير فلا تحويل أصلاً', () => {
+    expect(read('src/portals/public/pages/Citizen/CitizenPortalPage.tsx')).toContain('href="/about/"')
+    const gen = read('scripts/prerender-public-pages.mjs')
+    expect(gen).toContain('href="/citizen/"')
+    // الـcanonical يطابق العنوان النهائي بعد التحويل
+    expect(gen).toContain('${SITE}/about/')
+    expect(gen).toContain('${SITE}/citizen/')
   })
 })

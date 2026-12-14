@@ -105,7 +105,7 @@ const aboutBody = `
     <li>لوحات مؤشرات وتقارير تشغيلية</li>
   </ul>
 
-  <a class="cta" href="/citizen">بوابة خدمة المواطنين ←</a>
+  <a class="cta" href="/citizen/">بوابة خدمة المواطنين ←</a>
 
   <div class="contact">
     <div>هاتف: <a href="tel:${ORG.phone}">${esc(ORG.phoneLocal)}</a></div>
@@ -166,7 +166,7 @@ function aboutShell({ title, description, canonical, jsonLd }) {
   <div class="brand">${esc(ORG.name)}<small>الخدمات البلدية · بغداد</small></div>
 </header>
 ${aboutBody}
-<footer>${esc(ORG.name)} · ${esc(ORG.city)} — <a href="/citizen">بوابة المواطنين</a></footer>
+<footer>${esc(ORG.name)} · ${esc(ORG.city)} — <a href="/citizen/">بوابة المواطنين</a></footer>
 </div>
 </body>
 </html>`
@@ -185,7 +185,7 @@ const appShell = readFileSync(shellPath, 'utf8')
 const citizenTitle = 'بوابة خدمة المواطنين — ' + ORG.name
 const citizenDesc =
   'قناة رسمية لاستقبال شكاوى المواطنين ومتابعتها في ' + ORG.areas.join(' و') + ' — ' + ORG.name + '.'
-const citizenCanonical = `${SITE}/citizen`
+const citizenCanonical = `${SITE}/citizen/`
 
 let citizenHtml = appShell
   .replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(citizenTitle)}</title>`)
@@ -218,7 +218,7 @@ const pages = [
     html: aboutShell({
       title: `${ORG.name} — الخدمات البلدية والمنصة الإلكترونية`,
       description: DESCRIPTION_SHORT,
-      canonical: `${SITE}/about`,
+      canonical: `${SITE}/about/`,
       jsonLd: [organizationLd()],
     }),
   },
