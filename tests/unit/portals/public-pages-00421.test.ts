@@ -245,6 +245,22 @@ describe('00422 · صفحة /about — ثابتة مستقلة', () => {
     expect(citizen).toContain('href="/about"')
     expect(login).toContain('href="/about"')
   })
+
+  it('رابط الدخول لا يكرر «جزيرة الأكارم» — يُسقط E2E بـstrict mode', () => {
+    // tests/e2e/auth-flow.spec.ts يستخدم getByText('جزيرة الأكارم')، وPlaywright
+    // يرمي strict mode violation عند مطابقة أكثر من عنصر. <h1> يحمل النص،
+    // فأي رابط جديد يكرره يكسر E2E. استُخدم «من نحن» بدلاً منه.
+    const login = read('src/portals/public/pages/Login/LoginPage.tsx')
+    const visibleTexts = [...login.matchAll(/>([^<>{}\n]*جزيرة الأكارم[^<>{}\n]*)</g)].map((m) => m[1]!.trim())
+    // التعليقات العربية لا تدخل هنا (تقع خارج > <)، لكن نستثني أسطر التعليق صراحةً
+    const body = login
+      .split('\n')
+      .filter((l) => !l.trimStart().startsWith('//') && !l.trimStart().startsWith('*') && !l.trimStart().startsWith('{/*'))
+      .map((l) => l.match(/>([^<>{}\n]*جزيرة الأكارم[^<>{}\n]*)</g) ?? [])
+      .flat()
+    expect(body.filter((t) => !t.includes('{')).length).toBeLessThanOrEqual(2)
+    expect(visibleTexts.length).toBeGreaterThan(0)
+  })
 })
 
 describe('00421 · بيانات المنظمة المشتركة', () => {
