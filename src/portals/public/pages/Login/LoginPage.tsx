@@ -301,6 +301,16 @@ export default function LoginPage() {
         <div className="mt-4 flex justify-center">
           <InstallAppButton tone="light" />
         </div>
+
+        {/* 00422 — تعريف الزائر بالشركة من شاشة الدخول (بلا تسجيل دخول). */}
+        <div className="mt-3 text-center">
+          <a
+            href="/about"
+            className="text-xs font-semibold text-white/60 underline-offset-4 transition hover:text-white/90 hover:underline"
+          >
+            عن شركة جزيرة الأكارم
+          </a>
+        </div>
       </div>
       </div>
       </div>

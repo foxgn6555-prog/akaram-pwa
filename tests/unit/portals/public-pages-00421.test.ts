@@ -77,7 +77,7 @@ describe('00421 · sitemap.xml', () => {
 })
 
 describe('00421 · صفحة /about — يقرأها الزاحف بلا جافاسكربت', () => {
-  const html = read('public/about/index.html')
+  const html = read('dist/about/index.html')
   const visible = visibleText(html)
   const ld = jsonLd(html)
 
@@ -139,14 +139,32 @@ describe('00421 · صفحة /about — يقرأها الزاحف بلا جافا
   })
 })
 
-describe('00421 · صفحة /citizen', () => {
-  const html = read('public/citizen/index.html')
+describe('00422 · صفحة /citizen — تطبيق حقيقي + نص للزاحف', () => {
+  const html = read('dist/citizen/index.html')
   const visible = visibleText(html)
   const ld = jsonLd(html)
 
-  it('تحتوي نصاً حقيقياً وتعرّف الخدمة', () => {
+  it('تُشغّل التطبيق فعلاً — لا صفحة نصية جامدة', () => {
+    // سبب العطل: النسخة السابقة بلا سكربت ولا حاوية، فزر «تقديم شكوى» كان
+    // ينقل إلى نفس الصفحة الجامدة. هذه الاختبارات تمنع تكراره.
+    expect(html).toContain('<div id="root">')
+    expect(html).toMatch(/src="\/assets\/index-[A-Za-z0-9_-]+\.js"/)
+    expect(html).toMatch(/href="\/assets\/index-[A-Za-z0-9_-]+\.css"/)
+    expect(html).toContain('/boot-watchdog.js')
+  })
+
+  it('تحقن نص الزاحف داخل #root فيستبدله React', () => {
+    expect(html).toContain('data-prerender="1"')
     expect(visible).toContain('بوابة خدمة المواطنين')
-    expect(visible).toContain('شكوى')
+    expect(visible).toContain('مناطق الخدمة')
+    // النص داخل الحاوية نفسها التي يفرّغها createRoot
+    const root = html.slice(html.indexOf('<div id="root">'), html.indexOf('</div>', html.indexOf('data-prerender')))
+    expect(root).toContain('data-prerender')
+  })
+
+  it('تستخدم مانيفست المواطن لا مانيفست النظام', () => {
+    expect(html).toContain('rel="manifest" href="/manifest-citizen.webmanifest"')
+    expect(html).not.toContain('href="/manifest.webmanifest"')
   })
 
   it('تحمل بيانات GovernmentService', () => {
@@ -155,9 +173,35 @@ describe('00421 · صفحة /citizen', () => {
   })
 
   it('صياغة عربية سليمة — بلا «لـ» ملتصقة', () => {
-    // 'لـ' + 'شركة' تُنتج «لـشركة» وهو خطأ إملائي
     expect(visible).not.toContain('لـشركة')
     expect(visible).toContain('جزيرة الأكارم')
+  })
+
+  it('لا تذكر المتعهدين ولا تُظهر أرقاماً أو اسم المطوّر', () => {
+    expect(visible).not.toContain('متعهد')
+    expect(ld).not.toContain('متعهد')
+    expect(visible).not.toContain('كرار يوسف')
+    expect(ld).toContain('كرار يوسف عبدعلي')
+    expect(visible).not.toContain('١٧٥')
+    expect(visible).not.toContain('١٩ بوابة')
+    expect(ld).toContain('١٧٥')
+  })
+})
+
+describe('00422 · صفحة /about — ثابتة مستقلة', () => {
+  const html = read('dist/about/index.html')
+
+  it('لا تُحمّل التطبيق — الراوتر لا يعرف /about فكان سيُظهر 404', () => {
+    expect(html).not.toMatch(/src="\/assets\/index-[^"]*\.js"/)
+    expect(html).not.toContain('<div id="root">')
+    expect(html).toContain('<!doctype html>')
+  })
+
+  it('تصل إليها الروابط العامة فعلاً — لم تبقَ يتيمة', () => {
+    const citizen = read('src/portals/public/pages/Citizen/CitizenPortalPage.tsx')
+    const login = read('src/portals/public/pages/Login/LoginPage.tsx')
+    expect(citizen).toContain('href="/about"')
+    expect(login).toContain('href="/about"')
   })
 })
 
@@ -175,11 +219,19 @@ describe('00421 · بيانات المنظمة المشتركة', () => {
     expect(src).toContain('GPS')
   })
 
-  it('يُبنى قبل الحزمة كي تصل الصفحات إلى dist', () => {
+  it('يُبنى بعد الحزمة — الحقن يحتاج أسماء الأصول المبصومة', () => {
+    // 00422: كان قبله فتصل أسماء أصول لا وجود لها في dist.
     const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> }
     const build = pkg.scripts.build ?? ''
     expect(build).toContain('pages:build')
-    expect(build.indexOf('pages:build')).toBeLessThan(build.indexOf('vite build'))
+    expect(build.indexOf('vite build')).toBeLessThan(build.indexOf('pages:build'))
+  })
+
+  it('«المتعهدين» محذوفة من بيانات index.html أيضاً', () => {
+    // 00421 حذفها من organization.ts وحده، فبقيت نسخة منفصلة في index.html.
+    const idx = read('index.html')
+    expect(idx).not.toContain('متعهد')
+    expect(idx).toContain('الأقمار الاصطناعية')
   })
 })
 
