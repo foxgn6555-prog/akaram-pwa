@@ -26,7 +26,8 @@ import { join, dirname } from 'node:path'
 import { ORG, DESCRIPTION_SHORT, organizationLd, citizenServiceLd } from '../src/config/organization.ts'
 
 const ROOT = process.cwd()
-const DIST = join(ROOT, 'dist')
+// PRERENDER_DIST يتيح للاختبارات تشغيل السكربت على مجلد مؤقت بدل dist الحقيقي
+const DIST = process.env.PRERENDER_DIST ?? join(ROOT, 'dist')
 const SITE = 'https://jazirat-alakarim.com'
 
 const esc = (s) =>

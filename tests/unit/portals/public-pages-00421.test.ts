@@ -16,7 +16,7 @@
  */
 import { readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 const root = process.cwd()
 const read = (p: string) => readFileSync(join(root, p), 'utf8')
@@ -77,30 +77,31 @@ describe('00421 · sitemap.xml', () => {
 })
 
 describe('00421 · صفحة /about — يقرأها الزاحف بلا جافاسكربت', () => {
-  const html = read('dist/about/index.html')
-  const visible = visibleText(html)
-  const ld = jsonLd(html)
+  // 00422: الصفحات تُبنى في dist بعد vite build — نقرأها من مجلد الاختبار المؤقت
+  const html = () => readFileSync(join(buildDir, 'about/index.html'), 'utf8')
+  const visible = () => visibleText(html())
+  const ld = () => jsonLd(html())
 
   it('تحتوي نصاً حقيقياً في HTML الخام', () => {
-    expect(html).toContain('كنس وغسل الشوارع')
-    expect(html).toContain('رفع النفايات')
-    expect(html).toContain('إدارة الحاويات')
-    expect(html).toContain('تنظيف شبكات تصريف')
+    expect(html()).toContain('كنس وغسل الشوارع')
+    expect(html()).toContain('رفع النفايات')
+    expect(html()).toContain('إدارة الحاويات')
+    expect(html()).toContain('تنظيف شبكات تصريف')
   })
 
   it('تذكر مناطق العمل', () => {
-    expect(visible).toContain('الكرادة')
-    expect(visible).toContain('الزعفرانية')
+    expect(visible()).toContain('الكرادة')
+    expect(visible()).toContain('الزعفرانية')
   })
 
   it('تذكر القدرات التقنية', () => {
-    expect(visible).toContain('GPS')
-    expect(visible).toContain('الأقمار الاصطناعية')
+    expect(visible()).toContain('GPS')
+    expect(visible()).toContain('الأقمار الاصطناعية')
   })
 
   it('لا تذكر المتعهدين — طلب صريح', () => {
-    expect(visible).not.toContain('متعهد')
-    expect(ld).not.toContain('متعهد')
+    expect(visible()).not.toContain('متعهد')
+    expect(ld()).not.toContain('متعهد')
   })
 
   it('لا مدح ذاتي في المتن المرئي', () => {
@@ -111,90 +112,131 @@ describe('00421 · صفحة /about — يقرأها الزاحف بلا جافا
 
   it('الأرقام والقدرات في JSON-LD فقط', () => {
     // موجودة للزاحف
-    expect(ld).toContain('١٧٥')
-    expect(ld).toContain('١٩ بوابة')
-    expect(ld).toContain('SoftwareApplication')
+    expect(ld()).toContain('١٧٥')
+    expect(ld()).toContain('١٩ بوابة')
+    expect(ld()).toContain('SoftwareApplication')
     // وغائبة عن المتن المرئي
-    expect(visible).not.toContain('١٧٥')
-    expect(visible).not.toContain('١٩ بوابة')
-    expect(visible).not.toContain('شاشة')
+    expect(visible()).not.toContain('١٧٥')
+    expect(visible()).not.toContain('١٩ بوابة')
+    expect(visible()).not.toContain('شاشة')
   })
 
   it('اسم المطوّر للزاحف فقط', () => {
-    expect(ld).toContain('كرار يوسف عبدعلي')
-    expect(visible).not.toContain('كرار يوسف')
+    expect(ld()).toContain('كرار يوسف عبدعلي')
+    expect(visible()).not.toContain('كرار يوسف')
   })
 
   it('تحمل وسوم مشاركة ورابطاً أساسياً', () => {
-    expect(html).toContain('og:title')
-    expect(html).toContain('og:description')
-    expect(html).toContain('og:image')
-    expect(html).toContain('rel="canonical"')
-    expect(html).toContain('https://jazirat-alakarim.com/about')
+    expect(html()).toContain('og:title')
+    expect(html()).toContain('og:description')
+    expect(html()).toContain('og:image')
+    expect(html()).toContain('rel="canonical"')
+    expect(html()).toContain('https://jazirat-alakarim.com/about')
   })
 
   it('تربط حسابات التواصل الرسمية', () => {
-    expect(ld).toContain('facebook.com/share/1EePsDn85D')
-    expect(ld).toContain('tiktok.com/@jaziratalakrm')
+    expect(ld()).toContain('facebook.com/share/1EePsDn85D')
+    expect(ld()).toContain('tiktok.com/@jaziratalakrm')
+  })
+})
+
+/**
+ * 00422 — الصفحات تُبنى الآن **بعد** `vite build` داخل dist/ (لأن الحقن يحتاج
+ * أسماء الأصول المبصومة). وهذا يعني أن `npm test` — الذي يعمل على CI قبل
+ * خطوة البناء — لا يجد dist/ إطلاقاً.
+ *
+ * لهذا يُشغَّل سكربت الحقن داخل beforeAll على قالب مصغّر يحاكي dist/index.html:
+ * الاختبار يبقى صادقاً (يمرّ على نفس السكربت الإنتاجي) ويصير مستقلاً عن ترتيب
+ * خطوات CI. ولو بقي يقرأ dist مباشرة لكان يعتمد على أثر خارجي غير مضمون.
+ */
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { execFileSync } from 'node:child_process'
+
+let buildDir = ''
+
+beforeAll(() => {
+  buildDir = mkdtempSync(join(tmpdir(), 'akaram-dist-'))
+  // قالب مصغّر بنفس البنية التي ينتجها Vite: #root فارغ + مطالبات أصول مبصومة
+  writeFileSync(
+    join(buildDir, 'index.html'),
+    [
+      '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="UTF-8" />',
+      '<meta name="description" content="وصف التطبيق الداخلي" />',
+      '<title>عنوان التطبيق</title>',
+      '<link rel="manifest" href="/manifest.webmanifest" />',
+      '<script type="module" crossorigin src="/assets/index-AbCd1234.js"></script>',
+      '<link rel="stylesheet" crossorigin href="/assets/index-AbCd1234.css">',
+      '</head><body><div id="root"></div>',
+      '<script src="/boot-watchdog.js"></script></body></html>',
+    ].join('\n'),
+  )
+  execFileSync('npx', ['tsx', 'scripts/prerender-public-pages.mjs'], {
+    cwd: root,
+    env: { ...process.env, PRERENDER_DIST: buildDir },
+    stdio: 'pipe',
   })
 })
 
 describe('00422 · صفحة /citizen — تطبيق حقيقي + نص للزاحف', () => {
-  const html = read('dist/citizen/index.html')
-  const visible = visibleText(html)
-  const ld = jsonLd(html)
+  // كسولة: buildDir لا يُملأ إلا في beforeAll
+  const html = () => readFileSync(join(buildDir, 'citizen/index.html'), 'utf8')
+  const visible = () => visibleText(html())
+  const ld = () => jsonLd(html())
 
   it('تُشغّل التطبيق فعلاً — لا صفحة نصية جامدة', () => {
     // سبب العطل: النسخة السابقة بلا سكربت ولا حاوية، فزر «تقديم شكوى» كان
     // ينقل إلى نفس الصفحة الجامدة. هذه الاختبارات تمنع تكراره.
-    expect(html).toContain('<div id="root">')
-    expect(html).toMatch(/src="\/assets\/index-[A-Za-z0-9_-]+\.js"/)
-    expect(html).toMatch(/href="\/assets\/index-[A-Za-z0-9_-]+\.css"/)
-    expect(html).toContain('/boot-watchdog.js')
+    expect(html()).toContain('<div id="root">')
+    expect(html()).toMatch(/src="\/assets\/index-[A-Za-z0-9_-]+\.js"/)
+    expect(html()).toMatch(/href="\/assets\/index-[A-Za-z0-9_-]+\.css"/)
+    expect(html()).toContain('/boot-watchdog.js')
   })
 
   it('تحقن نص الزاحف داخل #root فيستبدله React', () => {
-    expect(html).toContain('data-prerender="1"')
-    expect(visible).toContain('بوابة خدمة المواطنين')
-    expect(visible).toContain('مناطق الخدمة')
+    expect(html()).toContain('data-prerender="1"')
+    expect(visible()).toContain('بوابة خدمة المواطنين')
+    expect(visible()).toContain('مناطق الخدمة')
     // النص داخل الحاوية نفسها التي يفرّغها createRoot
-    const root = html.slice(html.indexOf('<div id="root">'), html.indexOf('</div>', html.indexOf('data-prerender')))
-    expect(root).toContain('data-prerender')
+    const h = html()
+    const rt = h.slice(h.indexOf('<div id="root">'), h.indexOf('</div>', h.indexOf('data-prerender')))
+    expect(rt).toContain('data-prerender')
   })
 
   it('تستخدم مانيفست المواطن لا مانيفست النظام', () => {
-    expect(html).toContain('rel="manifest" href="/manifest-citizen.webmanifest"')
-    expect(html).not.toContain('href="/manifest.webmanifest"')
+    expect(html()).toContain('rel="manifest" href="/manifest-citizen.webmanifest"')
+    expect(html()).not.toContain('href="/manifest.webmanifest"')
   })
 
   it('تحمل بيانات GovernmentService', () => {
-    expect(ld).toContain('GovernmentService')
-    expect(ld).toContain('/citizen')
+    expect(ld()).toContain('GovernmentService')
+    expect(ld()).toContain('/citizen')
   })
 
   it('صياغة عربية سليمة — بلا «لـ» ملتصقة', () => {
-    expect(visible).not.toContain('لـشركة')
-    expect(visible).toContain('جزيرة الأكارم')
+    expect(visible()).not.toContain('لـشركة')
+    expect(visible()).toContain('جزيرة الأكارم')
   })
 
   it('لا تذكر المتعهدين ولا تُظهر أرقاماً أو اسم المطوّر', () => {
-    expect(visible).not.toContain('متعهد')
-    expect(ld).not.toContain('متعهد')
-    expect(visible).not.toContain('كرار يوسف')
-    expect(ld).toContain('كرار يوسف عبدعلي')
-    expect(visible).not.toContain('١٧٥')
-    expect(visible).not.toContain('١٩ بوابة')
-    expect(ld).toContain('١٧٥')
+    expect(visible()).not.toContain('متعهد')
+    expect(ld()).not.toContain('متعهد')
+    expect(visible()).not.toContain('كرار يوسف')
+    expect(ld()).toContain('كرار يوسف عبدعلي')
+    expect(visible()).not.toContain('١٧٥')
+    expect(visible()).not.toContain('١٩ بوابة')
+    expect(ld()).toContain('١٧٥')
   })
 })
 
 describe('00422 · صفحة /about — ثابتة مستقلة', () => {
-  const html = read('dist/about/index.html')
+  const html = () => readFileSync(join(buildDir, 'about/index.html'), 'utf8')
 
   it('لا تُحمّل التطبيق — الراوتر لا يعرف /about فكان سيُظهر 404', () => {
-    expect(html).not.toMatch(/src="\/assets\/index-[^"]*\.js"/)
-    expect(html).not.toContain('<div id="root">')
-    expect(html).toContain('<!doctype html>')
+    const h = html()
+    expect(h).not.toMatch(/src="\/assets\/index-[^"]*\.js"/)
+    expect(h).not.toContain('<div id="root">')
+    expect(h).toContain('<!doctype html>')
   })
 
   it('تصل إليها الروابط العامة فعلاً — لم تبقَ يتيمة', () => {
