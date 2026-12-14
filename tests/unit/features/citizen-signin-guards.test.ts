@@ -19,6 +19,17 @@ import { citizen, citizenErrorMessage } from '@sdk/citizen.sdk'
 beforeEach(() => rpc.mockReset())
 
 describe('citizen_sign_in — العقد الجديد', () => {
+  it('يوحّد الأرقام العربية والدولية قبل الإرسال ويرفض غير الصالح دون طلب', async () => {
+    rpc.mockResolvedValue({ data: { token: 'tok' }, error: null })
+    for (const phone of ['٠٧٧٠١٢٣٤٥٦٧', '۰۷۷۰۱۲۳۴۵۶۷', '+964 770 123 4567', '009647701234567']) {
+      await citizen.signIn('علي حسين', phone)
+      expect(rpc).toHaveBeenLastCalledWith('citizen_sign_in', { p_name: 'علي حسين', p_phone: '07701234567' })
+    }
+    rpc.mockClear()
+    await expect(citizen.signIn('علي حسين', '0770')).rejects.toThrow('CITIZEN_PHONE_INVALID')
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
   it('يمرّر المعاملات ويعيد الجلسة مع returning', async () => {
     rpc.mockResolvedValue({ data: { token: 'tok-1', full_name: 'علي حسين', phone: '07701234567', returning: true }, error: null })
     const s = await citizen.signIn('علي حسين', '07701234567')

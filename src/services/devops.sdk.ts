@@ -23,7 +23,7 @@ export interface DevOpsSnapshot { status: DevOpsStatus; latency_ms: number }
  * أي ردّ HTTP (حتى 401/405) = الدالة منشورة وتعمل. V-23: القائمة كانت ٩ فقط فتخفي
  * دوالاً منشورة وتُظهر أخرى غير منشورة؛ صارت مطابقة للمستودع (١٤).
  */
-export const EDGE_FUNCTIONS: readonly { name: string; what: string; public: boolean; unused?: boolean }[] = [
+export const EDGE_FUNCTIONS: readonly { name: string; what: string; public: boolean; unused?: boolean; browserProbeUnsupported?: boolean }[] = [
   { name: 'adms-receiver', what: 'استقبال دفع أجهزة ZKTeco', public: true },
   { name: 'biometric-bridge', what: 'استقبال وكيل الشبكة الداخلية', public: true },
   { name: 'biometric-pull', what: 'السحب من API المزود / مصدر عام', public: false },
@@ -33,8 +33,8 @@ export const EDGE_FUNCTIONS: readonly { name: string; what: string; public: bool
   { name: 'lvn-gps-sync', what: 'مزامنة LVN', public: false },
   { name: 'notification-push-dispatch', what: 'إرسال الإشعارات', public: false },
   { name: 'mailgun-send', what: 'إرسال البريد', public: false },
-  { name: 'mailgun-inbound', what: 'استقبال بريد الوارد', public: true },
-  { name: 'mailgun-events', what: 'أحداث تسليم البريد', public: true },
+  { name: 'mailgun-inbound', what: 'استقبال بريد الوارد', public: true, browserProbeUnsupported: true },
+  { name: 'mailgun-events', what: 'أحداث تسليم البريد', public: true, browserProbeUnsupported: true },
   { name: 'admin-users', what: 'إدارة الحسابات', public: false },
   { name: 'staff-login', what: 'دخول الموظفين (قفل المصدر)', public: true },
   { name: 'login-support', what: 'محادثة دعم الدخول', public: true },
@@ -74,6 +74,8 @@ export const devops = {
       // 00409: الدوال الموسومة unused غير منشورة (gps-receiver, webhooks) ⇒ لا تُطلب إطلاقًا.
       // كان الفحص يطلبها فتُرجع 404 وتُنتج خطأ CORS أحمر في console بلا فائدة (عيب مكتشَف ④-58).
       if (f.unused) return { name: f.name, what: f.what, state: 'unknown', http: null, latency_ms: null } as EdgeHealth
+      // Webhook يقبل POST موقّعاً فقط، فلا نختبره بطلبات المتصفح.
+      if (f.browserProbeUnsupported) return { name: f.name, what: f.what, state: 'unknown', http: null, latency_ms: null } as EdgeHealth
       const url = `${base}/functions/v1/${f.name}`
       const t0 = performance.now()
       const ms = () => Math.round(performance.now() - t0)

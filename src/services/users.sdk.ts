@@ -6,7 +6,7 @@
  *  · create / updateEmail / setBanned / resetPassword: Edge Function admin-users
  *    (عمليات auth تتطلب admin API عبر service_role — لا يلمسه العميل أبداً)
  */
-import { sdkGuard, sdkVoid, supabase } from './client'
+import { sdkGuard, sdkMaybe, sdkVoid, supabase } from './client'
 import { SDKError } from '@lib/errors/SDKError'
 import type { Role } from '@lib/constants/roles.constants'
 
@@ -144,7 +144,7 @@ export const users = {
   },
 
   async garageProfileForUser(userId: string): Promise<string | null> {
-    const data = await sdkGuard(supabase.rpc('garage_profile_for_user', { p_user_id: userId }))
+    const data = await sdkMaybe(supabase.rpc('garage_profile_for_user', { p_user_id: userId }))
     return typeof data === 'string' && data.length > 0 ? data : null
   },
 
