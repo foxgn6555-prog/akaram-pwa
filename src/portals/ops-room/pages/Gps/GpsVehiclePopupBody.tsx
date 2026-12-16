@@ -85,9 +85,9 @@ const TONES = {
 
 function Row({ label, value, muted }: { label: string; value: string; muted?: boolean }) {
   return (
-    <div className="flex items-start justify-between gap-2 border-t border-slate-100 py-1 first:border-t-0">
-      <span className="shrink-0 text-[10.5px] font-bold text-slate-500">{label}</span>
-      <span className={`text-right text-[11.5px] font-black leading-snug ${muted ? 'text-slate-400' : 'text-slate-900'}`}>
+    <div className="flex items-start justify-between gap-2 border-t border-slate-100 py-1 first:border-t-0 gps-veh-card__row">
+      <span className="shrink-0 text-[10.5px] font-bold gps-veh-card__label">{label}</span>
+      <span className={`text-right text-[11.5px] font-black leading-snug gps-veh-card__value ${muted ? 'gps-veh-card__value--muted' : ''}`}>
         {value}
       </span>
     </div>

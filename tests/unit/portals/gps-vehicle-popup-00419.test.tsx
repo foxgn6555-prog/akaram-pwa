@@ -311,3 +311,39 @@ describe('00419 · عقد الدالة في قاعدة البيانات', () => 
     expect(sql).toContain('drop function if exists public.gps_lvn_live_map();')
   })
 })
+
+describe('وضوح نافذة الآلية في وضعي الخريطة', () => {
+  const mapSrc = readFileSync(join(process.cwd(), 'src/portals/ops-room/pages/Gps/GpsLiveMap.tsx'), 'utf8')
+
+  it('يميّز قيم الصفوف العادية وغير المتوفرة', () => {
+    renderBody()
+    expect(screen.getByText('علي محمد عبد الزهرة')).toHaveClass('gps-veh-card__value')
+    expect(screen.getByText('لا توجد انطلاقة')).toHaveClass('gps-veh-card__value--muted')
+    expect(screen.getByText('السائق')).toHaveClass('gps-veh-card__label')
+  })
+
+  it('يحدد ألوان النصوص في الوضعين ويتغلب على قاعدة روابط Leaflet', () => {
+    expect(mapSrc).toContain('.gps-veh-card__label, .gps-veh-card__value--muted { color: #475569; }')
+    expect(mapSrc).toContain('.gps-veh-card__value:not(.gps-veh-card__value--muted) { color: #0f172a; }')
+    expect(mapSrc).toContain('.akaram-map-dark .gps-veh-card__value--muted { color: #cbd5e1; }')
+    expect(mapSrc).toContain('.akaram-map-dark .gps-veh-card__value:not(.gps-veh-card__value--muted) { color: #f1f5f9; }')
+    expect(mapSrc).toContain('.gps-veh-popup .gps-veh-card__cta {')
+    expect(mapSrc).toContain('.akaram-map-dark .gps-veh-popup .gps-veh-card__cta { background: #164e63; color: #e0f2fe; }')
+  })
+
+  it('ألوان النصوص والأزرار تحقق تبايناً لا يقل عن 4.5 إلى 1', () => {
+    const luminance = (hex: string) => {
+      const rgb = hex.match(/[\da-f]{2}/gi)!.map((part) => parseInt(part, 16) / 255)
+      const [r, g, b] = rgb.map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2)
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+    }
+    for (const [text, background] of [
+      ['475569', 'ffffff'], ['0f172a', 'ffffff'],
+      ['cbd5e1', '0f172a'], ['f1f5f9', '0f172a'],
+      ['ffffff', '0b647c'], ['e0f2fe', '164e63'],
+    ]) {
+      const values = [luminance(text!), luminance(background!)].sort((a, b) => b - a)
+      expect((values[0]! + 0.05) / (values[1]! + 0.05)).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+})

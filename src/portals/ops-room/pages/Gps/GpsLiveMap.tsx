@@ -167,7 +167,11 @@ export const GPS_CSS = `
 .akaram-map-dark .gps-veh-card__rows { border-top-color: rgba(255,255,255,.12); }
 .akaram-map-dark .gps-veh-card__title { color: #f1f5f9; }
 .akaram-map-dark .gps-veh-card__plate { color: #94a3b8; }
-.akaram-map-dark .gps-veh-card__cta { background: #164e63; color: #e0f2fe; }
+.akaram-map-dark .gps-veh-popup .gps-veh-card__cta { background: #164e63; color: #e0f2fe; }
+.akaram-map-dark .gps-veh-card__row { border-color: rgba(255,255,255,.12); }
+.akaram-map-dark .gps-veh-card__label,
+.akaram-map-dark .gps-veh-card__value--muted { color: #cbd5e1; }
+.akaram-map-dark .gps-veh-card__value:not(.gps-veh-card__value--muted) { color: #f1f5f9; }
 
 .gps-veh-card { padding: 9px 10px 8px; direction: rtl; }
 .gps-veh-card__title { margin: 0; font-size: 12px; font-weight: 900; color: #0f172a; line-height: 1.3; }
@@ -182,14 +186,16 @@ export const GPS_CSS = `
   margin-top: 6px; padding-top: 2px;
   border-top: 1px solid #e2e8f0;
 }
-.gps-veh-card__cta {
+.gps-veh-card__label, .gps-veh-card__value--muted { color: #475569; }
+.gps-veh-card__value:not(.gps-veh-card__value--muted) { color: #0f172a; }
+.gps-veh-popup .gps-veh-card__cta {
   display: flex; align-items: center; justify-content: space-between;
   margin-top: 8px; border-radius: 8px;
-  background: #0e7490; color: #fff;
+  background: #0b647c; color: #fff;
   padding: 6px 9px; font-size: 11px; font-weight: 900;
   text-decoration: none;
 }
-.gps-veh-card__cta:hover { background: #155e75; }
+.gps-veh-popup .gps-veh-card__cta:hover { background: #155e75; }
 `
 function useInjectGpsStyle() {
   useEffect(() => {
