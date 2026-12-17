@@ -5,13 +5,15 @@ declare
   m uuid:='84000000-0000-0000-0000-000000000002';
   st uuid:='84000000-0000-0000-0000-000000000003';
   op uuid:='84000000-0000-0000-0000-000000000004';
+  drv uuid:='84000000-0000-0000-0000-000000000005';
   v public.garage_vehicles; d public.garage_departures; l public.vehicle_trip_legs;
-  s public.ts_visit_weighing_steps; n bigint; mo text;
+  s public.ts_visit_weighing_steps; n bigint; mo text; tz text;
 begin
   insert into auth.users(id,email) values(g,'wf-garage@x.iq'),(m,'wf-manager@x.iq'),(st,'wf-station@x.iq'),(op,'wf-ops@x.iq');
   insert into public.user_roles(user_id,role) values(g,'central_garage_officer'),(g,'ops_room'),(m,'department_manager'),(st,'transfer_station'),(op,'ops_room');
   insert into public.manager_profiles(user_id,shift,sectors) values(m,'morning',array[7]::smallint[]);
   insert into public.garage_user_profiles(user_id,parent_sector) values(g,'zaafaraniya');
+  insert into public.station_external_drivers(id,full_name,contractor_name) values(drv,'سائق الوزن','متعهد اختبار');
 
   -- أنواع الآليات المرجعية seeded كما في المتطلبات
   select count(*) into n from public.ts_vehicle_kinds;
@@ -24,7 +26,7 @@ begin
   -- زيارة أولى: انطلاق ← وصول موقع ← إرسال للمحطة ← تأكيد الوصول
   perform set_config('role','authenticated',false);
   perform set_config('request.jwt.claim.sub',g::text,false);
-  v := public.garage_add_vehicle('كابسة دورة','DB-WF1','P-WF1','C-WF1',g::text||'/x.webp','morning','سائق الوزن',7::smallint);
+  v := public.garage_add_vehicle('كابسة دورة','DB-WF1','P-WF1','C-WF1',g::text||'/x.webp','morning',null::uuid,7::smallint,p_driver_external_id=>drv);
   d := public.garage_record_shift_departure(v.id,'morning',null);
   perform set_config('request.jwt.claim.sub',m::text,false);
   d := public.sector_confirm_vehicle_arrival(d.id,null);
@@ -115,7 +117,15 @@ begin
   perform set_config('request.jwt.claim.sub',st::text,false);
   select count(*) into n from public.ts_violations_list(null) where db_number='DB-WF1';
   if n <> 1 then raise exception 'VIOLATIONS_LIST_FAIL %', n; end if;
+  tz := current_setting('TimeZone');
+  perform set_config('TimeZone', case
+    when extract(hour from (now() at time zone 'UTC')) < 10 then 'Pacific/Honolulu'
+    when extract(hour from (now() at time zone 'UTC')) < 21 then 'Pacific/Kiritimati'
+    else 'UTC'
+  end, true);
+  if current_date = (now() at time zone 'Asia/Baghdad')::date then raise exception 'SUMMARY_TEST_TIMEZONE_DID_NOT_DIVERGE'; end if;
   select coalesce((public.ts_weight_summary(7)->'today_violations')::int,-1) into n;
+  perform set_config('TimeZone', tz, true);
   if n <> 1 then raise exception 'SUMMARY_VIOLATIONS_FAIL %', n; end if;
 
   -- الكتابة المباشرة على الخطوات/المخالفات ممنوعة (RLS)
@@ -124,9 +134,12 @@ begin
   exception when others then if sqlerrm='DIRECT_VIOLATION_INSERT_ACCEPTED' then raise; end if;
     if sqlerrm not like '%row-level security%' then raise; end if; end;
 
-  -- ناقلة الحاويات المكبسية + وزن السكسات + فولدر شهري
+  -- ناقلة الحاويات المكبسية + وزن السكسات + فولدر شهري. Seed as the test owner:
+  -- 00276 intentionally blocks direct authenticated inserts into these source tables.
+  execute 'reset role';
   insert into public.ts_carrier_records(driver_name,vehicle_type,weight_tons) values('سائق الناقلة','ناقلة حاويات',7.5);
   insert into public.ts_saksat_records(driver_name,vehicle_type,weight_tons) values('سائق سكسة','سكس',9);
+  perform set_config('role','authenticated',false);
   mo := to_char(now(),'YYYY-MM');
   n := public.ts_carrier_send_folder(mo);
   if n <> 1 then raise exception 'CARRIER_FOLDER_FAIL %', n; end if;

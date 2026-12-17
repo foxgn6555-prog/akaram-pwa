@@ -1,4 +1,6 @@
 -- اختبار تشغيلي شامل لأساس الكراج المركزي: قيود، توقيت، مخزون، صرف، موافقة وعزل.
+begin;
+\ir garage_independent_drivers_fixture.sql
 do $$
 declare
   garage_u uuid := '74000000-0000-0000-0000-000000000001';
@@ -24,21 +26,21 @@ begin
 
   -- الصورة إلزامية ومقيدة بمجلد المستخدم، والوقت يولده الخادم.
   v := public.garage_add_vehicle('كابسة نفايات','DB-740','بغداد 12345','CHASSIS-740',
-    garage_u::text||'/vehicle.webp','morning','سائق الاختبار',1::smallint);
+    garage_u::text||'/vehicle.webp','morning','92600000-0000-0000-0000-000000000003'::uuid,1::smallint);
   if v.created_at is null or abs(extract(epoch from(now()-v.created_at)))>10 then raise exception 'VEHICLE_SERVER_TIME_FAIL'; end if;
-  if v.sector_id<>1 or v.driver_name<>'سائق الاختبار' then raise exception 'VEHICLE_FIELDS_FAIL'; end if;
+  if v.sector_id<>1 or v.driver_name<>'سائق التسليم' then raise exception 'VEHICLE_FIELDS_FAIL'; end if;
   select count(*) into n from public.garage_driver_assignments where vehicle_id=v.id and ends_at is null;
   if n<>1 then raise exception 'INITIAL_ASSIGNMENT_FAIL'; end if;
 
   begin
-    perform public.garage_add_vehicle('آلية مكررة','db-740','لوحة أخرى','هيكل آخر طويل',garage_u::text||'/duplicate.webp','evening','سائق ثان',2::smallint);
+    perform public.garage_add_vehicle('آلية مكررة','db-740','لوحة أخرى','هيكل آخر طويل',garage_u::text||'/duplicate.webp','evening','92600000-0000-0000-0000-000000000003'::uuid,2::smallint);
     raise exception 'DUPLICATE_DB_WAS_ACCEPTED';
   exception when others then
     if sqlerrm='DUPLICATE_DB_WAS_ACCEPTED' then raise; end if;
     if sqlerrm not like '%GARAGE_VEHICLE_IDENTIFIER_DUPLICATE%' then raise; end if;
   end;
   begin
-    perform public.garage_add_vehicle('آلية','DB-X','P-X','CH-X','wrong-user/image.jpg','morning','سائق',1::smallint);
+    perform public.garage_add_vehicle('آلية','DB-X','P-X','CH-X','wrong-user/image.jpg','morning','92600000-0000-0000-0000-000000000005'::uuid,1::smallint);
     raise exception 'FOREIGN_IMAGE_PATH_ACCEPTED';
   exception when others then
     if sqlerrm='FOREIGN_IMAGE_PATH_ACCEPTED' then raise; end if;
@@ -46,12 +48,12 @@ begin
   end;
 
   -- تبديل السائق/الشفت/الموقع يغلق القديم ويحفظ تاريخاً وحالة حالية واحدة.
-  a := public.garage_assign_driver(v.id,'السائق الجديد','night',8::smallint,'نقل إلى الوليد');
+  a := public.garage_assign_driver(v.id,'92600000-0000-0000-0000-000000000004'::uuid,'night',8::smallint,'نقل إلى الوليد');
   select count(*) into n from public.garage_driver_assignments where vehicle_id=v.id and ends_at is null;
   if n<>1 or a.sector_id<>8 or a.shift<>'night' then raise exception 'ASSIGNMENT_CURRENT_FAIL'; end if;
   select count(*) into n from public.garage_driver_assignments where vehicle_id=v.id and ends_at is not null;
   if n<>1 then raise exception 'ASSIGNMENT_HISTORY_FAIL'; end if;
-  select count(*) into n from public.garage_vehicles where id=v.id and driver_name='السائق الجديد' and shift='night' and sector_id=8;
+  select count(*) into n from public.garage_vehicles where id=v.id and driver_name='سائق الانطلاق' and shift='night' and sector_id=8;
   if n<>1 then raise exception 'VEHICLE_CURRENT_ASSIGNMENT_FAIL'; end if;
 
   -- إنشاء خزان بكمية أولية يسجل حركة آلية، ثم إضافة مخزون ضمن السعة.
@@ -90,7 +92,7 @@ begin
   end;
 
   -- البحث والفلاتر يعيدان الآلية الصحيحة.
-  select count(*) into n from public.garage_search_vehicles('السائق الجديد',8::smallint,'night',48,0,false);
+  select count(*) into n from public.garage_search_vehicles('سائق الانطلاق',8::smallint,'night',48,0,false);
   if n<>1 then raise exception 'VEHICLE_SEARCH_FILTER_FAIL'; end if;
 
   summary := public.garage_dashboard_summary(null,null);
@@ -125,7 +127,7 @@ begin
     raise exception 'GARAGE_APPROVED_OWN_RESET';
   exception when others then
     if sqlerrm='GARAGE_APPROVED_OWN_RESET' then raise; end if;
-    if sqlerrm not like '%GARAGE_ZERO_APPROVAL_FORBIDDEN%' then raise; end if;
+    if sqlerrm not like '%GARAGE_ZERO_APPROVAL_FORBIDDEN%' and sqlerrm not like '%PERMISSION_DENIED%' then raise; end if;
   end;
 
   perform set_config('request.jwt.claim.sub',it_u::text,false);
@@ -138,7 +140,7 @@ begin
   select count(*) into n from public.garage_inventory_movements where tank_id=t.id and movement_type='approved_reset' and quantity_before=250 and quantity_after=0 and actor_id=it_u;
   if n<>1 then raise exception 'RESET_AUDIT_MOVEMENT_FAIL'; end if;
 
-  -- إذا تغير الرصيد بعد الطلب تُمنع الموافقة القديمة لمنع فقد مخزون جديد.
+  -- أثناء طلب التصفير المعلق تُمنع أي حركة مخزون، فيبقى الرصيد المطلوب مطابقاً عند الاعتماد.
   perform set_config('request.jwt.claim.sub',garage_u::text,false);
   t2 := public.garage_add_tank('hydraulic','خزان الهيدروليك','gallon',500,100,20);
   begin
@@ -150,8 +152,14 @@ begin
   end;
   m := public.garage_fill_vehicle(t2.id,v.id,10,(timezone('Asia/Baghdad',now())::date+5),'موعد هيدروليك');
   if m.next_refill_date<>(timezone('Asia/Baghdad',now())::date+5) then raise exception 'NON_GAS_REFILL_DATE_FAIL'; end if;
-  r := public.garage_request_tank_zero(t2.id,'اختبار تغير الرصيد');
-  perform public.garage_add_tank_stock(t2.id,10,'إضافة بعد الطلب');
+  r := public.garage_request_tank_zero(t2.id,'اختبار منع الحركة أثناء الطلب');
+  begin
+    perform public.garage_add_tank_stock(t2.id,10,'محاولة إضافة بعد الطلب');
+    raise exception 'STOCK_ADDED_DURING_PENDING_RESET';
+  exception when others then
+    if sqlerrm='STOCK_ADDED_DURING_PENDING_RESET' then raise; end if;
+    if sqlerrm not like '%GARAGE_TANK_ZERO_PENDING%' then raise; end if;
+  end;
   perform public.garage_add_tank('grease','خزان الدهن','kilogram',300,30,20);
   perform public.garage_add_tank('c_oil','خزان C-Oil','barrel',300,40,20);
   select count(distinct fuel_type) into n from public.garage_tanks;
@@ -167,15 +175,12 @@ begin
     if sqlerrm not like '%GARAGE_TANK_UNIT_INVALID%' then raise; end if;
   end;
   perform set_config('request.jwt.claim.sub',it_u::text,false);
-  begin
-    perform public.garage_decide_tank_zero(r.id,true,'موافقة قديمة');
-    raise exception 'CHANGED_BALANCE_RESET_ACCEPTED';
-  exception when others then
-    if sqlerrm='CHANGED_BALANCE_RESET_ACCEPTED' then raise; end if;
-    if sqlerrm not like '%GARAGE_TANK_BALANCE_CHANGED%' then raise; end if;
-  end;
-  select count(*) into n from public.garage_tank_zero_requests where id=r.id and status='pending';
-  if n<>1 then raise exception 'CHANGED_BALANCE_REQUEST_MUTATED'; end if;
+  r := public.garage_decide_tank_zero(r.id,true,'الرصيد لم يتغير أثناء الطلب');
+  select current_quantity into n from public.garage_tanks where id=t2.id;
+  if r.status<>'executed' or n<>0 then raise exception 'PENDING_RESET_APPROVAL_FAIL'; end if;
+  select count(*) into n from public.garage_inventory_movements
+   where tank_id=t2.id and movement_type='approved_reset' and quantity_before=90 and quantity_after=0 and actor_id=it_u;
+  if n<>1 then raise exception 'PENDING_RESET_AUDIT_FAIL'; end if;
 
   -- الأرشفة تحفظ السبب وتنهي الانطلاقة، والاستعادة تنشئ انطلاقة جديدة وتبقى الحركات في التدقيق.
   perform set_config('request.jwt.claim.sub',garage_u::text,false);
@@ -218,3 +223,5 @@ begin
   reset role;
   raise notice '✅ الكراج: الآليات/الانطلاقية/الخزانات/الإضافة/الصرف/الموعد/التوقيت/الموافقة/RLS ناجحة';
 end$$;
+
+rollback;

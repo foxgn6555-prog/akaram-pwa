@@ -1,7 +1,10 @@
+-- اختبار مستقل؛ تُزال بياناته بعد التنفيذ.
+begin;
+\ir gps_independent_fixture.sql
 do $$
 declare
-  ops uuid := '92000000-0000-0000-0000-000000000001';
-  employee uuid := '92000000-0000-0000-0000-000000000002';
+  ops uuid := '92100000-0000-0000-0000-000000000009';
+  employee uuid := '92100000-0000-0000-0000-000000000010';
   it_user uuid := '91000000-0000-0000-0000-000000000100';
   gid uuid;
   vid uuid;
@@ -14,13 +17,13 @@ begin
   insert into public.user_roles(user_id,role) values(it_user,'it_admin') on conflict do nothing;
   select d.id,b.garage_vehicle_id into gid,vid
   from public.gps_devices d join public.gps_vehicle_bindings b on b.device_id=d.id
-  where d.external_id='101';
+  where d.external_id='isolated-gps-independent';
   select id into dep from public.garage_departures where vehicle_id=vid order by departed_at desc limit 1;
 
   perform set_config('role','authenticated',false);
   perform set_config('request.jwt.claim.sub',ops::text,false);
   zid:=public.gps_platform_geofence_save(null,'زون الإسناد الجماعي','[{"lat":33.30,"lng":44.35},{"lat":33.30,"lng":44.37},{"lat":33.32,"lng":44.37}]','#0891b2');
-  select count(*) into n from public.gps_zone_vehicle_candidates(zid,'101') where vehicle_id=vid;
+  select count(*) into n from public.gps_zone_vehicle_candidates(zid,'GPS-INDEPENDENT') where vehicle_id=vid;
   if n<>1 then raise exception 'GPS_ZONE_CANDIDATE_SEARCH_FAIL'; end if;
   n:=public.gps_zone_replace_vehicles(zid,array[vid]);
   if n<>1 then raise exception 'GPS_ZONE_BULK_ASSIGN_FAIL'; end if;
@@ -59,3 +62,5 @@ begin
 
   raise notice '✅ GPS الجولة السابعة: الإسناد الجماعي/الحدود/السياسات/الإشعار/العزل ناجحة';
 end$$;
+
+rollback;

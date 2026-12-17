@@ -51,6 +51,11 @@ is_helper() {
   esac
 }
 
+# أرشيف تاريخي/عقد متقاعد: لا يُشغّل ولا يُحتسب نجاحاً أو فشلاً.
+is_skipped() {
+  grep -qiE '^[[:space:]]*--[[:space:]]*db-tests:[[:space:]]*skip([[:space:]]|$)' "$1"
+}
+
 # «محصّن» = معاملة تُرجَع كاملة
 is_guarded() {
   grep -qiE '^[[:space:]]*begin[[:space:]]*;' "$1" && grep -qiE '^[[:space:]]*rollback[[:space:]]*;' "$1"
@@ -58,9 +63,9 @@ is_guarded() {
 
 mapfile -t FILES < <(ls supabase/tests/*.sql tests/db/*.sql 2>/dev/null | sort)
 
-G=(); U=(); H=()
+G=(); U=(); H=(); S=()
 for f in "${FILES[@]}"; do
-  if is_helper "$f"; then H+=("$f"); elif is_guarded "$f"; then G+=("$f"); else U+=("$f"); fi
+  if is_skipped "$f"; then S+=("$f"); elif is_helper "$f"; then H+=("$f"); elif is_guarded "$f"; then G+=("$f"); else U+=("$f"); fi
 done
 
 if [ "$MODE" = "list" ]; then
@@ -69,6 +74,8 @@ if [ "$MODE" = "list" ]; then
   printf '\nغير محصّن (يحتاج قاعدة معزولة): %d\n' "${#U[@]}"
   printf '\nتمهيد/بيانات مشتركة (يُستثنى): %d\n' "${#H[@]}"
   printf '%s\n' "${H[@]}" | sed 's|^|  |'
+  printf '\nمستبعد صراحةً (تاريخي/متقاعد): %d\n' "${#S[@]}"
+  printf '%s\n' "${S[@]}" | sed 's|^|  |'
   exit 0
 fi
 

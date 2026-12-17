@@ -1,5 +1,8 @@
-do $$declare ops uuid:='92000000-0000-0000-0000-000000000001';employee uuid:='92000000-0000-0000-0000-000000000002';gid uuid;vid uuid;zid uuid;aid uuid;n bigint;begin
- select d.id,b.garage_vehicle_id into gid,vid from public.gps_devices d join public.gps_vehicle_bindings b on b.device_id=d.id where d.external_id='101';
+-- اختبار مستقل؛ تُزال بياناته بعد التنفيذ.
+begin;
+\ir gps_independent_fixture.sql
+do $$declare ops uuid:='92100000-0000-0000-0000-000000000009';employee uuid:='92100000-0000-0000-0000-000000000010';gid uuid;vid uuid;zid uuid;aid uuid;n bigint;begin
+ select d.id,b.garage_vehicle_id into gid,vid from public.gps_devices d join public.gps_vehicle_bindings b on b.device_id=d.id where d.external_id='isolated-gps-independent';
  perform set_config('role','authenticated',false);perform set_config('request.jwt.claim.sub',ops::text,false);
  zid:=public.gps_platform_geofence_save(null,'زون دورة الاختبار','[{"lat":33.30,"lng":44.35},{"lat":33.30,"lng":44.37},{"lat":33.32,"lng":44.37},{"lat":33.32,"lng":44.35}]','#06b6d4');
  perform public.gps_assign_vehicle_geofence(vid,zid);
@@ -17,3 +20,5 @@ do $$declare ops uuid:='92000000-0000-0000-0000-000000000001';employee uuid:='92
  perform public.gps_platform_geofence_archive(zid);select count(*)into n from public.gps_geofences where id=zid and not is_active;if n<>1 then raise exception'GPS_ZONE_ARCHIVE_FAIL';end if;
  perform set_config('request.jwt.claim.sub',employee::text,false);begin perform public.gps_platform_geofence_save(null,'زون ممنوع','[{"lat":33,"lng":44},{"lat":34,"lng":44},{"lat":34,"lng":45}]','#06b6d4');raise exception'GPS_ZONE_EMPLOYEE_ACCEPTED';exception when others then if sqlerrm='GPS_ZONE_EMPLOYEE_ACCEPTED'then raise;end if;if sqlerrm not like'%GPS_FORBIDDEN%'then raise;end if;end;
  raise notice'✅ GPS الزونات والتنبيهات: إنشاء/تحقق/انتقال/سجل/إقرار/معالجة/أرشفة/عزل ناجحة';end$$;
+
+rollback;

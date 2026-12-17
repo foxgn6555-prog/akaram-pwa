@@ -1,3 +1,6 @@
+-- اختبار مستقل: بيانات السائقين والآثار تُلغى في نهاية المعاملة.
+begin;
+\ir garage_independent_drivers_fixture.sql
 -- 00131 · التقرير اليومي والمحاسبة الوزنية: وارد/صادر/مجاميع/قواطع/إرسال يومي للمعاون.
 do $$
 declare
@@ -33,9 +36,9 @@ begin
   -- ثلاث زيارات: مكبس 5 طن · محطة 3 طن · مخالفة 1 طن (كيا)
   perform set_config('role','authenticated',false);
   perform set_config('request.jwt.claim.sub',g::text,false);
-  v := public.garage_add_vehicle('كابسة تقرير','DB-DR1','P-DR1','C-DR1',g::text||'/x.webp','morning','سائق التقرير',8::smallint);
+  v := public.garage_add_vehicle('كابسة تقرير','DB-DR1','P-DR1','C-DR1',g::text||'/x.webp','morning','92600000-0000-0000-0000-000000000006'::uuid,8::smallint);
   for i in 1..3 loop
-    d := public.garage_record_shift_departure(v.id,'morning',null);
+    d := public.garage_record_shift_departure(v.id,'morning','زيارة تقرير رقم '||i::text);
     perform set_config('request.jwt.claim.sub',m::text,false);
     d := public.sector_confirm_vehicle_arrival(d.id,null);
     l := public.sector_send_vehicle_to_station(d.id,'زيارة تقرير');
@@ -66,11 +69,13 @@ begin
   begin
 
     -- صادرات اليوم: سكسة بوزن مسجل · نسافة بلا وزن (قياسي 25) · ناقلة 16
-    perform set_config('request.jwt.claim.sub',st::text,false);
-    insert into public.ts_saksat_records(driver_name,weight_tons) values('سائق سكسة',10);
-    insert into public.ts_trips_records(driver_name) values('سائق نسافة');
-    insert into public.ts_carrier_records(driver_name,weight_tons) values('سائق ناقلة',16);
+    -- سجلات الخروج المباشر مغلقة بسياسة RLS؛ نزرع بيانات التقرير بصلاحية مالك قاعدة الاختبار.
+    execute 'reset role';
+    insert into public.ts_saksat_records(driver_name,weight_tons,log_date) values('سائق سكسة',10,day);
+    insert into public.ts_trips_records(driver_name,log_date) values('سائق نسافة',day);
+    insert into public.ts_carrier_records(driver_name,weight_tons,log_date) values('سائق ناقلة',16,day);
 
+    perform set_config('role','authenticated',false);
     perform set_config('request.jwt.claim.sub',op::text,false);
     r := public.ops_station_daily_report(day);
     if jsonb_array_length(r->'inbound') <> b_inbound + 3 then raise exception 'DAILY_INBOUND_FAIL %', jsonb_array_length(r->'inbound'); end if;
@@ -117,3 +122,5 @@ begin
 
   raise notice '✅ التقارير اليومية والمحاسبة الوزنية والقواطع والإرسال للمعاون ناجحة';
 end$$;
+
+rollback;

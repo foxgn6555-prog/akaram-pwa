@@ -1,4 +1,5 @@
 set client_min_messages=warning;
+\ir db-test-auth-helper.sql
 insert into auth.users(id,email) values
  ('400e0000-0000-0000-0000-000000000001','it-all@test.invalid'),
  ('400e0000-0000-0000-0000-000000000002','ops-all@test.invalid'),
@@ -14,8 +15,7 @@ insert into public.departments(id,code,name,parent_id) values
  ('400e0000-0000-0000-0000-000000000012','ALL-CHILD','فرع مشترك','400e0000-0000-0000-0000-000000000011');
 insert into public.employees(id,user_id,employee_number,full_name,hire_date,department_id,biometric_pin) values
  ('400e0000-0000-0000-0000-000000000021',null,'ALL-1','موظف بلا حساب','2024-01-01','400e0000-0000-0000-0000-000000000012',null),
- ('400e0000-0000-0000-0000-000000000022','400e0000-0000-0000-0000-000000000004','ALL-2','موظف بحساب','2024-01-01',null,'all22');
-create function pg_temp.as_user(p uuid) returns void language sql as $$select set_config('auth.user_id',p::text,false)$$;
+ ('400e0000-0000-0000-0000-000000000022','400e0000-0000-0000-0000-000000000004','ALL-2','موظف بحساب 400e','2024-01-01',null,'all22');
 create function pg_temp.expect_err(q text, code text) returns void language plpgsql as $$
 begin
  begin execute q; exception when others then if position(code in sqlerrm)>0 then return; else raise; end if; end;

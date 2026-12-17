@@ -1,6 +1,7 @@
 import EmbeddedPostgres from 'embedded-postgres';
 import pg from 'pg';
 import fs from 'fs';
+import path from 'path';
 const dir = '/tmp/epgdata';
 const pgs = new EmbeddedPostgres({ databaseDir: dir, user: 'postgres', password: 'pw', port: 54329, persistent: false, initdbFlags: ['--encoding=UTF8', '--locale=C'] });
 await pgs.initialise(); await pgs.start();
@@ -18,14 +19,26 @@ const migDir = process.env.MIGRATIONS_DIR || 'supabase/migrations';
 const files = fs.readdirSync(migDir).filter(f => f.endsWith('.sql')).sort();
 for (const f of files) await run(f, fs.readFileSync(migDir + '/' + f, 'utf8'));
 console.log('migrations ok:', files.length);
-// أوامر psql الوصفية (\\set / \\echo / \\timing) ليست SQL — تُحذف عند التشغيل عبر pg
+// أوامر psql الوصفية ليست SQL؛ تُحذف عند التشغيل عبر pg.
 const stripMeta = (sql) => sql.split('\n').filter((l) => !/^\\(set|echo|timing)\b/.test(l)).join('\n');
+// تضمين ملفات psql النسبية يحافظ على دلالات \\ir عند استخدام مشغل pg المضمّن.
+const inlineIncludes = (sql, sourcePath, stack = [path.resolve(sourcePath)]) =>
+  sql.split('\n').map((line) => {
+    const match = line.match(/^\s*\\ir\s+(.+?)\s*$/);
+    if (!match) return line;
+    const includeName = match[1].trim().replace(/^(['"])(.*)\1$/, '$2');
+    const includePath = path.resolve(path.dirname(path.resolve(sourcePath)), includeName);
+    if (stack.includes(includePath)) throw new Error(`cyclic \\ir include: ${[...stack, includePath].join(' -> ')}`);
+    const included = stripMeta(fs.readFileSync(includePath, 'utf8'));
+    return inlineIncludes(included, includePath, [...stack, includePath]);
+  }).join('\n');
 // تبعية صريحة: سطر `-- depends: tests/db/x-test.sql` في رأس الاختبار يُشغَّل قبله (مرة واحدة)
 const done = new Set();
 const runTest = async (t) => {
   if (done.has(t)) return; done.add(t);
-  const sql = stripMeta(fs.readFileSync(t, 'utf8'));
-  for (const m of sql.matchAll(/^-- depends: (\S+)/gm)) await runTest(m[1]);
+  const source = stripMeta(fs.readFileSync(t, 'utf8'));
+  for (const m of source.matchAll(/^-- depends: (\S+)/gm)) await runTest(m[1]);
+  const sql = inlineIncludes(source, t);
   await run(t, sql); console.log('test ok:', t);
 };
 for (const t of process.argv.slice(2)) await runTest(t);

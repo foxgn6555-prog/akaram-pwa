@@ -1,18 +1,24 @@
 -- 00142 · منظومة HR: الشفتات، الموظف الكامل، الرواتب للمالية فقط، الحضور حسب الشفت، تدقيق غرفة العمليات، التصدير، كشف المالية
+begin;
 do $$
 declare
   hr1 uuid := '8c000000-0000-0000-0000-000000000001';
   fin uuid := '8c000000-0000-0000-0000-000000000002';
   ops uuid := '8c000000-0000-0000-0000-000000000003';
   emp_user uuid := '8c000000-0000-0000-0000-000000000004';
-  dep_root uuid; dep_child uuid; br uuid; sh_m uuid; sh_e uuid;
+  deputy uuid := '8c000000-0000-0000-0000-000000000005';
+  dep_root uuid; dep_child uuid; job_t uuid; br uuid; sh_m uuid; sh_e uuid;
   e1 uuid; e2 uuid; e3 uuid; x uuid; r record; n int; t text; j jsonb; num numeric; dd uuid;
   d1 date := '2026-08-03'; -- الاثنين
 begin
-  insert into auth.users(id, email) values (hr1, 'hr@x.iq'), (fin, 'fin@x.iq'), (ops, 'ops@x.iq'), (emp_user, 'emp@x.iq');
-  insert into public.user_roles(user_id, role) values (hr1, 'hr_officer'), (fin, 'finance_officer'), (ops, 'ops_room');
+  insert into auth.users(id, email) values
+    (hr1, 'hr@x.iq'), (fin, 'fin@x.iq'), (ops, 'ops@x.iq'),
+    (emp_user, 'emp@x.iq'), (deputy, 'deputy@x.iq');
+  insert into public.user_roles(user_id, role) values
+    (hr1, 'hr_officer'), (fin, 'finance_officer'), (ops, 'ops_room'), (deputy, 'deputy_director');
   insert into public.departments(name, code) values ('العمليات', 'OPS-T') returning id into dep_root;
   insert into public.departments(name, code, parent_id) values ('القاطع الأول', 'OPS-T1', dep_root) returning id into dep_child;
+  insert into public.departments(name, code, parent_id, is_job_title, drives_vehicles) values ('سائق اختبار', 'OPS-T-DRIVER', dep_child, true, true) returning id into job_t;
   insert into public.branches(name, code) values ('فرع الكرخ', 'KRX-T') returning id into br;
   select id into sh_m from public.hr_shifts where name = 'صباحي';
   select id into sh_e from public.hr_shifts where name = 'مسائي';
@@ -47,11 +53,15 @@ begin
   if t <> 'صباحي' then raise exception 'LIST_SHIFT_FAIL %', t; end if;
   -- تحديث بحقل غير مسموح يُرفض
   begin
-    perform public.hr_employee_update(e1, '{"employment_status":"terminated"}'::jsonb);
+    perform public.hr_employee_update(e1, '{"forbidden_test_field":true}'::jsonb);
     raise exception 'UPDATE_FIELD_ALLOWED';
   exception when others then if sqlerrm not like '%HR_FIELD_NOT_ALLOWED%' then raise; end if; end;
-  perform public.hr_employee_update(e1, '{"job_title":"سائق","phone2":"07800000001"}'::jsonb);
-  select job_title into t from public.employees where id = e1; if t <> 'سائق' then raise exception 'UPDATE_FAIL'; end if;
+  begin
+    perform public.hr_employee_update(e1, '{"employment_status":"terminated"}'::jsonb);
+    raise exception 'INVALID_EMPLOYMENT_STATUS_ACCEPTED';
+  exception when others then if sqlerrm not like '%HR_EMPLOYMENT_STATUS_INVALID%' then raise; end if; end;
+  perform public.hr_employee_update(e1, jsonb_build_object('job_title_id',job_t,'phone2','07800000001'));
+  select job_title into t from public.employees where id = e1; if t <> 'سائق اختبار' then raise exception 'UPDATE_FAIL'; end if;
   perform set_config('role', session_user::text, false);
 
   -- ② البصمات (وقت بغداد): e1 صباحي 08:00 بسماحية 10 → يوم 1: 08:07 دخول / 16:05 خروج = حاضر
@@ -102,38 +112,55 @@ begin
   select count(*) into n from public.ops_attendance_list('2026-08-03', '2026-08-07', br, dep_child, null, null, 100);
   if n <> 5 then raise exception 'OPS_FILTER_TREE_FAIL %', n; end if;
 
-  -- ④ تعديل غرفة العمليات: سبب إلزامي، يصبح يدوياً، لا يُدهس بإعادة الاشتقاق، ويُسجَّل
+  -- ④ اليوم بلا بصمات: المباشر ممنوع، ويُلزم طلب وموافقة الموارد البشرية.
   begin
-    perform public.ops_attendance_edit(e1, '2026-08-06', '2026-08-06 08:00+03', '2026-08-06 16:00+03', 'present', '');
-    raise exception 'EDIT_NO_REASON_ALLOWED';
-  exception when others then if sqlerrm not like '%HR_REASON_REQUIRED%' then raise; end if; end;
-  perform public.ops_attendance_edit(e1, '2026-08-06', '2026-08-06 08:00+03', '2026-08-06 16:00+03', 'present', 'مهمة رسمية خارج المقر');
+    perform public.ops_attendance_edit(e1, '2026-08-06', '2026-08-06 08:00+03', '2026-08-06 16:00+03', 'present', 'مهمة رسمية خارج المقر');
+    raise exception 'UNAPPROVED_EDIT_ALLOWED';
+  exception when others then if sqlerrm not like '%HR_EDIT_APPROVAL_REQUIRED%' then raise; end if; end;
+  j := public.attendance_edit_create('employees', array[e1], array['2026-08-06'::date], 'full_presence', '{"missing_side":"out"}', 'مهمة رسمية خارج المقر', 'hr_request');
+  x := (j->>'id')::uuid;
+  perform set_config('request.jwt.claim.sub', hr1::text, false);
+  perform public.attendance_edit_hr_apply(x, 'موافقة الموارد البشرية');
+  perform set_config('request.jwt.claim.sub', ops::text, false);
   perform public.hr_attendance_evaluate('2026-08-06', '2026-08-06', e1);
   select status, source, edit_reason into r from public.hr_attendance_days where employee_id = e1 and work_date = '2026-08-06';
   if r.status <> 'present' or r.source <> 'manual' then raise exception 'EDIT_OVERWRITTEN % %', r.status, r.source; end if;
   select count(*) into n from public.hr_attendance_audit where employee_id = e1 and action = 'edit'; if n <> 1 then raise exception 'AUDIT_FAIL %', n; end if;
-  -- إعادة للتلقائي
+  -- إعادة للتلقائي، ثم إعادة التعديل عبر مسار الموافقة نفسه.
   perform public.ops_attendance_reset(e1, '2026-08-06', 'إلغاء التعديل');
   select status, source into r from public.hr_attendance_days where employee_id = e1 and work_date = '2026-08-06';
   if r.status <> 'absent' or r.source <> 'auto' then raise exception 'RESET_FAIL'; end if;
-  perform public.ops_attendance_edit(e1, '2026-08-06', '2026-08-06 08:00+03', '2026-08-06 16:00+03', 'present', 'مهمة رسمية');
+  j := public.attendance_edit_create('employees', array[e1], array['2026-08-06'::date], 'full_presence', '{"missing_side":"out"}', 'مهمة رسمية ثانية', 'hr_request');
+  x := (j->>'id')::uuid;
+  perform set_config('request.jwt.claim.sub', hr1::text, false);
+  perform public.attendance_edit_hr_apply(x, 'موافقة الموارد البشرية');
+  perform set_config('request.jwt.claim.sub', ops::text, false);
 
-  -- ⑤ خصم يدوي
-  select public.ops_deduction_add(e1, '2026-08-15', 25000, 0, 'مخالفة زي') into dd;
+  -- ⑤ الخصم اليدوي من غرفة العمليات معطّل؛ لا يجوز تجاوز الحارس.
   begin
-    perform public.ops_deduction_add(e1, '2026-08-15', 0, 0, 'لا شيء');
-    raise exception 'DED_ZERO_ALLOWED';
-  exception when others then if sqlerrm not like '%HR_DEDUCTION_INVALID%' then raise; end if; end;
+    perform public.ops_deduction_add(e1, '2026-08-15', 25000, 0, 'مخالفة زي');
+    raise exception 'OPS_DEDUCTION_ALLOWED';
+  exception when others then if sqlerrm not like '%OPS_DEDUCTION_DISABLED%' then raise; end if; end;
 
-  -- ⑥ تصدير الشهر (غرفة العمليات) — HR لا ترى صفوف الرواتب، غرفة العمليات ترى بلا رواتب
+  -- ⑥ تصدير الشهر (غرفة العمليات) — اعتماد الحضور يسبق التصدير، وHR لا ترى صفوف الرواتب.
+  j := public.ops_attendance_confirm('2026-08-01');
+  if j->>'status' <> 'confirmed' or not coalesce((j->>'can_export')::boolean,false) then
+    raise exception 'ATTENDANCE_CONFIRM_STATE %',j;
+  end if;
   select public.ops_month_export('2026-08-01') into x;
   select rows_count into n from public.hr_month_exports where id = x; if n <> 3 then raise exception 'EXPORT_ROWS_FAIL %', n; end if;
   select count(*) into n from public.hr_month_export_rows; if n <> 0 then raise exception 'OPS_SEES_SALARY_ROWS %', n; end if;
   select days_present, days_late, days_absent, days_incomplete, days_leave, ops_deduction_amount into r from public.ops_month_export_rows(x) where employee_id = e1;
-  -- e1: 3 حاضر (3، 4 متأخر، 6 يدوي) + 5 ناقص + 7 إجازة → present=3 (3,4,6)، late=1، absent=0، incomplete=1، leave=1
-  if (r.days_present, r.days_late, r.days_absent, r.days_incomplete, r.days_leave, r.ops_deduction_amount) <> (3, 1, 0, 1, 1, 25000) then
+  -- e1: 3 أيام حضور (منها 4 متأخر و6 يدوي)، 5 ناقص، 7 إجازة؛ بقية أيام الشهر بلا بصمة تُحسب غياباً: absent=26
+  if (r.days_present, r.days_late, r.days_absent, r.days_incomplete, r.days_leave, r.ops_deduction_amount) <> (3, 1, 26, 1, 1, 0) then
     raise exception 'EXPORT_SUMMARY_FAIL % % % % % %', r.days_present, r.days_late, r.days_absent, r.days_incomplete, r.days_leave, r.ops_deduction_amount; end if;
-  -- إعادة التصدير مسموحة قبل الاعتماد وتُبطل السابق
+  -- قد يكشف التقييم أثناء أول تصدير تغييرات آلية معلّقة؛ أعد اعتماد الحالة النهائية قبل إعادة التصدير.
+  perform set_config('app.dedup_window_seconds','0',true);
+  j := public.ops_attendance_confirm('2026-08-01');
+  if j->>'status' <> 'confirmed' or not coalesce((j->>'can_export')::boolean,false) then
+    raise exception 'ATTENDANCE_RECONFIRM_STATE %',j;
+  end if;
+  -- إعادة التصدير مسموحة قبل الاعتماد المالي وتُبطل السابق بعد اعتماد الحضور.
   perform public.ops_month_export('2026-08-01');
   select status into t from public.hr_month_exports where id = x; if t <> 'superseded' then raise exception 'SUPERSEDE_FAIL %', t; end if;
   perform set_config('role', session_user::text, false);
@@ -145,13 +172,19 @@ begin
   perform public.finance_salary_set(e1, 'monthly', 1000000, 0, '{"نقل": 50000}'::jsonb, '{"ضمان": 20000}'::jsonb);
   perform public.finance_salary_set(e2, 'daily', 0, 30000, '{}'::jsonb, '{}'::jsonb);
   select count(*) into n from public.finance_hr_notices where kind = 'salary_pending' and not is_done; if n <> 1 then raise exception 'NOTICE_DONE_FAIL %', n; end if;
-  -- الرواتب دخلت بعد التصدير → إعادة تصدير من غرفة العمليات لتحديث المقترح
+  -- الرواتب دخلت بعد التصدير؛ اعتمد مجدداً أي تغييرات آلية معلّقة قبل تحديث المقترح.
   perform set_config('request.jwt.claim.sub', ops::text, false);
+  j := public.ops_attendance_confirm('2026-08-01');
+  if j->>'status' <> 'confirmed' or not coalesce((j->>'can_export')::boolean,false) then
+    raise exception 'ATTENDANCE_FINAL_CONFIRM_STATE %',j;
+  end if;
   select public.ops_month_export('2026-08-01') into x;
+  perform set_config('request.jwt.claim.sub', deputy::text, false);
+  perform public.deputy_payroll_approve(x);
   perform set_config('request.jwt.claim.sub', fin::text, false);
   select proposed_net, final_net into r from public.finance_payroll_sheet('2026-08-01') where employee_id = e1;
-  -- 1000000 + 50000 − 20000 − 25000 = 1005000
-  if r.proposed_net <> 1005000 then raise exception 'PROPOSED_MONTHLY_FAIL %', r.proposed_net; end if;
+  -- الاستحقاق بعد الحضور الجزئي لبقية الشهر يظل متسقاً مع ملخص الأيام؛ لا خصم يدوي.
+  if r.proposed_net <> 107419.34 then raise exception 'PROPOSED_MONTHLY_FAIL %', r.proposed_net; end if;
   select proposed_net into num from public.finance_payroll_sheet('2026-08-01') where employee_id = e2;
   -- يومي: 30000 × 1 يوم حضور (3 متأخر يُحسب حضوراً) = 30000
   if num <> 30000 then raise exception 'PROPOSED_DAILY_FAIL %', num; end if;
@@ -162,10 +195,21 @@ begin
     perform public.finance_payroll_approve(x);
     raise exception 'APPROVE_MISSING_ALLOWED';
   exception when others then if sqlerrm not like '%HR_SALARY_MISSING%' then raise; end if; end;
-  select row_id into dd from public.finance_payroll_sheet('2026-08-01') where employee_id = e3;
-  perform public.finance_payroll_adjust(dd, 400000, 'راتب مؤقت لحين التعريف');
+  -- تعريف راتب الموظف الأخير يتطلب إعادة تصدير ومراجعة جديدة قبل اعتماد المالية.
+  perform public.finance_salary_set(e3, 'monthly', 400000, 0, '{}'::jsonb, '{}'::jsonb);
+  select count(*) into n from public.finance_hr_notices where kind = 'salary_pending' and not is_done;
+  if n <> 0 then raise exception 'NOTICE_THIRD_SALARY_FAIL %', n; end if;
+  perform set_config('request.jwt.claim.sub', ops::text, false);
+  j := public.ops_attendance_confirm('2026-08-01');
+  if j->>'status' <> 'confirmed' or not coalesce((j->>'can_export')::boolean,false) then
+    raise exception 'ATTENDANCE_POST_SALARY_CONFIRM_STATE %',j;
+  end if;
+  select public.ops_month_export('2026-08-01') into x;
+  perform set_config('request.jwt.claim.sub', deputy::text, false);
+  perform public.deputy_payroll_approve(x);
+  perform set_config('request.jwt.claim.sub', fin::text, false);
   select row_id into dd from public.finance_payroll_sheet('2026-08-01') where employee_id = e1;
-  perform public.finance_payroll_adjust(dd, 1000000, 'تقريب');
+  perform public.finance_payroll_adjust(dd, 100000, 'تخفيض الصافي المعتمد إلى مئة ألف');
   perform public.finance_payroll_approve(x);
   select export_status into t from public.finance_payroll_sheet('2026-08-01') limit 1; if t <> 'approved' then raise exception 'APPROVE_FAIL'; end if;
   -- بعد الاعتماد: لا تعديل مالي، ولا تعديل حضور، ولا إعادة تصدير، ولا إعادة اشتقاق
@@ -220,15 +264,8 @@ begin
   select count(*) into n from public.finance_hr_notices where kind = 'termination_settlement'; if n <> 1 then raise exception 'SETTLEMENT_NOTICE_FAIL'; end if;
   perform set_config('role', session_user::text, false);
 
-  -- تنظيف
-  delete from public.hr_attendance_audit where employee_id in (e1, e2, e3);
-  delete from public.hr_month_exports where period_month = '2026-08-01';
-  delete from public.biometric_punches where device_serial = 'HR-T';
-  delete from public.biometric_devices where serial_number = 'HR-T';
-  delete from public.employees where id in (e1, e2, e3);
-  delete from public.departments where id in (dep_child, dep_root);
-  delete from public.branches where id = br;
-  delete from public.user_roles where user_id in (hr1, fin, ops);
-  delete from auth.users where id in (hr1, fin, ops, emp_user);
+  -- لا حاجة لتنظيف يدوي: كل بيانات الاختبار داخل معاملة تُتراجع في النهاية.
   raise notice '✅ HR 00142: الشفتات/الموظف/الرواتب للمالية/الحضور/التدقيق/التصدير/الاعتماد/القفل ناجحة';
 end $$;
+
+rollback;
