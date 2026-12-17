@@ -131,12 +131,11 @@ begin
   perform public.attendance_edit_hr_apply(x, 'موافقة الموارد البشرية');
   perform set_config('request.jwt.claim.sub', ops::text, false);
 
-  -- ⑤ خصم يدوي
-  select public.ops_deduction_add(e1, '2026-08-15', 25000, 0, 'مخالفة زي') into dd;
+  -- ⑤ الخصم اليدوي من غرفة العمليات معطّل؛ لا يجوز تجاوز الحارس.
   begin
-    perform public.ops_deduction_add(e1, '2026-08-15', 0, 0, 'لا شيء');
-    raise exception 'DED_ZERO_ALLOWED';
-  exception when others then if sqlerrm not like '%HR_DEDUCTION_INVALID%' then raise; end if; end;
+    perform public.ops_deduction_add(e1, '2026-08-15', 25000, 0, 'مخالفة زي');
+    raise exception 'OPS_DEDUCTION_ALLOWED';
+  exception when others then if sqlerrm not like '%OPS_DEDUCTION_DISABLED%' then raise; end if; end;
 
   -- ⑥ تصدير الشهر (غرفة العمليات) — HR لا ترى صفوف الرواتب، غرفة العمليات ترى بلا رواتب
   select public.ops_month_export('2026-08-01') into x;
@@ -144,7 +143,7 @@ begin
   select count(*) into n from public.hr_month_export_rows; if n <> 0 then raise exception 'OPS_SEES_SALARY_ROWS %', n; end if;
   select days_present, days_late, days_absent, days_incomplete, days_leave, ops_deduction_amount into r from public.ops_month_export_rows(x) where employee_id = e1;
   -- e1: 3 حاضر (3، 4 متأخر، 6 يدوي) + 5 ناقص + 7 إجازة → present=3 (3,4,6)، late=1، absent=0، incomplete=1، leave=1
-  if (r.days_present, r.days_late, r.days_absent, r.days_incomplete, r.days_leave, r.ops_deduction_amount) <> (3, 1, 0, 1, 1, 25000) then
+  if (r.days_present, r.days_late, r.days_absent, r.days_incomplete, r.days_leave, r.ops_deduction_amount) <> (3, 1, 0, 1, 1, 0) then
     raise exception 'EXPORT_SUMMARY_FAIL % % % % % %', r.days_present, r.days_late, r.days_absent, r.days_incomplete, r.days_leave, r.ops_deduction_amount; end if;
   -- إعادة التصدير مسموحة قبل الاعتماد وتُبطل السابق
   perform public.ops_month_export('2026-08-01');
@@ -163,8 +162,8 @@ begin
   select public.ops_month_export('2026-08-01') into x;
   perform set_config('request.jwt.claim.sub', fin::text, false);
   select proposed_net, final_net into r from public.finance_payroll_sheet('2026-08-01') where employee_id = e1;
-  -- 1000000 + 50000 − 20000 − 25000 = 1005000
-  if r.proposed_net <> 1005000 then raise exception 'PROPOSED_MONTHLY_FAIL %', r.proposed_net; end if;
+  -- 1000000 + 50000 − 20000 = 1030000 (لا خصم يدوي)
+  if r.proposed_net <> 1030000 then raise exception 'PROPOSED_MONTHLY_FAIL %', r.proposed_net; end if;
   select proposed_net into num from public.finance_payroll_sheet('2026-08-01') where employee_id = e2;
   -- يومي: 30000 × 1 يوم حضور (3 متأخر يُحسب حضوراً) = 30000
   if num <> 30000 then raise exception 'PROPOSED_DAILY_FAIL %', num; end if;
