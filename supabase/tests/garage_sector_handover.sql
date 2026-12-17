@@ -27,7 +27,7 @@ begin
  perform set_config('request.jwt.claim.sub',m2::text,false);begin perform public.sector_send_vehicle_to_garage(d.id,null);raise exception 'WRONG_MANAGER_SEND_ACCEPTED';exception when others then if sqlerrm='WRONG_MANAGER_SEND_ACCEPTED' then raise;end if;if sqlerrm not like '%GARAGE_SITE_DEPARTURE_NOT_ALLOWED%' then raise;end if;end;
  perform set_config('request.jwt.claim.sub',m1::text,false);d:=public.sector_send_vehicle_to_garage(d.id,'انتهت الوردية');
  if d.site_departed_at is null or d.site_departed_by<>m1 or d.site_departure_notes<>'انتهت الوردية' or d.site_departed_at<d.arrived_at then raise exception 'SITE_DEPARTURE_STAGE_FAIL';end if;
- begin perform public.sector_send_vehicle_to_garage(d.id,null);raise exception 'DOUBLE_SEND_ACCEPTED';exception when others then if sqlerrm='DOUBLE_SEND_ACCEPTED' then raise;end if;if sqlerrm not like '%GARAGE_SITE_DEPARTURE_NOT_ALLOWED%' then raise;end if;end;
+ begin perform public.sector_send_vehicle_to_garage(d.id,null);raise exception 'DOUBLE_SEND_ACCEPTED';exception when others then if sqlerrm='DOUBLE_SEND_ACCEPTED' then raise;end if;if sqlerrm not like '%TRIP_LEG_ALREADY_OPEN%' then raise;end if;end;
  perform set_config('request.jwt.claim.sub',g::text,false);d:=public.garage_record_return(d.id);
  if d.returned_at is null or d.returned_by<>g or d.returned_at<d.site_departed_at then raise exception 'FINAL_GARAGE_RETURN_FAIL';end if;tripday:=(d.departed_at at time zone 'Asia/Baghdad')::date;
  select count(*) into n from public.garage_departure_days() where trip_day=tripday;if n<>1 then raise exception 'GARAGE_DAY_FOLDER_FAIL';end if;select count(*) into n from public.garage_departures_for_day(tripday) where id=d.id;if n<>1 then raise exception 'GARAGE_DAY_CONTENT_FAIL';end if;

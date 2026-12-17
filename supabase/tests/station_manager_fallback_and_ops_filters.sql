@@ -23,7 +23,7 @@ begin
    where mp.user_id = ur.user_id and ur.role = 'department_manager' and 4 = any(mp.sectors);
   perform set_config('role','authenticated',false);
   perform set_config('request.jwt.claim.sub',g::text,false);
-  v := public.garage_add_vehicle('كابسة الارتداد','DB-FB1','P-FB1','C-FB1',g::text||'/x.webp','morning','سائق الارتداد',4::smallint);
+  v := public.garage_add_vehicle('كابسة الارتداد','DB-FB1','P-FB1','C-FB1',g::text||'/x.webp','morning','92600000-0000-0000-0000-000000000003',4::smallint);
   d := public.garage_record_shift_departure(v.id,'morning',null);
   if d.recipient_manager_id is null then raise exception 'FALLBACK_MANAGER_MISSING'; end if;
 
@@ -61,7 +61,7 @@ begin
   insert into public.manager_profiles(user_id,shift,sectors) values(m1,'morning',array[4]::smallint[]);
   perform set_config('role','authenticated',false);
   perform set_config('request.jwt.claim.sub', g::text, false);
-  v := public.garage_add_vehicle('كابسة الفلاتر','DB-FB3','P-FB3','C-FB3',g::text||'/x.webp','morning','سائق الفلاتر',4::smallint);
+  v := public.garage_add_vehicle('كابسة الفلاتر','DB-FB3','P-FB3','C-FB3',g::text||'/x.webp','morning','92600000-0000-0000-0000-000000000003',4::smallint);
   d := public.garage_record_shift_departure(v.id,'morning',null);
   if d.recipient_manager_id is distinct from m1 then raise exception 'DIRECT_MANAGER_FAIL %', coalesce(d.recipient_manager_id::text,'null'); end if;
 

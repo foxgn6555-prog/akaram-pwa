@@ -38,7 +38,7 @@ begin
   perform set_config('request.jwt.claim.sub',g::text,false);
   v := public.garage_add_vehicle('كابسة تقرير','DB-DR1','P-DR1','C-DR1',g::text||'/x.webp','morning','92600000-0000-0000-0000-000000000006'::uuid,8::smallint);
   for i in 1..3 loop
-    d := public.garage_record_shift_departure(v.id,'morning',null);
+    d := public.garage_record_shift_departure(v.id,'morning','زيارة تقرير رقم '||i::text);
     perform set_config('request.jwt.claim.sub',m::text,false);
     d := public.sector_confirm_vehicle_arrival(d.id,null);
     l := public.sector_send_vehicle_to_station(d.id,'زيارة تقرير');

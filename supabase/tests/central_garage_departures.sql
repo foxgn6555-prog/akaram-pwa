@@ -35,7 +35,7 @@ begin
   closed:=public.garage_record_return(dep.id);
   if closed.returned_at is null or closed.returned_by<>garage_u or closed.returned_at<closed.departed_at then raise exception 'RETURN_FAIL'; end if;
   begin perform public.garage_record_return(dep.id);raise exception 'DOUBLE_RETURN_ACCEPTED';
-  exception when others then if sqlerrm='DOUBLE_RETURN_ACCEPTED' then raise;end if;if sqlerrm not like '%GARAGE_OPEN_DEPARTURE_NOT_FOUND%' then raise;end if;end;
+  exception when others then if sqlerrm='DOUBLE_RETURN_ACCEPTED' then raise;end if;if sqlerrm not like '%DUPLICATE_SUBMIT%' then raise;end if;end;
 
   dep:=public.garage_record_departure(v.id,null);perform set_config('request.jwt.claim.sub',manager_u::text,false);perform public.sector_confirm_vehicle_arrival(dep.id,null);perform public.sector_send_vehicle_to_garage(dep.id,null);perform set_config('request.jwt.claim.sub',garage_u::text,false);perform public.garage_record_return(dep.id);
   select count(*) into n from public.garage_today_departures() where vehicle_id=v.id;

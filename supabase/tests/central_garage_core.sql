@@ -24,14 +24,14 @@ begin
 
   -- الصورة إلزامية ومقيدة بمجلد المستخدم، والوقت يولده الخادم.
   v := public.garage_add_vehicle('كابسة نفايات','DB-740','بغداد 12345','CHASSIS-740',
-    garage_u::text||'/vehicle.webp','morning','سائق الاختبار',1::smallint);
+    garage_u::text||'/vehicle.webp','morning','92600000-0000-0000-0000-000000000003',1::smallint);
   if v.created_at is null or abs(extract(epoch from(now()-v.created_at)))>10 then raise exception 'VEHICLE_SERVER_TIME_FAIL'; end if;
-  if v.sector_id<>1 or v.driver_name<>'سائق الاختبار' then raise exception 'VEHICLE_FIELDS_FAIL'; end if;
+  if v.sector_id<>1 or v.driver_name<>'92600000-0000-0000-0000-000000000003' then raise exception 'VEHICLE_FIELDS_FAIL'; end if;
   select count(*) into n from public.garage_driver_assignments where vehicle_id=v.id and ends_at is null;
   if n<>1 then raise exception 'INITIAL_ASSIGNMENT_FAIL'; end if;
 
   begin
-    perform public.garage_add_vehicle('آلية مكررة','db-740','لوحة أخرى','هيكل آخر طويل',garage_u::text||'/duplicate.webp','evening','سائق ثان',2::smallint);
+    perform public.garage_add_vehicle('آلية مكررة','db-740','لوحة أخرى','هيكل آخر طويل',garage_u::text||'/duplicate.webp','evening','92600000-0000-0000-0000-000000000003',2::smallint);
     raise exception 'DUPLICATE_DB_WAS_ACCEPTED';
   exception when others then
     if sqlerrm='DUPLICATE_DB_WAS_ACCEPTED' then raise; end if;

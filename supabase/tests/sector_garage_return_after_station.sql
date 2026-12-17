@@ -43,6 +43,8 @@ begin
 
   perform set_config('request.jwt.claim.sub', st::text, false);
   l := public.station_confirm_vehicle_arrival(l.id, null);
+  perform public.ts_record_weighing(l.id, 5);
+  perform public.ts_complete_weighing(l.id, 'press', 'compactor_medium');
   l := public.station_dispatch_vehicle(d1.id, 'work_site', null);
 
   perform set_config('request.jwt.claim.sub', m1::text, false);
