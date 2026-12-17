@@ -283,8 +283,8 @@ export const centralGarage = {
         p_category: filter.category ?? null,
         p_ownership: filter.ownership ?? null,
         // 20261206000300 — الترتيب من القاعدة (لا يرتّب المتصفح إلا الصفحة الحالية)
-        p_sort: filter.sort ?? null,
-        p_dir: filter.dir ?? null,
+        p_sort: filter.sort ?? 'created',
+        p_dir: filter.dir ?? 'desc',
         // 00412 — حالة الخدمة (في الخدمة / خارج الخدمة)
         p_service_state: filter.serviceState ?? null,
       }),

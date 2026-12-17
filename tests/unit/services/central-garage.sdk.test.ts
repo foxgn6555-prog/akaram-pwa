@@ -128,9 +128,9 @@ describe('SDK الكراج — الآليات والانطلاقية', () => {
       p_driver: null,
       p_category: null,
       p_ownership: null,
-      // 20261206000300: الترتيب يُرسل دائماً (null = ترتيب الخادم الافتراضي)
-      p_sort: null,
-      p_dir: null,
+      // القيم الصريحة توافق عقد الدالة؛ إرسال null لا يستعمل الافتراضيات.
+      p_sort: 'created',
+      p_dir: 'desc',
       // 00412: حالة الخدمة تُرسل دائماً (null = بلا تصفية)
       p_service_state: null,
     })
@@ -141,6 +141,17 @@ describe('SDK الكراج — الآليات والانطلاقية', () => {
       areaName: 'الوليد',
       imageUrl: 'https://signed/u/v.jpg',
     })
+  })
+
+  it('يرسل ترتيباً صالحاً للأرشيف ويحافظ على الترتيب المحدد صراحةً', async () => {
+    await centralGarage.vehicles({ archived: true, pageSize: 24 })
+    expect(h.rpc).toHaveBeenLastCalledWith('garage_search_vehicles', expect.objectContaining({
+      p_archived: true, p_sort: 'created', p_dir: 'desc',
+    }))
+    await centralGarage.vehicles({ archived: true, sort: 'db', dir: 'asc' })
+    expect(h.rpc).toHaveBeenLastCalledWith('garage_search_vehicles', expect.objectContaining({
+      p_archived: true, p_sort: 'db', p_dir: 'asc',
+    }))
   })
 
   it('يجلب تفاصيل آلية واحدة مع المنطقة ورابط صورة موقّع', async () => {
