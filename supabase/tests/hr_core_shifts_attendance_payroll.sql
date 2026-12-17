@@ -107,21 +107,29 @@ begin
   select count(*) into n from public.ops_attendance_list('2026-08-03', '2026-08-07', br, dep_child, null, null, 100);
   if n <> 5 then raise exception 'OPS_FILTER_TREE_FAIL %', n; end if;
 
-  -- ④ تعديل غرفة العمليات: سبب إلزامي، يصبح يدوياً، لا يُدهس بإعادة الاشتقاق، ويُسجَّل
+  -- ④ اليوم بلا بصمات: المباشر ممنوع، ويُلزم طلب وموافقة الموارد البشرية.
   begin
-    perform public.ops_attendance_edit(e1, '2026-08-06', '2026-08-06 08:00+03', '2026-08-06 16:00+03', 'present', '');
-    raise exception 'EDIT_NO_REASON_ALLOWED';
-  exception when others then if sqlerrm not like '%HR_REASON_REQUIRED%' then raise; end if; end;
-  perform public.ops_attendance_edit(e1, '2026-08-06', '2026-08-06 08:00+03', '2026-08-06 16:00+03', 'present', 'مهمة رسمية خارج المقر');
+    perform public.ops_attendance_edit(e1, '2026-08-06', '2026-08-06 08:00+03', '2026-08-06 16:00+03', 'present', 'مهمة رسمية خارج المقر');
+    raise exception 'UNAPPROVED_EDIT_ALLOWED';
+  exception when others then if sqlerrm not like '%HR_EDIT_APPROVAL_REQUIRED%' then raise; end if; end;
+  j := public.attendance_edit_create('employees', array[e1], array['2026-08-06'::date], 'full_presence', '{"missing_side":"out"}', 'مهمة رسمية خارج المقر', 'hr_request');
+  x := (j->>'id')::uuid;
+  perform set_config('request.jwt.claim.sub', hr1::text, false);
+  perform public.attendance_edit_hr_apply(x, 'موافقة الموارد البشرية');
+  perform set_config('request.jwt.claim.sub', ops::text, false);
   perform public.hr_attendance_evaluate('2026-08-06', '2026-08-06', e1);
   select status, source, edit_reason into r from public.hr_attendance_days where employee_id = e1 and work_date = '2026-08-06';
   if r.status <> 'present' or r.source <> 'manual' then raise exception 'EDIT_OVERWRITTEN % %', r.status, r.source; end if;
   select count(*) into n from public.hr_attendance_audit where employee_id = e1 and action = 'edit'; if n <> 1 then raise exception 'AUDIT_FAIL %', n; end if;
-  -- إعادة للتلقائي
+  -- إعادة للتلقائي، ثم إعادة التعديل عبر مسار الموافقة نفسه.
   perform public.ops_attendance_reset(e1, '2026-08-06', 'إلغاء التعديل');
   select status, source into r from public.hr_attendance_days where employee_id = e1 and work_date = '2026-08-06';
   if r.status <> 'absent' or r.source <> 'auto' then raise exception 'RESET_FAIL'; end if;
-  perform public.ops_attendance_edit(e1, '2026-08-06', '2026-08-06 08:00+03', '2026-08-06 16:00+03', 'present', 'مهمة رسمية');
+  j := public.attendance_edit_create('employees', array[e1], array['2026-08-06'::date], 'full_presence', '{"missing_side":"out"}', 'مهمة رسمية ثانية', 'hr_request');
+  x := (j->>'id')::uuid;
+  perform set_config('request.jwt.claim.sub', hr1::text, false);
+  perform public.attendance_edit_hr_apply(x, 'موافقة الموارد البشرية');
+  perform set_config('request.jwt.claim.sub', ops::text, false);
 
   -- ⑤ خصم يدوي
   select public.ops_deduction_add(e1, '2026-08-15', 25000, 0, 'مخالفة زي') into dd;
