@@ -1,3 +1,14 @@
+-- بيانات مستقلة؛ لا تعتمد على اختبارات أخرى ولا تترك آثاراً.
+begin;
+insert into public.departments(id,name,code) values ('92300000-0000-0000-0000-000000000001','قسم اختبار نطاق الكراج','SCOPE-TEST-DEP');
+insert into public.departments(id,name,code,parent_id,is_job_title,drives_vehicles)
+values ('92300000-0000-0000-0000-000000000002','سائق نطاق الكراج','SCOPE-TEST-DRIVER','92300000-0000-0000-0000-000000000001',true,true);
+insert into public.employees(id,employee_number,full_name,hire_date,phone,job_title_id) values
+ ('92300000-0000-0000-0000-000000000003','SCOPE-DRIVER-K','سائق الكرادة','2024-01-01','07700000031','92300000-0000-0000-0000-000000000002'),
+ ('92300000-0000-0000-0000-000000000004','SCOPE-DRIVER-Z','سائق الزعفرانية','2024-01-01','07700000032','92300000-0000-0000-0000-000000000002');
+insert into auth.users(id,email) values ('92300000-0000-0000-0000-000000000005','scope-manager@example.invalid');
+insert into public.user_roles(user_id,role) values ('92300000-0000-0000-0000-000000000005','department_manager');
+insert into public.manager_profiles(user_id,shift,sectors) values ('92300000-0000-0000-0000-000000000005','morning',array[1]::smallint[]);
 -- ملكية غرفة العمليات لقاعدة الآليات وعزل كراجي الكرادة والزعفرانية.
 do $$
 declare
@@ -11,8 +22,8 @@ begin
  insert into public.user_roles(user_id,role)values(ops,'ops_room'),(garage_k,'central_garage_officer'),(garage_z,'central_garage_officer');
  insert into public.garage_user_profiles(user_id,parent_sector)values(garage_k,'karrada'),(garage_z,'zaafaraniya');
  perform set_config('role','authenticated',false);perform set_config('request.jwt.claim.sub',ops::text,false);
- vk:=public.garage_add_vehicle('آلية الكرادة','DB-SCOPE-K','P-SCOPE-K','C-SCOPE-K',ops::text||'/k.webp','morning','سائق الكرادة',1::smallint);
- vz:=public.garage_add_vehicle('آلية الزعفرانية','DB-SCOPE-Z','P-SCOPE-Z','C-SCOPE-Z',ops::text||'/z.webp','morning','سائق الزعفرانية',5::smallint);
+ vk:=public.garage_add_vehicle('آلية الكرادة','DB-SCOPE-K','P-SCOPE-K','C-SCOPE-K',ops::text||'/k.webp','morning','92300000-0000-0000-0000-000000000003'::uuid,1::smallint);
+ vz:=public.garage_add_vehicle('آلية الزعفرانية','DB-SCOPE-Z','P-SCOPE-Z','C-SCOPE-Z',ops::text||'/z.webp','morning','92300000-0000-0000-0000-000000000004'::uuid,5::smallint);
  perform set_config('request.jwt.claim.sub',garage_k::text,false);
  select count(*)into n from public.garage_search_vehicles(null,null,null,100,0,false)where parent_sector<>'karrada';if n<>0 then raise exception'KARRADA_GARAGE_SCOPE_FAIL';end if;select count(*)into n from public.garage_search_vehicles('DB-SCOPE-K',null,null,100,0,false);if n<>1 then raise exception'KARRADA_OWN_VEHICLE_MISSING';end if;
  select count(*)into n from public.garage_visible_areas();if n<>4 then raise exception'KARRADA_AREAS_SCOPE_FAIL';end if;
@@ -26,3 +37,5 @@ begin
  select count(*)into n from public.garage_visible_areas();if n<>4 then raise exception'ZAAFARANIYA_AREAS_SCOPE_FAIL';end if;
  execute'reset role';raise notice'✅ غرفة العمليات تملك الآليات وكراجا القاطعين معزولان والانطلاق محمي';
 end$$;
+
+rollback;

@@ -1,7 +1,10 @@
+-- اختبار مستقل؛ تُزال بياناته بعد التنفيذ.
+begin;
+\ir gps_independent_fixture.sql
 do $$
-declare ops uuid:='92000000-0000-0000-0000-000000000001';gid uuid;vid uuid;dep uuid;aid uuid;n bigint;begin
+declare ops uuid:='92100000-0000-0000-0000-000000000009';gid uuid;vid uuid;dep uuid;aid uuid;n bigint;begin
  execute'reset role';
- select d.id,b.garage_vehicle_id into gid,vid from public.gps_devices d join public.gps_vehicle_bindings b on b.device_id=d.id where d.external_id='101';
+ select d.id,b.garage_vehicle_id into gid,vid from public.gps_devices d join public.gps_vehicle_bindings b on b.device_id=d.id where d.external_id='isolated-gps-independent';
  select id into dep from public.garage_departures where vehicle_id=vid order by departed_at desc limit 1;
  update public.garage_departures set departed_at=now()-interval'1 hour' where id=dep;
  insert into public.gps_device_position_history(device_id,latitude,longitude,speed,fix_time,raw_data)values
@@ -19,3 +22,5 @@ declare ops uuid:='92000000-0000-0000-0000-000000000001';gid uuid;vid uuid;dep u
  select count(*)into n from public.notifications where user_id=ops and entity_id=aid and dedupe_key like'gps_alert:%:escalation:%';if n<>3 then raise exception'GPS_MULTI_LEVEL_ESCALATION_FAIL %',n;end if;
  perform public.notification_evaluate_gps_escalations();select count(*)into n from public.notifications where user_id=ops and entity_id=aid and dedupe_key like'gps_alert:%:escalation:%';if n<>3 then raise exception'GPS_MULTI_LEVEL_DEDUPE_FAIL';end if;
  raise notice'✅ GPS الجولة العاشرة: توقفات/حركة/انقطاعات/تصدير/3 مستويات تصعيد ناجحة';end$$;
+
+rollback;

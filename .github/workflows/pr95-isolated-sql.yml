@@ -1,0 +1,84 @@
+name: PR95 isolated SQL diagnostics
+
+on:
+  pull_request:
+    paths:
+      - 'supabase/tests/**'
+      - 'supabase/migrations/**'
+      - 'tests/db/**'
+      - 'scripts/db-tests.sh'
+      - '.github/workflows/pr95-isolated-sql.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Each matrix job has a fresh Supabase database, not a shared test fixture.
+jobs:
+  individual:
+    name: Individual ${{ matrix.test }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        test:
+          - central_garage_core.sql
+          - central_garage_departures.sql
+          - central_garage_multi_vehicle_reports.sql
+          - garage_sector_handover.sql
+          - notification_policy_control.sql
+          - sector_garage_return_after_station.sql
+          - station_daily_reports.sql
+          - garage_two_sector_full_cycle.sql
+          - maintenance_timeline_push_operations.sql
+          - hr_core_shifts_attendance_payroll.sql
+    env:
+      PGURL: postgresql://postgres:postgres@localhost:54322/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.122.1
+      - name: Start isolated Supabase
+        run: supabase start -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,storage-api,supavisor
+      - name: Apply migrations to empty database
+        run: supabase db reset
+      - name: Install pgTAP
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -c 'create extension if not exists pgtap;'
+      - name: Run one test, stop on first SQL error
+        run: bash scripts/db-tests.sh --all --only '${{ matrix.test }}'
+      - name: Stop isolated Supabase
+        if: always()
+        run: supabase stop --no-backup || true
+
+  group:
+    name: SQL group after individual diagnostics
+    needs: individual
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PGURL: postgresql://postgres:postgres@localhost:54322/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.122.1
+      - name: Start isolated Supabase
+        run: supabase start -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,storage-api,supavisor
+      - name: Apply migrations to empty database
+        run: supabase db reset
+      - name: Install pgTAP
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -c 'create extension if not exists pgtap;'
+      - name: Run SQL group without allow-fail
+        run: |
+          set +e
+          bash scripts/db-tests.sh --all 2>&1 | tee /tmp/pr95-sql-group.log
+          result=${PIPESTATUS[0]}
+          summary=$(grep '════ النتيجة:' /tmp/pr95-sql-group.log | tail -1)
+          if [ -n "$summary" ]; then echo "::notice title=SQL group counts::$summary"; else echo '::warning title=SQL group counts::Runner ended without a summary'; fi
+          exit "$result"
+      - name: Stop isolated Supabase
+        if: always()
+        run: supabase stop --no-backup || true
