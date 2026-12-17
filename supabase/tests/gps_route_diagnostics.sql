@@ -7,7 +7,7 @@ insert into public.user_roles(user_id,role) values
  ('92100000-0000-0000-0000-000000000007','ops_room'),
  ('92100000-0000-0000-0000-000000000008','employee');
 do $$
-declare p uuid; d uuid; v uuid;
+declare p uuid; d uuid; other_device uuid; v uuid;
 begin
  select id into p from public.gps_providers where type='vendor_api' limit 1;
  if p is null then raise exception 'GPS_TEST_PROVIDER_MISSING'; end if;
@@ -19,6 +19,13 @@ begin
  values(v,'سائق اختبار','morning',1,'92100000-0000-0000-0000-000000000007',now()-interval '1 hour');
  insert into public.gps_device_position_history(device_id,latitude,longitude,speed,fix_time)
  values(d,33.31,44.36,0,now()-interval '30 minutes');
+ -- حجم واقعي يحفّز المخطّط على اختيار فهرس الجهاز والوقت بدلاً من فهرس الوقت وحده.
+ insert into public.gps_devices(provider_id,external_id,name)
+ values(p,'isolated-gps-diagnostics-other','جهاز آخر') returning id into other_device;
+ insert into public.gps_device_position_history(device_id,latitude,longitude,speed,fix_time)
+ select other_device,33.31,44.36,0,now()-make_interval(secs => i)
+ from generate_series(1,3000) i;
+ analyze public.gps_device_position_history;
 end $$;
 do $$declare ops uuid:='92100000-0000-0000-0000-000000000007';employee uuid:='92100000-0000-0000-0000-000000000008';dep uuid;device uuid;r record;plan text:='';plan_line text;begin
  execute'reset role';select gd.id,b.device_id into dep,device from public.garage_departures gd join public.gps_vehicle_bindings b on b.garage_vehicle_id=gd.vehicle_id join public.gps_devices d on d.id=b.device_id where d.external_id='isolated-gps-diagnostics'order by gd.departed_at desc limit 1;
