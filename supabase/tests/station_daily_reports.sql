@@ -71,9 +71,9 @@ begin
     -- صادرات اليوم: سكسة بوزن مسجل · نسافة بلا وزن (قياسي 25) · ناقلة 16
     -- سجلات الخروج المباشر مغلقة بسياسة RLS؛ نزرع بيانات التقرير بصلاحية مالك قاعدة الاختبار.
     execute 'reset role';
-    insert into public.ts_saksat_records(driver_name,weight_tons) values('سائق سكسة',10);
-    insert into public.ts_trips_records(driver_name) values('سائق نسافة');
-    insert into public.ts_carrier_records(driver_name,weight_tons) values('سائق ناقلة',16);
+    insert into public.ts_saksat_records(driver_name,weight_tons,log_date) values('سائق سكسة',10,day);
+    insert into public.ts_trips_records(driver_name,log_date) values('سائق نسافة',day);
+    insert into public.ts_carrier_records(driver_name,weight_tons,log_date) values('سائق ناقلة',16,day);
 
     perform set_config('role','authenticated',false);
     perform set_config('request.jwt.claim.sub',op::text,false);

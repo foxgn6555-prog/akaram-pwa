@@ -26,7 +26,7 @@ const inlineIncludes = (sql, sourcePath, stack = [path.resolve(sourcePath)]) =>
   sql.split('\n').map((line) => {
     const match = line.match(/^\s*\\ir\s+(.+?)\s*$/);
     if (!match) return line;
-    const includeName = match[1].trim().replace(/^(['\"])(.*)\1$/, '$2');
+    const includeName = match[1].trim().replace(/^(['"])(.*)\1$/, '$2');
     const includePath = path.resolve(path.dirname(path.resolve(sourcePath)), includeName);
     if (stack.includes(includePath)) throw new Error(`cyclic \\ir include: ${[...stack, includePath].join(' -> ')}`);
     const included = stripMeta(fs.readFileSync(includePath, 'utf8'));
