@@ -12,6 +12,42 @@ end $$;
 create extension if not exists btree_gin;
 create extension if not exists pg_trgm;
 
+-- ── pg_cron shim: migrations may register jobs even when no local extension exists ──
+-- The embedded PostgreSQL runner has no Supabase extensions; store schedules without executing them.
+create schema if not exists cron;
+create table if not exists cron.job (
+  jobid bigint generated always as identity primary key,
+  jobname text unique,
+  schedule text not null,
+  command text not null,
+  active boolean not null default true
+);
+create or replace function cron.unschedule(p_jobname text) returns boolean
+language plpgsql as $$
+begin
+  delete from cron.job where jobname = p_jobname;
+  return found;
+end;
+$$;
+create or replace function cron.unschedule(p_jobid bigint) returns boolean
+language plpgsql as $$
+begin
+  delete from cron.job where jobid = p_jobid;
+  return found;
+end;
+$$;
+create or replace function cron.schedule(p_jobname text, p_schedule text, p_command text) returns bigint
+language plpgsql as $$
+declare v_jobid bigint;
+begin
+  insert into cron.job(jobname, schedule, command)
+  values (p_jobname, p_schedule, p_command)
+  on conflict (jobname) do update set schedule = excluded.schedule, command = excluded.command
+  returning jobid into v_jobid;
+  return v_jobid;
+end;
+$$;
+
 -- ── مخطط auth (Supabase GoTrue مبسّط) ──
 create schema if not exists auth;
 grant usage on schema auth to public;
@@ -31,7 +67,8 @@ returns uuid
 language sql stable
 set search_path = ''
 as $$
-  select nullif(current_setting('auth.user_id', true), '')::uuid;
+  select nullif(coalesce(nullif(current_setting('auth.user_id', true), ''),
+                          nullif(current_setting('request.jwt.claim.sub', true), '')), '')::uuid;
 $$;
 grant execute on function auth.uid() to public;
 

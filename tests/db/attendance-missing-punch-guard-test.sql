@@ -1,31 +1,4 @@
-set client_min_messages=warning;
-insert into auth.users(id,email) values
- ('39940000-0000-0000-0000-000000000001','missing-ops@test.invalid'),('39940000-0000-0000-0000-000000000002','missing-hr@test.invalid'),
- ('39940000-0000-0000-0000-000000000003','missing-dep@test.invalid'),('39940000-0000-0000-0000-000000000004','missing-fin@test.invalid'),
- ('39940000-0000-0000-0000-000000000005','missing-it@test.invalid');
-insert into public.user_roles(user_id,role) values
- ('39940000-0000-0000-0000-000000000001','ops_room'),('39940000-0000-0000-0000-000000000002','hr_officer'),
- ('39940000-0000-0000-0000-000000000003','deputy_director'),('39940000-0000-0000-0000-000000000004','finance_officer'),
- ('39940000-0000-0000-0000-000000000005','it_admin');
-insert into public.employees(id,employee_number,full_name,hire_date,biometric_pin) values
- ('39940000-0000-0000-0000-000000000011','MP-1','ناقص خروج','2024-01-01','399411'),
- ('39940000-0000-0000-0000-000000000012','MP-2','ناقص دخول','2024-01-01','399412'),
- ('39940000-0000-0000-0000-000000000013','MP-3','بلا بصمة','2024-01-01','399413'),
- ('39940000-0000-0000-0000-000000000014','MP-4','ليلي','2024-01-01','399414'),
- ('39940000-0000-0000-0000-000000000015','MP-5','مرن','2024-01-01','399415');
-insert into public.hr_shifts(id,name,start_time,end_time,grace_minutes,work_days,kind,required_hours) values
- ('39940000-0000-0000-0000-000000000020','MP-evening','16:00','22:00',0,'{0,1,2,3,4,5,6}','fixed',null),
- ('39940000-0000-0000-0000-000000000021','MP-night','22:00','06:00',0,'{0,1,2,3,4,5,6}','fixed',null),
- ('39940000-0000-0000-0000-000000000022','MP-flex','08:00','20:00',0,'{0,1,2,3,4,5,6}','flexible',6);
-insert into public.employee_shift_assignments(employee_id,shift_id,effective_from)
-select id, case when employee_number='MP-4' then '39940000-0000-0000-0000-000000000021'::uuid when employee_number='MP-5' then '39940000-0000-0000-0000-000000000022'::uuid else '39940000-0000-0000-0000-000000000020'::uuid end,'2024-01-01'
-from public.employees where employee_number like 'MP-%';
-create function pg_temp.as_user(u uuid) returns void language sql as $$select set_config('auth.user_id',u::text,false)$$;
-create function pg_temp.expect_err(q text, code text) returns void language plpgsql as $$begin execute q; raise exception 'TEST_FAIL expected %',code; exception when others then if sqlerrm not like '%'||code||'%' then raise; end if; end$$;
-create function pg_temp.bag(d date,t time) returns timestamptz language sql immutable as $$select ((d+t)::timestamp-interval '3 hours') at time zone 'UTC'$$;
-create function pg_temp.punch(e uuid,d date,t time,pin text) returns void language sql as $$ insert into public.biometric_punches(device_serial,pin,employee_id,punched_at,method) values('mp-test',pin,e,pg_temp.bag(d,t),'manual') $$;
-select set_config('test.mpday',(date_trunc('month',current_date)-interval '2 months'+interval '5 days')::date::text,false);
-select pg_temp.as_user('39940000-0000-0000-0000-000000000001');
+\ir attendance-missing-punch-fixture.sql
 -- واحد: عدم تجاوز نهاية الشفت، عدم استبدال البصمة، لا حالات يدوية، والتصحيح الصحيح.
 do $$declare d date:=current_setting('test.mpday')::date; e uuid:='39940000-0000-0000-0000-000000000011'; a record; c jsonb; begin
  perform pg_temp.punch(e,d,'16:30','399411');

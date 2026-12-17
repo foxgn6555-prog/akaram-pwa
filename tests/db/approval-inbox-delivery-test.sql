@@ -1,4 +1,5 @@
 set client_min_messages=warning;
+\ir db-test-auth-helper.sql
 insert into auth.users(id,email) values
  ('36700000-0000-0000-0000-000000000001','it-367@test.iq'),
  ('36700000-0000-0000-0000-000000000002','ops-367@test.iq'),
@@ -17,7 +18,6 @@ insert into public.employees(id,user_id,employee_number,full_name,hire_date,depa
  ('36700000-0000-0000-0000-000000000023',null,'E367-3','طالب مدير مباشر','2024-01-01',null),
  ('36700000-0000-0000-0000-000000000024',null,'E367-4','طالب محال للموارد','2024-01-01',null);
 update public.employees set manager_id='36700000-0000-0000-0000-000000000021' where id='36700000-0000-0000-0000-000000000023';
-create function pg_temp.as_user(p uuid) returns void language sql as $$select set_config('auth.user_id',p::text,false)$$;
 do $$ declare
  it uuid:='36700000-0000-0000-0000-000000000001'; ops uuid:='36700000-0000-0000-0000-000000000002'; mgr uuid:='36700000-0000-0000-0000-000000000003'; ex uuid:='36700000-0000-0000-0000-000000000004'; hr uuid:='36700000-0000-0000-0000-000000000005'; fin uuid:='36700000-0000-0000-0000-000000000006';
  typ uuid; lid uuid; direct uuid; fallback uuid; d date:=app.hr_local_date(now())+110;
@@ -112,7 +112,7 @@ begin
  perform public.approval_decide_request('time_permit',pid,true,null);
  assert (select status='approved' from public.hr_leaves where id=pid),'all finished';
 end$$;
--- التنفيذ كدور authenticated نفسه لا كمالك الجداول: تبقى البيانات محصورة ويُمنع استدعاء الأغلفة الخاصة.
+-- التنفيذ كدور authenticated نفسه لا كمالك الجداول: يبقى الوارد محصوراً بهوية المستخدم.
 do $$ declare typ uuid; id uuid; begin
  perform pg_temp.as_user('36700000-0000-0000-0000-000000000002');
  select t.id into typ from public.hr_leave_types t where t.code='unpaid';
@@ -123,14 +123,21 @@ set role authenticated;
 select pg_temp.as_user('36700000-0000-0000-0000-000000000006');
 do $$ begin
  assert not exists(select 1 from public.approval_my_tasks() x where x.request_id=current_setting('test.approval_367_id')::uuid), 'authenticated unrelated user cannot read fallback';
- begin perform app.approval_my_tasks_chain_00367(); raise exception 'private approval function executable'; exception when insufficient_privilege then null; end;
- begin perform app.disclosure_get_scoped_00367(gen_random_uuid()); raise exception 'private disclosure function executable'; exception when insufficient_privilege then null; end;
+ begin perform app.approval_my_tasks_chain_00367(); raise exception 'authenticated private approval function executable'; exception when insufficient_privilege then null; end;
+ begin perform app.disclosure_get_scoped_00367('36700000-0000-0000-0000-000000000000'::uuid); raise exception 'authenticated private disclosure function executable'; exception when insufficient_privilege then null; end;
 end$$;
 select pg_temp.as_user('36700000-0000-0000-0000-000000000005');
 do $$ begin
  assert exists(select 1 from public.approval_my_tasks() x where x.request_id=current_setting('test.approval_367_id')::uuid), 'authenticated HR sees own fallback';
  perform public.approval_decide_request('leave',current_setting('test.approval_367_id')::uuid,true,null);
  assert not exists(select 1 from public.approval_my_tasks() x where x.request_id=current_setting('test.approval_367_id')::uuid), 'authenticated decision removed task';
+end$$;
+reset role;
+-- تُسحب الدوال الداخلية عن anon؛ authenticated يحتاج امتيازات app لأدوار RLS، والمخطط غير مكشوف عبر PostgREST.
+set role anon;
+do $$ begin
+ begin perform app.approval_my_tasks_chain_00367(); raise exception 'anon private approval function executable'; exception when insufficient_privilege then null; end;
+ begin perform app.disclosure_get_scoped_00367('36700000-0000-0000-0000-000000000000'::uuid); raise exception 'anon private disclosure function executable'; exception when insufficient_privilege then null; end;
 end$$;
 reset role;
 set role authenticated;

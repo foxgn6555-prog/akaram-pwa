@@ -1,5 +1,6 @@
 -- 00391: سلاسل الموافقات حسب القسم/القسم الفرعي + تشخيص «لماذا لا توجد سلسلة» + طلبات من لا حساب له + يتيم HR
 set client_min_messages = notice;
+\ir db-test-auth-helper.sql
 insert into auth.users (id, email) values
   ('39100000-0000-0000-0000-0000000000a1', 'it-391@t.iq'), ('39100000-0000-0000-0000-0000000000a2', 'hr-391@t.iq'), ('39100000-0000-0000-0000-0000000000a3', 'ops-391@t.iq'),
   ('39100000-0000-0000-0000-0000000000a4', 'mgr-391@t.iq'), ('39100000-0000-0000-0000-0000000000a5', 'deputy-391@t.iq'), ('39100000-0000-0000-0000-0000000000a6', 'emp2-391@t.iq')
@@ -19,10 +20,16 @@ insert into public.employees (id, user_id, employee_number, full_name, hire_date
   ('39100000-0000-0000-0000-0000000000e3', '39100000-0000-0000-0000-0000000000a4', 'D391-3', 'مسؤول القسم', '2024-01-01', '39100000-0000-0000-0000-0000000000d1', 'p392'),
   ('39100000-0000-0000-0000-0000000000e4', null, 'D391-4', 'عامل قسم آخر', '2024-01-01', '39100000-0000-0000-0000-0000000000d3', null)
 on conflict (employee_number) do nothing;
-create or replace function pg_temp.as_user(p uuid) returns void language sql as $$ select set_config('auth.user_id', p::text, false) $$;
 create or replace function pg_temp.expect_err(q text, code text) returns void language plpgsql as $$
-begin execute q; raise exception 'TEST_FAIL: expected % for %', code, q;
-exception when others then if sqlerrm not like '%' || code || '%' then raise; end if; end $$;
+begin
+  begin
+    execute q;
+  exception when others then
+    if position(code in sqlerrm) > 0 then return; end if;
+    raise;
+  end;
+  raise exception 'TEST_FAIL: expected % for %', code, q;
+end $$;
 
 do $$
 declare it uuid := '39100000-0000-0000-0000-0000000000a1'; hr uuid := '39100000-0000-0000-0000-0000000000a2'; ops uuid := '39100000-0000-0000-0000-0000000000a3';

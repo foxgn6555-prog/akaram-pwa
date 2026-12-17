@@ -1,4 +1,4 @@
--- depends: tests/db/attendance-missing-punch-guard-test.sql
+\ir attendance-missing-punch-fixture.sql
 -- 00399-د: الطلبات والسلاسل والنطاقات على قواعد تصحيح الناقصة الجديدة.
 insert into public.departments(id,code,name,parent_id) values
  ('39940000-0000-0000-0000-000000000030','MP-DEPT','قسم الاختبار',null),
@@ -7,6 +7,9 @@ update public.employees set department_id='39940000-0000-0000-0000-000000000030'
 update public.employees set department_id='39940000-0000-0000-0000-000000000031' where id='39940000-0000-0000-0000-000000000012';
 do $$ declare d date:=current_setting('test.mpday')::date+20; e uuid:='39940000-0000-0000-0000-000000000011'; dep uuid:='39940000-0000-0000-0000-000000000030'; j jsonb; r record; rid uuid;
 begin
+ perform pg_temp.as_user('39940000-0000-0000-0000-000000000005');
+ perform public.approval_chain_save('ops_room','attendance_edit',
+   jsonb_build_array(jsonb_build_object('kind','account','user_id','39940000-0000-0000-0000-000000000002')),true);
  perform pg_temp.as_user('39940000-0000-0000-0000-000000000001');
  j:=public.attendance_edit_preview('department_tree',array[dep],array[d,d+1],'full_presence','{"missing_side":"out"}');
  assert (j->>'employees')::int=2 and (j->>'days')::int=2 and (j->>'items')::int=4 and (j->>'skipped')::int=0,j::text;

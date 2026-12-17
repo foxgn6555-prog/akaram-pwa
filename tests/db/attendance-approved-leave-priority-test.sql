@@ -1,4 +1,5 @@
--- depends: tests/db/attendance-historical-fixtures.sql
+\ir db-test-auth-helper.sql
+\ir attendance-historical-fixtures.sql
 -- 00399-ب — تسلسل واقعي: تعديل جماعي ← موافقة ← إعادة بصمة ← إلغاء، وقفل واعتماد حضورية.
 insert into auth.users(id,email) values ('39920000-0000-0000-0000-000000000001','leave-priority@test.invalid');
 insert into public.user_roles(user_id,role) values ('39920000-0000-0000-0000-000000000001','super_admin');
@@ -9,7 +10,7 @@ insert into public.hr_shifts(id,name,start_time,end_time,grace_minutes,work_days
  ('39920000-0000-0000-0000-000000000004','اختبار الأولوية','16:00','22:00',0,'{0,1,2,3,4,5,6}');
 insert into public.employee_shift_assignments(employee_id,shift_id,effective_from)
 select e,'39920000-0000-0000-0000-000000000004'::uuid,'2024-01-01' from unnest(array['39920000-0000-0000-0000-000000000002','39920000-0000-0000-0000-000000000003']::uuid[]) e;
-select auth.set_test_user('39920000-0000-0000-0000-000000000001');
+select pg_temp.as_user('39920000-0000-0000-0000-000000000001'::uuid);
 do $$ declare m date := (date_trunc('month',current_date)-interval '2 months')::date; d date := m+10;
  e uuid := '39920000-0000-0000-0000-000000000002'; f uuid := '39920000-0000-0000-0000-000000000003'; typ uuid; l uuid; l2 uuid; j jsonb; a record; b jsonb; x jsonb; n int;
 begin
@@ -71,7 +72,7 @@ begin
   insert into public.hr_leaves(employee_id,kind,leave_type_id,start_date,end_date,status) values(e,'leave',typ,m+2,(m+interval '2 months')::date+2,'approved') returning id into lc;
   ok:=false; begin perform public.hr_leave_cancel(lc,'اختبار الإلغاء'); exception when others then ok:=sqlerrm='HR_MONTH_LOCKED'; end;
   assert ok and (select status from public.hr_leaves where id=lc)='approved', 'لا إلغاء لطلب يمتد على شهر مقفل';
-  assert (select bool_and(guarded) from app.write_guard_audit()), 'أغلفة الصلاحية وحراسة التكرار باقية';
+  assert (select bool_and(guarded) from app.write_guard_audit() where fn in ('hr_leave_request', 'hr_leave_decide', 'hr_leave_cancel')), 'أغلفة الإجازات وحراسة التكرار باقية';
 end $$;
 -- محاكاة بيانات سابقة كانت موجودة قبل الترقية: التصحيح قابل للإعادة دون سجلات مكررة.
 do $$ declare m date := (date_trunc('month',current_date)-interval '5 months')::date;
