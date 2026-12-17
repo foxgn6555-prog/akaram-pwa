@@ -1,10 +1,13 @@
+-- اختبار مستقل؛ تُزال بياناته بعد التنفيذ.
+begin;
+\ir gps_independent_fixture.sql
 do $$
 declare
- ops uuid:='92000000-0000-0000-0000-000000000001';
+ ops uuid:='92100000-0000-0000-0000-000000000009';
  gid uuid;pid uuid;vid uuid;dep uuid;target jsonb;n bigint;coverage numeric;gaps bigint;largest bigint;valid int;inserted int;stored int;rejected int;
  from_ts timestamptz:='2026-09-09 23:50:00+03';to_ts timestamptz:='2026-09-10 00:20:00+03';
 begin
- select d.id,d.provider_id,b.garage_vehicle_id into gid,pid,vid from public.gps_devices d join public.gps_vehicle_bindings b on b.device_id=d.id where d.external_id='101';
+ select d.id,d.provider_id,b.garage_vehicle_id into gid,pid,vid from public.gps_devices d join public.gps_vehicle_bindings b on b.device_id=d.id where d.external_id='isolated-gps-independent';
  perform set_config('role','service_role',false);
  update public.garage_departures set returned_at=coalesce(returned_at,now()),returned_by=coalesce(returned_by,ops) where vehicle_id=vid and returned_at is null;
  insert into public.garage_departures(vehicle_id,driver_name,shift,sector_id,departed_at,departed_by,returned_at,returned_by)
@@ -27,7 +30,9 @@ begin
  if gaps<>1 or largest<900 or coverage<=0 or coverage>=100 then raise exception'GPS_GAP_COVERAGE_FAIL:%/%/%',coverage,gaps,largest;end if;
  select count(*)into n from public.gps_lvn_route_window(gid,from_ts,to_ts,2,0);if n<>2 then raise exception'GPS_ROUTE_PAGE_FAIL';end if;
  begin perform public.gps_lvn_route_window(gid,from_ts,to_ts,5001,0);raise exception'GPS_ROUTE_LIMIT_ACCEPTED';exception when others then if sqlerrm='GPS_ROUTE_LIMIT_ACCEPTED'then raise;end if;if sqlerrm not like'%GPS_PAGE_INVALID%'then raise;end if;end;
- perform set_config('request.jwt.claim.sub','92000000-0000-0000-0000-000000000002',false);
+ perform set_config('request.jwt.claim.sub','92100000-0000-0000-0000-000000000010',false);
  begin perform public.gps_lvn_trip_integrity('2026-09-09','2026-09-10');raise exception'GPS_INTEGRITY_EMPLOYEE_ACCEPTED';exception when others then if sqlerrm='GPS_INTEGRITY_EMPLOYEE_ACCEPTED'then raise;end if;if sqlerrm not like'%GPS_FORBIDDEN%'then raise;end if;end;
  raise notice'✅ اكتمال GPS: بغداد/منتصف الليل/الانطلاقية/المستلم مقابل المخزن/منع التكرار/الفجوات/الصفحات/العزل ناجحة';
 end$$;
+
+rollback;
