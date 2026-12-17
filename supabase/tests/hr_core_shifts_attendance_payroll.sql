@@ -5,7 +5,7 @@ declare
   fin uuid := '8c000000-0000-0000-0000-000000000002';
   ops uuid := '8c000000-0000-0000-0000-000000000003';
   emp_user uuid := '8c000000-0000-0000-0000-000000000004';
-  dep_root uuid; dep_child uuid; br uuid; sh_m uuid; sh_e uuid;
+  dep_root uuid; dep_child uuid; job_t uuid; br uuid; sh_m uuid; sh_e uuid;
   e1 uuid; e2 uuid; e3 uuid; x uuid; r record; n int; t text; j jsonb; num numeric; dd uuid;
   d1 date := '2026-08-03'; -- الاثنين
 begin
@@ -13,6 +13,7 @@ begin
   insert into public.user_roles(user_id, role) values (hr1, 'hr_officer'), (fin, 'finance_officer'), (ops, 'ops_room');
   insert into public.departments(name, code) values ('العمليات', 'OPS-T') returning id into dep_root;
   insert into public.departments(name, code, parent_id) values ('القاطع الأول', 'OPS-T1', dep_root) returning id into dep_child;
+  insert into public.departments(name, code, parent_id, is_job_title, drives_vehicles) values ('سائق اختبار', 'OPS-T-DRIVER', dep_root, true, true) returning id into job_t;
   insert into public.branches(name, code) values ('فرع الكرخ', 'KRX-T') returning id into br;
   select id into sh_m from public.hr_shifts where name = 'صباحي';
   select id into sh_e from public.hr_shifts where name = 'مسائي';
@@ -47,11 +48,15 @@ begin
   if t <> 'صباحي' then raise exception 'LIST_SHIFT_FAIL %', t; end if;
   -- تحديث بحقل غير مسموح يُرفض
   begin
-    perform public.hr_employee_update(e1, '{"employment_status":"terminated"}'::jsonb);
+    perform public.hr_employee_update(e1, '{"forbidden_test_field":true}'::jsonb);
     raise exception 'UPDATE_FIELD_ALLOWED';
   exception when others then if sqlerrm not like '%HR_FIELD_NOT_ALLOWED%' then raise; end if; end;
-  perform public.hr_employee_update(e1, '{"job_title":"سائق","phone2":"07800000001"}'::jsonb);
-  select job_title into t from public.employees where id = e1; if t <> 'سائق' then raise exception 'UPDATE_FAIL'; end if;
+  begin
+    perform public.hr_employee_update(e1, '{"employment_status":"terminated"}'::jsonb);
+    raise exception 'INVALID_EMPLOYMENT_STATUS_ACCEPTED';
+  exception when others then if sqlerrm not like '%HR_EMPLOYMENT_STATUS_INVALID%' then raise; end if; end;
+  perform public.hr_employee_update(e1, jsonb_build_object('job_title_id',job_t,'phone2','07800000001'));
+  select job_title into t from public.employees where id = e1; if t <> 'سائق اختبار' then raise exception 'UPDATE_FAIL'; end if;
   perform set_config('role', session_user::text, false);
 
   -- ② البصمات (وقت بغداد): e1 صباحي 08:00 بسماحية 10 → يوم 1: 08:07 دخول / 16:05 خروج = حاضر
