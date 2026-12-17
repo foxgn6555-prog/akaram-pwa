@@ -13,7 +13,7 @@ begin
   insert into public.user_roles(user_id, role) values (hr1, 'hr_officer'), (fin, 'finance_officer'), (ops, 'ops_room');
   insert into public.departments(name, code) values ('العمليات', 'OPS-T') returning id into dep_root;
   insert into public.departments(name, code, parent_id) values ('القاطع الأول', 'OPS-T1', dep_root) returning id into dep_child;
-  insert into public.departments(name, code, parent_id, is_job_title, drives_vehicles) values ('سائق اختبار', 'OPS-T-DRIVER', dep_root, true, true) returning id into job_t;
+  insert into public.departments(name, code, parent_id, is_job_title, drives_vehicles) values ('سائق اختبار', 'OPS-T-DRIVER', dep_child, true, true) returning id into job_t;
   insert into public.branches(name, code) values ('فرع الكرخ', 'KRX-T') returning id into br;
   select id into sh_m from public.hr_shifts where name = 'صباحي';
   select id into sh_e from public.hr_shifts where name = 'مسائي';
