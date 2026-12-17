@@ -1,3 +1,6 @@
+-- اختبار مستقل: بيانات السائقين والآثار تُلغى في نهاية المعاملة.
+begin;
+\ir garage_independent_drivers_fixture.sql
 -- اختبار انطلاق السائقين: الذرية، منع التكرار، العودة، الانطلاق المفتوح عبر الأيام، والعزل.
 do $$
 declare
@@ -7,8 +10,9 @@ declare
 begin
   insert into auth.users(id,email) values(garage_u,'garage-departures@akram.iq'),(outsider_u,'departures-outsider@akram.iq'),(manager_u,'departures-manager@akram.iq');
   insert into public.user_roles(user_id,role) values(garage_u,'central_garage_officer'),(garage_u,'ops_room'),(outsider_u,'employee'),(manager_u,'department_manager');insert into public.manager_profiles(user_id,shift,sectors)values(manager_u,'night',array[8]::smallint[]);
+  insert into public.garage_user_profiles(user_id,parent_sector) values(garage_u,'zaafaraniya');
   perform set_config('role','authenticated',false);perform set_config('request.jwt.claim.sub',garage_u::text,false);
-  v:=public.garage_add_vehicle('كابسة انطلاق','DB-750','بغداد 750','CHASSIS-750',garage_u::text||'/vehicle.webp','night','سائق الانطلاق',8::smallint);
+  v:=public.garage_add_vehicle('كابسة انطلاق','DB-750','بغداد 750','CHASSIS-750',garage_u::text||'/vehicle.webp','night','92600000-0000-0000-0000-000000000004'::uuid,8::smallint);
 
   dep:=public.garage_record_departure(v.id,'انطلاق الصباح');
   if dep.driver_name<>'سائق الانطلاق' or dep.shift<>'night' or dep.sector_id<>8 or dep.departed_by<>garage_u then raise exception 'DEPARTURE_SNAPSHOT_FAIL'; end if;
@@ -16,7 +20,7 @@ begin
 
   begin perform public.garage_record_departure(v.id,null);raise exception 'DOUBLE_DEPARTURE_ACCEPTED';
   exception when others then if sqlerrm='DOUBLE_DEPARTURE_ACCEPTED' then raise;end if;if sqlerrm not like '%GARAGE_DEPARTURE_ALREADY_OPEN%' then raise;end if;end;
-  begin perform public.garage_assign_driver(v.id,'سائق آخر','night',8::smallint,'محاولة أثناء الخروج');raise exception 'FIELD_ASSIGNMENT_ACCEPTED';
+  begin perform public.garage_assign_driver(v.id,'92600000-0000-0000-0000-000000000005'::uuid,'night',8::smallint,'محاولة أثناء الخروج');raise exception 'FIELD_ASSIGNMENT_ACCEPTED';
   exception when others then if sqlerrm='FIELD_ASSIGNMENT_ACCEPTED' then raise;end if;if sqlerrm not like '%GARAGE_VEHICLE_IN_FIELD%' then raise;end if;end;
   begin perform public.garage_archive_vehicle(v.id,'محاولة أثناء وجودها في الميدان');raise exception 'FIELD_ARCHIVE_ACCEPTED';
   exception when others then if sqlerrm='FIELD_ARCHIVE_ACCEPTED' then raise;end if;if sqlerrm not like '%GARAGE_VEHICLE_IN_FIELD%' then raise;end if;end;
@@ -51,3 +55,5 @@ begin
   if n<2 then raise exception 'DEPARTURE_AUDIT_FAIL';end if;
   raise notice '✅ انطلاق السائقين: الذرية/العودة/العابر لليوم/منع التعديل والأرشفة/RLS والتدقيق ناجحة';
 end$$;
+
+rollback;

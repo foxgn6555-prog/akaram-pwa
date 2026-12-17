@@ -1,3 +1,6 @@
+-- اختبار مستقل: بيانات السائقين والآثار تُلغى في نهاية المعاملة.
+begin;
+\ir garage_independent_drivers_fixture.sql
 -- 00131 · التقرير اليومي والمحاسبة الوزنية: وارد/صادر/مجاميع/قواطع/إرسال يومي للمعاون.
 do $$
 declare
@@ -33,7 +36,7 @@ begin
   -- ثلاث زيارات: مكبس 5 طن · محطة 3 طن · مخالفة 1 طن (كيا)
   perform set_config('role','authenticated',false);
   perform set_config('request.jwt.claim.sub',g::text,false);
-  v := public.garage_add_vehicle('كابسة تقرير','DB-DR1','P-DR1','C-DR1',g::text||'/x.webp','morning','سائق التقرير',8::smallint);
+  v := public.garage_add_vehicle('كابسة تقرير','DB-DR1','P-DR1','C-DR1',g::text||'/x.webp','morning','92600000-0000-0000-0000-000000000006'::uuid,8::smallint);
   for i in 1..3 loop
     d := public.garage_record_shift_departure(v.id,'morning',null);
     perform set_config('request.jwt.claim.sub',m::text,false);
@@ -117,3 +120,5 @@ begin
 
   raise notice '✅ التقارير اليومية والمحاسبة الوزنية والقواطع والإرسال للمعاون ناجحة';
 end$$;
+
+rollback;

@@ -1,3 +1,6 @@
+-- اختبار مستقل: بيانات السائقين والآثار تُلغى في نهاية المعاملة.
+begin;
+\ir garage_independent_drivers_fixture.sql
 -- دورة التسليم الثنائية: اختيار المستلم، العزل، ترتيب المراحل، الوقت الخادمي، التنبيهات ومنع التكرار.
 do $$
 declare
@@ -6,9 +9,10 @@ declare
 begin
  insert into auth.users(id,email) values(g,'handover-garage@akram.iq'),(m1,'handover-manager1@akram.iq'),(m2,'handover-manager2@akram.iq');
  insert into public.user_roles(user_id,role) values(g,'central_garage_officer'),(g,'ops_room'),(m1,'department_manager'),(m2,'department_manager');
+ insert into public.garage_user_profiles(user_id,parent_sector) values(g,'karrada');
  insert into public.manager_profiles(user_id,shift,sectors) values(m1,'morning',array[3]::smallint[]),(m2,'morning',array[6]::smallint[]);
  perform set_config('role','authenticated',false);perform set_config('request.jwt.claim.sub',g::text,false);
- v:=public.garage_add_vehicle('كابسة تسليم','DB-HANDOVER','بغداد-H','CHASSIS-H',g::text||'/h.webp','morning','سائق التسليم',3::smallint);
+ v:=public.garage_add_vehicle('كابسة تسليم','DB-HANDOVER','بغداد-H','CHASSIS-H',g::text||'/h.webp','morning','92600000-0000-0000-0000-000000000003'::uuid,3::smallint);
  select count(*) into n from public.garage_dispatch_recipients(v.id) where user_id=m1;if n<>1 then raise exception 'RECIPIENT_FILTER_FAIL';end if;
  d:=public.garage_record_departure(v.id,'إلى الموقع');
  if d.recipient_manager_id<>m1 or d.recipient_manager_name is null or d.departed_at is null or abs(extract(epoch from(now()-d.departed_at)))>10 then raise exception 'AUTOMATIC_DISPATCH_FAIL';end if;
@@ -33,3 +37,5 @@ begin
  select count(*) into n from public.audit_logs where table_name='garage_departures' and record_id=d.id::text;if n<4 then raise exception 'HANDOVER_AUDIT_FAIL';end if;
  raise notice '✅ تسليم الآلية: إسناد تلقائي لمسؤول المنطقة/عزل/ترتيب/منع تكرار/عبور منتصف الليل/وقت خادمي/تنبيهات/تدقيق ناجحة';
 end$$;
+
+rollback;

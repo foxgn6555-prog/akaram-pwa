@@ -72,7 +72,13 @@ jobs:
       - name: Install pgTAP
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -c 'create extension if not exists pgtap;'
       - name: Run SQL group without allow-fail
-        run: bash scripts/db-tests.sh --all
+        run: |
+          set +e
+          bash scripts/db-tests.sh --all 2>&1 | tee /tmp/pr95-sql-group.log
+          result=${PIPESTATUS[0]}
+          summary=$(grep '════ النتيجة:' /tmp/pr95-sql-group.log | tail -1)
+          if [ -n "$summary" ]; then echo "::notice title=SQL group counts::$summary"; else echo '::warning title=SQL group counts::Runner ended without a summary'; fi
+          exit "$result"
       - name: Stop isolated Supabase
         if: always()
         run: supabase stop --no-backup || true
