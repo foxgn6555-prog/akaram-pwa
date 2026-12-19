@@ -2,9 +2,10 @@
 /**
  * حارس انحراف سجل الترحيلات (انظر docs/migration-history.json).
  *
- * المشكلة التي يمنعها: ملف ترحيلة موجود في المستودع بمعرّف (اسم ملف) غير مسجَّل في
- * supabase_migrations.schema_migrations، لأن الإنتاج طبّقه مرة بمعرّف آخر. النتيجة أن
- * `supabase db push` يعده «غير مطبَّق» فيعيد تنفيذه — وبعض الملفات ليست آمنة التكرار
+ * المشكلة التي يمنعها: ملف ترحيلة محلي لا يقابله معرّف في لقطة
+ * supabase_migrations.schema_migrations. عندئذٍ سيعدّه `supabase db push` معلّقاً.
+ * هذا الفحص لا يستطيع وحده معرفة هل SQL لم يُطبّق بعد أم طُبّق خارج سجل الترحيلات؛
+ * لذلك لا يثبت الغياب ولا يجيز alias تلقائياً. بعض الملفات ليست آمنة لإعادة التنفيذ
  * (مثل 20261117160000_permission_catalog_disbursements الذي يبدأ بـ delete من
  * permission_write_bindings).
  *
@@ -24,9 +25,9 @@ const SNAPSHOT = join(ROOT, 'docs', 'migration-history.json')
 function fail(lines) {
   console.error('\n✖ فشل فحص سجل الترحيلات:\n')
   for (const l of lines) console.error('  ' + l)
-  console.error('\nلا تُصلح هذا الانحراف بكتابة على الإنتاج أو بإعادة تشغيل ملفات الترحيل.\n')
+  console.error('\nلا تشغّل db push ولا تكتب على الإنتاج لحسم هذا الفحص وحده.\n')
   console.error(
-    'راجع المطابقة مع مسؤول قاعدة البيانات؛ لا تضف alias إلا بعد التحقق من النظير، ثم حدّث لقطة القراءة فقط بأمر scripts/migration-history-snapshot.sql.\n',
+    'راجع حالة كل ملف مع مسؤول قاعدة البيانات؛ لا تضف alias إلا بعد إثبات النظير الكامل، ولا تسجّل ملفاً معلّقاً على أنه مطبّق. حدّث اللقطة بعد التحقق فقط عبر scripts/migration-history-snapshot.sql.\n',
   )
   process.exit(1)
 }
@@ -83,9 +84,26 @@ const prodOnlyUnknown = [...applied]
   )
   .sort()
 
+// لا تسمح لقائمة known_prod_only بأن تخفي صفاً لم يعد موجوداً في اللقطة أو
+// أصبح له ملف/alias محلي؛ يجب أن تبقى القائمة وصفاً لصفوف إنتاج حقيقية بلا مصدر محلي.
+const staleKnownProdOnly = [...knownProdOnly].filter((v) => !applied.has(v)).sort()
+const knownProdOnlyWithLocalSource = [...knownProdOnly]
+  .filter((v) => local.has(v) || aliasProdIds.has(v))
+  .sort()
+
 const problems = [...duplicates, ...unaliased]
+if (staleKnownProdOnly.length) {
+  problems.push('معرّفات known_prod_only غير موجودة في لقطة الإنتاج:')
+  for (const v of staleKnownProdOnly) problems.push(`    • ${v}`)
+}
+if (knownProdOnlyWithLocalSource.length) {
+  problems.push('معرّفات known_prod_only لها مصدر محلي مباشر أو alias؛ أعد تصنيفها:')
+  for (const v of knownProdOnlyWithLocalSource) problems.push(`    • ${v}`)
+}
 if (localOnly.length) {
-  problems.push(`${localOnly.length} ملفاً محلياً غير مسجَّل في الإنتاج — db push سيعيد تنفيذه:`)
+  problems.push(
+    `${localOnly.length} ملفاً محلياً لا يقابله معرّف/alias مؤكد في سجل الإنتاج — سيعامله db push كمعلّق، وهذا الفحص وحده لا يثبت غياب أثره عن المخطط:`,
+  )
   for (const v of localOnly) problems.push(`    • ${local.get(v)}`)
 }
 if (prodOnlyUnknown.length) {
