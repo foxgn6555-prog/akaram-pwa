@@ -1,6 +1,6 @@
 -- 20261205000100_retention_catalog_gps_state_tables.sql
 -- ═══════════════════════════════════════════════════════════════════════════════
--- حاجز الاحتفاظ: تسجيل أربعة جداول حالة/إثبات أُضيفت في جولات GPS الأخيرة
+-- حاجز الاحتفاظ: تسجيل أربعة جداول حالة/إثبات GPS، وأرشيفات التصفير الاختيارية الموجودة
 -- ═══════════════════════════════════════════════════════════════════════════════
 --
 -- ## البلاغ (CI، ٢٠٢٦-١٢-٠٥)
@@ -10,7 +10,9 @@
 --
 --   السبب: `tests/db/data-retention-catalog-test.sql` (A1) يفرض أن **كل** جدول في
 --   `public` مسجَّل في `app.data_retention_catalog()`. الجداول الأربعة أُضيفت في
---   جولات GPS (00273/00300/20261204001000/20261204001100) بلا تسجيل.
+--   جولات GPS (00273/00300/20261204001000/20261204001100) بلا تسجيل. أظهرت
+--   مطابقة الإنتاج أيضاً خمسة أرشيفات/نسخ تصفير موجودة لا يغطيها الكتالوج؛ تُضاف
+--   عند وجودها فقط، وتبقى مقفلة حتى لا تُحذف سجلات الإثبات تلقائياً.
 --
 --   ⚠ هذا الفحص كان **محجوباً سابقاً**: سلسلة الترحيلات كانت تفشل قبل الوصول
 --   إلى تشغيل الاختبارات، فلم يظهر النقص. ظهوره الآن دليل على أن الإصلاح ناجع.
@@ -29,12 +31,13 @@
 --
 -- ## النمط المستخدم
 --   نفس نمط 20261128000400: `rename` للنسخة الحالية ثم `union all` بالصفوف
---   الجديدة. لا إعادة كتابة للكتالوج كاملاً (٢٧٠٠ سطر) — خطر انحراف صامت.
+--   الجديدة؛ تُكتشف النسخ الخمس الاختيارية من information_schema. لا إعادة كتابة
+--   للكتالوج كاملاً (٢٧٠٠ سطر) — خطر انحراف صامت.
 --
 -- ## ما لا يفعله
 --   · لا يحذف بيانات، ولا يغيّر سياسة احتفاظ قائمة.
 --   · لا يجعل أي جدول قابلاً للحذف.
---   · لا يمسّ `public` ولا الجداول نفسها — الكتالوج دالة `immutable` فقط.
+--   · لا يمسّ بيانات الجداول — الكتالوج دالة `stable` لأنها تقرأ قائمة الأرشيفات الموجودة.
 --
 -- ## التراجع
 --   إعادة تعريف `app.data_retention_catalog()` من النسخة السابقة
@@ -52,13 +55,13 @@ begin
 end $$;
 
 -- ─────────────────────────────────────────────────────────────────────────────
--- ② الكتالوج = النسخة الحالية ∪ الصفوف الأربعة (مقفلة)
+-- ② الكتالوج = النسخة الحالية ∪ صفوف GPS الأربعة + الأرشيفات الموجودة (مقفلة)
 -- ─────────────────────────────────────────────────────────────────────────────
 create or replace function app.data_retention_catalog()
 returns table (data_key text, portal_key text, label text, description text, table_name text,
                time_column text, keep_where text, safety_lock text, deletable boolean,
                default_months int, default_export_required boolean)
-language sql immutable as $$
+language sql stable as $$
   select * from app.data_retention_catalog_pre_gps_state()
   union all
   values
@@ -85,6 +88,32 @@ language sql immutable as $$
      'gps_hotspots_copy_state', null, null,
      'صفّ حالة لكل شهر يُحدَّث في مكانه — لا معنى لحذفه زمنياً',
      false, 0, false)
+  union all
+  select 'platform_reset_backup_' || b.table_name,
+         'it',
+         'أرشيف محفوظ: ' || b.table_name,
+         'نسخة احتياطية أو أرشيف رجوع من تصفير المنصة؛ لا يُحذف تلقائياً.',
+         b.table_name,
+         null::text,
+         null::text,
+         'نسخة احتياطية/أرشيف محفوظ — مقفل من الحذف الزمني؛ يُدار يدوياً بعد المراجعة',
+         false,
+         0,
+         false
+    from (values
+      ('_backup_test_vehicles_employees_20261205'),
+      ('_bak_dup_employees_00377'),
+      ('_bak_employees_dup_20261211'),
+      ('_bak_test_employees_20261211'),
+      ('removed_accounts_archive')
+    ) as b(table_name)
+   where exists (
+           select 1 from information_schema.tables t
+            where t.table_schema = 'public' and t.table_type = 'BASE TABLE'
+              and t.table_name = b.table_name)
+     and not exists (
+           select 1 from app.data_retention_catalog_pre_gps_state() c
+            where c.table_name = b.table_name)
 $$;
 
 revoke all on function app.data_retention_catalog() from public, anon;
@@ -93,13 +122,14 @@ grant execute on function app.data_retention_catalog() to authenticated;
 comment on function app.data_retention_catalog() is
   'كتالوج الاحتفاظ. 20261205000100: أُضيفت جداول حالة GPS الأربعة '
   '(_def_snapshot, gps_geofence_bounds, gps_hotspots_autosync, gps_hotspots_copy_state) '
-  'كمقفلة — لا عمود id ولا تراكم زمني. يلزم لاكتمال الحاجز A1.';
+  'كمقفلة، وأُدرجت نسخ/أرشيفات تصفير المنصة الاختيارية عند وجودها كمقفلة أيضاً. '
+  'لا حذف زمني لأي سجل إثبات أو نسخة احتياطية.';
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- ③ فحص ذاتي: الحاجز نفسه يجب أن يمرّ داخل هذا الترحيل
 -- ─────────────────────────────────────────────────────────────────────────────
 do $$
-declare missing text; n int;
+declare missing text; backup_unlocked text; n int;
 begin
   select string_agg(t.table_name, ', ' order by t.table_name) into missing
     from information_schema.tables t
@@ -116,6 +146,25 @@ begin
      and not k.deletable and k.time_column is null;
   if n <> 4 then
     raise exception 'RETENTION_CATALOG: expected 4 locked rows, found %', n;
+  end if;
+
+  -- نسخ/أرشيفات قديمة أُنشئت خارج السلسلة الأساسية: إن وُجدت فتبقى مقفلة.
+  select string_agg(b.table_name, ', ' order by b.table_name) into backup_unlocked
+    from (values
+      ('_backup_test_vehicles_employees_20261205'),
+      ('_bak_dup_employees_00377'),
+      ('_bak_employees_dup_20261211'),
+      ('_bak_test_employees_20261211'),
+      ('removed_accounts_archive')
+    ) as b(table_name)
+   where exists (select 1 from information_schema.tables t
+                  where t.table_schema = 'public' and t.table_type = 'BASE TABLE'
+                    and t.table_name = b.table_name)
+     and not exists (select 1 from app.data_retention_catalog() k
+                      where k.table_name = b.table_name
+                        and not k.deletable and k.time_column is null);
+  if backup_unlocked is not null then
+    raise exception 'RETENTION_CATALOG: backups must stay locked: %', backup_unlocked;
   end if;
 
   -- لا تكرار في جدول/مفتاح

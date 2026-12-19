@@ -156,10 +156,37 @@ create or replace function public.gps_hotspots_replace_month(
   p_final boolean default true, p_thresholds jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql security definer set search_path = public, app as $$
+declare
+  m date := date_trunc('month', p_month)::date;
+  pages int := coalesce(jsonb_array_length(coalesce(p_rows, '[]'::jsonb)), 0);
 begin
   if auth.role() <> 'service_role' then raise exception 'GPS_FORBIDDEN'; end if;
+  -- Unpublish the old certificate before exposing a partial replacement; keep
+  -- the last good data and certificate untouched when the source is empty.
+  if p_first and pages > 0 then
+    delete from public.gps_hotspots_sync where month = m;
+    update public.gps_hotspots_copy_state
+       set completed_at = null, updated_at = now()
+     where month = m;
+  end if;
   return public.gps_hotspots_replace_month_00368(p_month, p_rows, p_first, p_final, p_thresholds);
 end $$;
+
+-- 00416 grants all public routines to authenticated/service_role; restore the
+-- service-only write boundary for the warehouse API and its internal helpers.
+revoke insert, update, delete, truncate, references, trigger
+  on table public.gps_hotspots, public.gps_hotspots_sync
+  from public, anon, authenticated;
+revoke all on function public.gps_hotspots_replace_month(date, jsonb, boolean, boolean, jsonb),
+  public.gps_hotspots_replace_month_00368(date, jsonb, boolean, boolean, jsonb),
+  public.gps_hotspots_prune(date[])
+  from public, anon, authenticated;
+grant execute on function public.gps_hotspots_replace_month(date, jsonb, boolean, boolean, jsonb),
+  public.gps_hotspots_replace_month_00368(date, jsonb, boolean, boolean, jsonb),
+  public.gps_hotspots_prune(date[])
+  to service_role;
+revoke all on function public.gps_hotspots_list_00368(date, text[], text[], integer, integer[])
+  from public, anon, authenticated;
 
 /** يُسجّل فشل دورة النسخ ويُعلّم الشهر قديماً — يبقى السبب مرئياً بلا تدخل بشري */
 create or replace function public.gps_hotspots_copy_fail(p_month date, p_error text)
@@ -192,6 +219,7 @@ language plpgsql stable security definer set search_path = public, app as $$
 declare
   result jsonb; slim jsonb; sync_js jsonb;
   fallback_month date; warning text;
+  result_month date;
 begin
   result := public.gps_hotspots_list_00368(p_month, p_classes, p_recurrence, p_min_vehicles, p_sector_ids);
   sync_js := result -> 'sync';
@@ -214,6 +242,21 @@ begin
   elsif coalesce((sync_js ->> 'stale')::boolean, false) then
     warning := 'GPS_HOTSPOTS_STALE';
   elsif not coalesce((sync_js ->> 'complete')::boolean, true) then
+    warning := 'GPS_HOTSPOTS_INCOMPLETE';
+  end if;
+
+  -- A copy in progress has no published sync marker. Never fall back to the
+  -- rows being replaced: they are only the first page, not a complete month.
+  result_month := date_trunc('month', to_date(result ->> 'month', 'YYYY-MM'))::date;
+  if (sync_js is null or sync_js = 'null'::jsonb)
+     and result_month is not null
+     and exists (select 1 from public.gps_hotspots_copy_state c
+                  where c.month = result_month and c.completed_at is null) then
+    result := jsonb_set(result, '{rows}', '[]'::jsonb, true);
+    result := jsonb_set(result, '{total}', '0'::jsonb, true);
+    result := jsonb_set(result, '{unlocated}', '0'::jsonb, true);
+    result := jsonb_set(result, '{months}', '[]'::jsonb, true);
+    result := jsonb_set(result, '{sync}', 'null'::jsonb, true);
     warning := 'GPS_HOTSPOTS_INCOMPLETE';
   end if;
 
