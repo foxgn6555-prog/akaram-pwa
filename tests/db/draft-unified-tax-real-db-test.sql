@@ -1,5 +1,5 @@
--- محلي فقط، ويُشغّل بعد تحميل المسودات وtests/db/rented-vehicle-tax-test.sql.
--- يختبر مكونات تجريبية مع مخطط المشروع ودواله الحقيقية؛ لا يختبر تكاملاً منشوراً.
+-- db-tests: skip — يحتاج ترتيب تجهيز محلياً عبر scripts/test-draft-unified-tax.mjs.
+-- يُشغّل بعد تحميل المسودات وtests/db/rented-vehicle-tax-test.sql؛ لا يختبر تكاملاً منشوراً.
 begin;
 do $$
 declare
