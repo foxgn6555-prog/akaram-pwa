@@ -38,11 +38,12 @@ export function MobileBottomNav({ portal }: MobileBottomNavProps) {
   const quickUnits = units.slice(0, QUICK_ITEMS)
   const hasMore = units.length > QUICK_ITEMS
 
-  const isActive = (path: string, index: number): boolean =>
+  const isActive = (unit: SidebarUnit, index: number): boolean =>
     index === 0
       ? // الصفحة الرئيسية للبوابة: مطابقة تامة لمسار البوابة
         location.pathname === `/${portal}` || location.pathname === `/${portal}/`
-      : location.pathname.startsWith(path)
+      : location.pathname.startsWith(unit.path) ||
+        (unit.children ?? []).some((child) => location.pathname.startsWith(child.path))
 
   const go = (path: string): void => {
     void navigate(path)
@@ -61,11 +62,12 @@ export function MobileBottomNav({ portal }: MobileBottomNavProps) {
     >
       <ul className="mx-auto flex max-w-md items-stretch justify-around">
         {quickUnits.map((unit, index) => {
-          const active = isActive(unit.path, index)
+          const active = isActive(unit, index)
+          const navigationPath = unit.navigationPath ?? unit.path
           return (
             <li key={unit.path} className="flex-1">
               <button
-                onClick={() => go(unit.path)}
+                onClick={() => go(navigationPath)}
                 data-testid={`bottom-nav-${index === 0 ? 'home' : unit.path.split('/').pop()}`}
                 aria-current={active ? 'page' : undefined}
                 className={clsx(

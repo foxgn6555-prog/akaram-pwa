@@ -37,6 +37,10 @@ import {
   useSyncRentedStation,
 } from '@features/rented-vehicles/hooks'
 import { downloadRentedPayrollExcel } from '@features/rented-vehicles/excel'
+import {
+  groupRentedFixedTaxConflicts,
+  hasDriverMonthlyFixedTaxPolicy,
+} from '@features/rented-vehicles/fixed-tax-conflicts'
 import { useCanCall } from '@features/permissions/my-permissions'
 import type {
   RentedSalaryMode,
@@ -137,7 +141,12 @@ export default function FinanceRentedSalariesPage() {
     [d],
   )
   const missingSalary = rows.filter((r) => !r.has_salary && r.present_days > 0).length
-  const noTax = rows.filter((r) => r.has_salary && !r.tax_set).length
+  const rowsWithoutTaxRule = rows.filter((r) => r.has_salary && !r.tax_set).length
+  const fixedTaxOnceEnabled = hasDriverMonthlyFixedTaxPolicy(d)
+  const fixedTaxConflicts = useMemo(
+    () => (fixedTaxOnceEnabled ? groupRentedFixedTaxConflicts(d?.rows ?? []) : []),
+    [d?.rows, fixedTaxOnceEnabled],
+  )
 
   /** السعر الفعّال للشهر المعروض — للعرض فقط، الحساب في القاعدة */
   const activeRate = useMemo(() => {
@@ -148,7 +157,9 @@ export default function FinanceRentedSalariesPage() {
   const open = (r: RentedSettlementRow) => {
     setEditing(r)
     setMode(r.salary_mode ?? 'monthly')
-    setAmount(String(r.monthly_amount || r.daily_amount || r.shipment_amount || r.shift_amount || ''))
+    setAmount(
+      String(r.monthly_amount || r.daily_amount || r.shipment_amount || r.shift_amount || ''),
+    )
     setNote('')
   }
 
@@ -268,6 +279,12 @@ export default function FinanceRentedSalariesPage() {
       window.alert(`سائقون لهم حضور بلا راتب: ${missingSalary}`)
       return
     }
+    if (fixedTaxConflicts.length > 0) {
+      window.alert(
+        'تختلف مبالغ الضريبة الثابتة لبعض السائقين؛ وحّدها أو ألغِ الإعداد الزائد قبل الصرف',
+      )
+      return
+    }
     const why = window.prompt('ملاحظة الصرف (اختياري):') ?? ''
     try {
       await payMonth.mutateAsync({ month: d?.month ?? monthStart(month), note: why.trim() || null })
@@ -292,7 +309,12 @@ export default function FinanceRentedSalariesPage() {
             tone: missingSalary > 0 ? 'red' : 'plain',
             testId: 'frs-st-missing',
           },
-          { label: 'مستحق الشحنات', value: money(pieceTotal), tone: 'plain', testId: 'frs-st-piece' },
+          {
+            label: 'مستحق الشحنات',
+            value: money(pieceTotal),
+            tone: 'plain',
+            testId: 'frs-st-piece',
+          },
           { label: 'صافي المستحق', value: money(totals.net), tone: 'green', testId: 'frs-st-net' },
         ]}
       />
@@ -317,7 +339,8 @@ export default function FinanceRentedSalariesPage() {
           onClick={() => {
             setShowRates((s) => !s)
             setRateMonth(month)
-            if (!showRates) loadRateInto(setRateForm, activeRate as unknown as Record<string, unknown>)
+            if (!showRates)
+              loadRateInto(setRateForm, activeRate as unknown as Record<string, unknown>)
           }}
         >
           <Coins size={14} /> أسعار الشحنات
@@ -371,9 +394,12 @@ export default function FinanceRentedSalariesPage() {
             rows.length === 0 ||
             status !== 'deputy_approved' ||
             payMonth.isPending ||
+            fixedTaxConflicts.length > 0 ||
             !canPay.allowed
           }
-          title={canPay.title}
+          title={
+            fixedTaxConflicts.length > 0 ? 'وحّد مبالغ الضريبة الثابتة قبل الصرف' : canPay.title
+          }
           onClick={() => void pay()}
         >
           <CheckCircle2 size={14} /> صرف وإغلاق الشهر
@@ -382,7 +408,10 @@ export default function FinanceRentedSalariesPage() {
 
       {/* ══ ⓪ أسعار الشحنات — المصدر الوحيد للسعر ══ */}
       {showRates && (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3" data-testid="frs-rates-card">
+        <div
+          className="rounded-2xl border border-amber-200 bg-amber-50 p-3"
+          data-testid="frs-rates-card"
+        >
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <p className="text-xs font-black text-slate-800">أسعار الشحنات والورديات</p>
             {activeRate && (
@@ -551,7 +580,10 @@ export default function FinanceRentedSalariesPage() {
 
       {/* لوحة تجاوز سعر آلية */}
       {override && (
-        <div className="rounded-2xl border border-amber-300 bg-white p-3" data-testid="frs-vrate-panel">
+        <div
+          className="rounded-2xl border border-amber-300 bg-white p-3"
+          data-testid="frs-vrate-panel"
+        >
           <p className="mb-2 text-xs font-black text-slate-800">
             سعر خاص: {override.db_number} — {override.vehicle_name}
           </p>
@@ -594,7 +626,11 @@ export default function FinanceRentedSalariesPage() {
               type="button"
               className={btnLight}
               data-testid="frs-vrate-clear"
-              disabled={!override.is_overridden || clearVehicleRate.isPending || !canClearVehicleRate.allowed}
+              disabled={
+                !override.is_overridden ||
+                clearVehicleRate.isPending ||
+                !canClearVehicleRate.allowed
+              }
               title={canClearVehicleRate.title}
               onClick={() => void clearOverride()}
             >
@@ -623,14 +659,41 @@ export default function FinanceRentedSalariesPage() {
           {missingSalary} سائقاً لهم حضور بلا راتب محدَّد — حدّد رواتبهم كي يُسمح بالصرف.
         </p>
       )}
-      {noTax > 0 && (
+      {rowsWithoutTaxRule > 0 && (
         <p
           className="rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-800"
           data-testid="frs-warn-tax"
         >
-          {noTax} آلية بلا ضريبة محدَّدة من معاون المدير المفوض — ستُصرف بلا خصم ضريبة.
+          {rowsWithoutTaxRule} سطر آلية بلا إعداد ضريبة خاص.
+          {fixedTaxOnceEnabled
+            ? ' يظل أي مبلغ ثابت مضبوط على آلية أخرى محسوباً مرة واحدة على مستوى السائق.'
+            : ' تحقّق من إعدادات الضرائب على بقية الآليات؛ قاعدة البيانات لم تُفعّل الخصم الموحد بعد.'}
         </p>
       )}
+      {fixedTaxConflicts.length > 0 && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-[11px] font-bold text-rose-900"
+          data-testid="frs-tax-conflict"
+        >
+          <p>
+            تعذّر صرف الشهر: مبالغ الضريبة الثابتة متعارضة للسائقين التاليين. وحّدها أو ألغِ الإعداد
+            الزائد من إعدادات المعاون؛ لن يُحتسب لهم مبلغ ثابت حتى الحل.
+          </p>
+          <ul className="mt-1 list-inside list-disc">
+            {fixedTaxConflicts.map((conflict) => (
+              <li key={conflict.driver_external_id}>
+                {conflict.driver_name}: {conflict.fixed_tax_values.map(money).join(' و ')} د.ع
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <p className="text-[10px] font-bold text-slate-500" data-testid="frs-fixed-tax-note">
+        {fixedTaxOnceEnabled
+          ? 'مبلغ الضريبة الثابت يُحسم مرة واحدة شهرياً على مستوى السائق، وقد يوزّع على أسطر الآليات في الكشف. النسبة المئوية تبقى محسوبة على كل آلية.'
+          : 'قاعدة البيانات الحالية تحتسب الضريبة الثابتة بحسب إعداد كل آلية؛ توحيد الخصم مرة واحدة ينتظر تطبيق ترحيل قاعدة البيانات.'}
+      </p>
 
       {rows.length > 0 && (
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
@@ -742,15 +805,16 @@ export default function FinanceRentedSalariesPage() {
           <p className="mb-2 text-xs font-black text-slate-800">
             راتب {editing.driver_name} — {editing.db_number}
             <span className="mr-2 text-[10px] font-bold text-slate-500">
-              (شحنات الشهر: {money(editing.shipments_counted)} · ورديات: {money(editing.shifts_counted)})
+              (شحنات الشهر: {money(editing.shipments_counted)} · ورديات:{' '}
+              {money(editing.shifts_counted)})
             </span>
             {editing.daily_rate !== null && editing.daily_rate !== undefined && (
               <span
                 className="mr-2 rounded-lg bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700"
                 data-testid="frs-daily-rate-note"
               >
-                الأجر اليومي المحتسب {money(editing.daily_rate)} · من {editing.day_rate_from ?? '—'} ·{' '}
-                {money(editing.present_days_for_day_rate)} يوم حضور — الزيارات لا تزيده ولا تنقصه
+                الأجر اليومي المحتسب {money(editing.daily_rate)} · من {editing.day_rate_from ?? '—'}{' '}
+                · {money(editing.present_days_for_day_rate)} يوم حضور — الزيارات لا تزيده ولا تنقصه
               </span>
             )}
           </p>
@@ -806,9 +870,9 @@ export default function FinanceRentedSalariesPage() {
             </button>
           </div>
           <p className="mt-2 text-[10px] font-bold text-slate-500">
-            شهري: الراتب × (أيام الحضور ÷ أيام الشهر) · يومي: الأجر × أيام الحضور · بالشحنة/بالوردية:
-            العدد المحتسب من المحطة × السعر (صفر = السعر العام أعلاه). الغياب لا يُخصم في وضعي
-            الشحنة والوردية لأن الأجر يكون عمّا وُجد فعلاً.
+            شهري: الراتب × (أيام الحضور ÷ أيام الشهر) · يومي: الأجر × أيام الحضور ·
+            بالشحنة/بالوردية: العدد المحتسب من المحطة × السعر (صفر = السعر العام أعلاه). الغياب لا
+            يُخصم في وضعي الشحنة والوردية لأن الأجر يكون عمّا وُجد فعلاً.
           </p>
         </div>
       )}

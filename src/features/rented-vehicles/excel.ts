@@ -353,6 +353,17 @@ export async function downloadRentedPayrollExcel(data: RentedPayroll) {
   s.alignment = { horizontal: 'center', vertical: 'middle' }
   ws.getRow(2).height = 22
 
+  ws.mergeCells(3, 1, 3, 14)
+  const taxNote = ws.getCell(3, 1)
+  taxNote.value =
+    data.fixed_tax_policy === 'driver_monthly_once'
+      ? 'المبلغ الثابت يُخصم مرة واحدة شهرياً على مستوى السائق، وقد يوزّع على أسطر الآليات. النسبة المئوية تبقى محسوبة على كل آلية.'
+      : 'قاعدة البيانات الحالية تحتسب الضريبة الثابتة بحسب إعداد كل آلية؛ توحيد الخصم مرة واحدة ينتظر تطبيق ترحيل قاعدة البيانات.'
+  taxNote.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF334155' } }
+  taxNote.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } }
+  taxNote.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }
+  ws.getRow(3).height = 24
+
   const heads = [
     'السائق',
     'المتعهد',
@@ -411,7 +422,11 @@ export async function downloadRentedPayrollExcel(data: RentedPayroll) {
     rr.getCell(11).value = money(r.absence_deduction)
     rr.getCell(12).value = money(r.tax_amount)
     rr.getCell(13).value = money(r.net_amount)
-    rr.getCell(14).value = r.has_salary ? '' : 'بانتظار تحديد المالية'
+    const rowNotes: string[] = []
+    if (!r.has_salary) rowNotes.push('بانتظار تحديد المالية')
+    if (data.fixed_tax_policy === 'driver_monthly_once' && r.fixed_tax_conflict)
+      rowNotes.push(`تعارض مبلغ ثابت: ${(r.fixed_tax_values ?? []).map(fmtMoney).join(' و ')}`)
+    rr.getCell(14).value = rowNotes.join(' · ')
     rr.eachCell((c, ci) => {
       c.font = { name: 'Arial', size: 10 }
       c.alignment = { horizontal: ci <= 3 ? 'right' : 'center', vertical: 'middle' }

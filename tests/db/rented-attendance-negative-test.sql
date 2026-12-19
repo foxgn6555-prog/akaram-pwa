@@ -16,6 +16,7 @@
 -- محصّن: begin … rollback.
 
 set client_min_messages = notice;
+select set_config('app.dedup_window_seconds', '0', false);
 
 create or replace function pg_temp.as_user(p uuid) returns void language sql as $$
   select set_config('auth.user_id', p::text, false),

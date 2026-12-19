@@ -156,6 +156,9 @@ export interface RentedSettlementRow {
   daily_rate: number | null
   day_rate_from: string | null
   present_days_for_day_rate: number
+  /** قد تكون غائبة في لقطات الأشهر المدفوعة قبل ترحيل توحيد الثابت. */
+  fixed_tax_conflict?: boolean
+  fixed_tax_values?: number[]
 }
 
 /** سطر سعر فعّال (بوابة المالية) — لا سعر مكتوب في الكود */
@@ -208,6 +211,8 @@ export interface RentedDailyRateRow {
 
 export interface RentedPayroll {
   month: string
+  /** غائب في قاعدة البيانات قبل 20261217000100؛ يسمح للواجهة بالتوافق أثناء النشر المرحلي. */
+  fixed_tax_policy?: 'driver_monthly_once'
   status: RentedMonthStatus
   month_row: {
     status: RentedMonthStatus
@@ -256,7 +261,10 @@ export interface RentedRatesInput {
 export const rentedAttendance = {
   // ── غرفة العمليات ──
   month: (month: string | null, garage: string | null) =>
-    rpc<RentedAttendanceMonth>('rented_attendance_month', { p_month: asMonthStart(month), p_garage: garage }),
+    rpc<RentedAttendanceMonth>('rented_attendance_month', {
+      p_month: asMonthStart(month),
+      p_garage: garage,
+    }),
   garages: () => rpc<RentedGarage[]>('rented_attendance_garages'),
   setDay: (v: {
     driverId: string
@@ -356,7 +364,12 @@ export const rentedAttendance = {
   vehicleRateClear: (v: { vehicleId: string; reason: string }) =>
     rpcVoid('rented_vehicle_rate_clear', { p_vehicle_id: v.vehicleId, p_reason: v.reason }),
   // ── الأجر اليومي لكل آلية (20261203000840) ──
-  dailyRateSave: (v: { vehicleId: string; dailyRate: number; effectiveFrom: string; note?: string | null }) =>
+  dailyRateSave: (v: {
+    vehicleId: string
+    dailyRate: number
+    effectiveFrom: string
+    note?: string | null
+  }) =>
     rpcVoid('rented_daily_rate_save', {
       p_vehicle_id: v.vehicleId,
       p_daily_rate: v.dailyRate,
@@ -425,6 +438,9 @@ const MESSAGES: Record<string, string> = {
   RENTED_ATT_RANGE_INVALID: 'نطاق المزامنة غير صالح',
   RENTED_ATT_RANGE_TOO_LONG: 'نطاق المزامنة أطول من المسموح (٩٢ يوماً)',
   RENTED_TAX_REASON_REQUIRED: 'سبب الضريبة إلزامي (٣ أحرف على الأقل)',
+  RENTED_TAX_FIXED_CONFLICT:
+    'تختلف مبالغ الضريبة الثابتة على آليات عمل عليها السائق؛ وحّد الإعدادات أو ألغِ الزائد قبل الاعتماد أو الصرف',
+  PERMISSION_DENIED: 'لا تملك صلاحية تنفيذ هذا الإجراء',
   RENTED_ATT_REASON_REQUIRED: 'سبب التعديل إلزامي (٣ أحرف على الأقل)',
   RENTED_VEHICLE_NOT_FOUND: 'الآلية غير موجودة أو ليست مؤجرة',
   RENTED_DISCHARGE_TONS_INVALID: 'طن التفريغة يجب أن يكون أكبر من صفر',

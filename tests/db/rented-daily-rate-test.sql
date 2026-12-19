@@ -12,12 +12,13 @@
 --   D9  الوضع الافتراضي per_shift عند إضافة الأجر (بلا اختيار صريح)
 --   D10 جرد الشهر يحوّل آلية لها أجر يومي إلى وضع الوردية تلقائياً
 --   D11 الجرد لا يمسّ شهراً مصروفاً
---   D12 بلا صلاحية مالية ⇒ RENTED_RATES_FORBIDDEN
+--   D12 بلا صلاحية مالية ⇒ PERMISSION_DENIED (حارس الوحدة قبل فحص الدور القديم)
 --   D13 سبب إلزامي عند الإلغاء (٣ أحرف)
 --   D14 الإلغاء يعيد الآلية إلى وضعها العادي (لا أجر يومي)
 --   D15 عدد الورديات لا يتأثر بعدد الزيارات (يوم بثلاث زيارات = وردية واحدة)
 --   D16 الوحدة finance.rented-rates مربوطة بهاتين الدالتين في كتالوج الصلاحيات
 
+select set_config('app.dedup_window_seconds', '0', false);
 begin;
 
 do $test$
@@ -68,8 +69,8 @@ begin
     perform public.rented_daily_rate_save(v_a, 100000, v_month, 'اختبار');
     n_fail := n_fail + 1; msgs := array_append(msgs, 'D12 FAIL — مستخدم بلا دور لم يُرفض');
   exception when others then
-    if sqlerrm like '%RENTED_RATES_FORBIDDEN%' then
-      n_ok := n_ok + 1; msgs := array_append(msgs, 'D12 OK — بلا صلاحية مالية: RENTED_RATES_FORBIDDEN');
+    if sqlerrm like '%PERMISSION_DENIED%' then
+      n_ok := n_ok + 1; msgs := array_append(msgs, 'D12 OK — حارس وحدة المالية رفض الاستدعاء');
     else
       n_fail := n_fail + 1; msgs := array_append(msgs, 'D12 FAIL — رمز مختلف: ' || sqlerrm);
     end if;

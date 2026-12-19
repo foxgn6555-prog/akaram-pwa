@@ -14,6 +14,7 @@
 -- محصّن: begin … rollback.
 
 set client_min_messages = notice;
+select set_config('app.dedup_window_seconds', '0', false);
 
 create or replace function pg_temp.as_user(p uuid) returns void language sql as $$
   select set_config('auth.user_id', p::text, false),
@@ -149,7 +150,7 @@ begin
   -- ══ E. الضريبة ══════════════════════════════════════════════════════
   perform pg_temp.as_user(u_ops);
   perform pg_temp.expect_error(
-    format('select public.rented_tax_save(%L,''fixed'',50000,''اختبار'')', v_rent), 'RENTED_TAX_FORBIDDEN');
+    format('select public.rented_tax_save(%L,''fixed'',50000,''اختبار'')', v_rent), 'PERMISSION_DENIED');
 
   perform pg_temp.as_user(u_dep);
   perform public.rented_tax_save(v_rent, 'fixed', 50000, 'ضريبة شهرية ثابتة');
@@ -171,7 +172,7 @@ begin
   perform pg_temp.as_user(u_ops);
   perform pg_temp.expect_error(
     format('select public.rented_salary_save(%L,%L,%L,''monthly'',3100000,''x'')', d_a, v_rent, v_month),
-    'RENTED_SALARY_FORBIDDEN');
+    'PERMISSION_DENIED');
 
   perform pg_temp.as_user(u_fin);
   perform public.rented_salary_save(d_a, v_rent, v_month, 'monthly', 3100000, 'راتب شهري');
