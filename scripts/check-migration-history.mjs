@@ -24,11 +24,9 @@ const SNAPSHOT = join(ROOT, 'docs', 'migration-history.json')
 function fail(lines) {
   console.error('\n✖ فشل فحص سجل الترحيلات:\n')
   for (const l of lines) console.error('  ' + l)
+  console.error('\nلا تُصلح هذا الانحراف بكتابة على الإنتاج أو بإعادة تشغيل ملفات الترحيل.\n')
   console.error(
-    '\nالإصلاح: سجّل المعرّفات المحلية المفقودة في supabase_migrations.schema_migrations',
-  )
-  console.error(
-    '(INSERT فقط، بلا إعادة تنفيذ الملفات) ثم حدّث اللقطة بأمر scripts/migration-history-snapshot.sql.\n',
+    'راجع المطابقة مع مسؤول قاعدة البيانات؛ لا تضف alias إلا بعد التحقق من النظير، ثم حدّث لقطة القراءة فقط بأمر scripts/migration-history-snapshot.sql.\n',
   )
   process.exit(1)
 }
@@ -40,7 +38,9 @@ try {
   fail([`تعذّر قراءة ${SNAPSHOT}: ${e.message}`])
 }
 
-const applied = new Set(snapshot.versions)
+// targeted read-only confirmations supplement (but do not replace) the last full snapshot.
+const verifiedAdditions = new Set(Object.keys(snapshot.verified_additions ?? {}))
+const applied = new Set([...snapshot.versions, ...verifiedAdditions])
 const knownProdOnly = new Set(snapshot.known_prod_only ?? [])
 // صفوف إنتاج موثَّقة بلا نظير محلي (تطبيق من خارج المستودع أو صفّ عابر أُنشئ وحُذف)
 const transientProdRows = new Set(Object.keys(snapshot.transient_prod_rows ?? {}))
@@ -98,6 +98,6 @@ if (prodOnlyUnknown.length) {
 if (problems.length) fail(problems)
 
 console.log(
-  `✔ سجل الترحيلات متسق: ${local.size} ملفاً محلياً · ${applied.size} صفاً في الإنتاج · ` +
-    `${knownProdOnly.size} معرّف إنتاج قديم معروف (نظيره مسجَّل) · 0 قابل لإعادة التنفيذ`,
+  `✔ سجل الترحيلات متسق: ${local.size} ملفاً محلياً · ${snapshot.versions.length} صفاً في اللقطة + ` +
+    `${verifiedAdditions.size} صفاً مؤكداً إضافياً · ${knownProdOnly.size} معرّف إنتاج قديم معروف · 0 قابل لإعادة التنفيذ`,
 )
