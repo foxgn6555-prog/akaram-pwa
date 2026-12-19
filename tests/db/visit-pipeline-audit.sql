@@ -482,6 +482,13 @@ begin
   perform pg_temp.ok(position('worker_already_running' in v_def) > 0, 'B10c ينسحب بلا ضرر عند وجود تشغيل');
   perform pg_temp.ok(position('order by case when n.win_end <= now()' in v_def) > 0,
     'B10d الأولوية للموعد النهائي: النوافذ المنتهية قبل الجارية');
+  -- لا تسمح بإعادة تعريف 20261204000900 الأقدم أن تُسقط نسخة 20261207000100 الأحدث.
+  perform pg_temp.ok(position('bindings_at_build is distinct from v_binds' in v_def) > 0,
+    'B10f توقيع روابط GPS جزء من شرط إعادة البناء');
+  perform pg_temp.ok(position('generate_series(0, 8)' in v_def) > 0,
+    'B10g العامل يشمل اليوم الحالي ضمن نافذة الأيام');
+  perform pg_temp.ok(position('n.win_end desc' in v_def) > 0,
+    'B10h العامل يبني النوافذ الأحدث أولاً');
 
   -- ⚠ حدّ معروف ومقصود: أقفال PostgreSQL الاستشارية **متكرّرة الدخول للمالك نفسه**، فمحاكاة
   -- «تشغيلين متزامنين» من جلسة واحدة **لا يمكن أن تفشل**، ولا معنى لها كاختبار. الاختبار

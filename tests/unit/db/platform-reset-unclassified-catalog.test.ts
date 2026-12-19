@@ -76,6 +76,20 @@ describe('تصنيف الجداول وحماية الموظفين أثناء ا�
     await db.exec(protection)
     await db.exec(catalog)
     await db.exec(protection)
+    const volatility = await db.query<{ proname: string; provolatile: string }>(`
+      select p.proname, p.provolatile
+        from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'app'
+         and p.proname in ('platform_reset_extra_tables', 'platform_reset_catalog',
+                           'platform_reset_category_of', 'platform_reset_tables')
+       order by p.proname
+    `)
+    expect(volatility.rows).toEqual([
+      { proname: 'platform_reset_catalog', provolatile: 's' },
+      { proname: 'platform_reset_category_of', provolatile: 's' },
+      { proname: 'platform_reset_extra_tables', provolatile: 's' },
+      { proname: 'platform_reset_tables', provolatile: 's' },
+    ])
     const { rows } = await db.query<{ table_name: string; category: string; cnt: number }>(`
       select e.table_name, e.category, count(c.key)::int cnt from app.platform_reset_extra_tables() e
       left join app.platform_reset_catalog() c on e.table_name=any(c.tables) and e.category=c.key
