@@ -44,15 +44,13 @@ export function Sidebar({ portal, onNavigate, variant = 'desktop' }: SidebarProp
   const theme = portalThemes[portal]
   const units = useVisibleUnits(portal, (PORTAL_UNITS[portal] ?? []) as readonly SidebarUnit[])
 
-  const isActive = (path: string): boolean =>
-    path === `/${portal}`
-      ? location.pathname === path || location.pathname === `${path}/`
-      : location.pathname.startsWith(path)
-
   const isChildActive = (unit: SidebarUnit): boolean =>
-    unit.exact === true
-      ? location.pathname === unit.path
-      : location.pathname.startsWith(unit.path)
+    unit.exact === true ? location.pathname === unit.path : location.pathname.startsWith(unit.path)
+
+  const isActive = (unit: SidebarUnit): boolean =>
+    unit.path === `/${portal}`
+      ? location.pathname === unit.path || location.pathname === `${unit.path}/`
+      : location.pathname.startsWith(unit.path) || (unit.children ?? []).some(isChildActive)
 
   const goTo = (path: string): void => {
     navigate(path)
@@ -74,15 +72,26 @@ export function Sidebar({ portal, onNavigate, variant = 'desktop' }: SidebarProp
     const closeBtn = root?.querySelector<HTMLElement>('[data-testid="sidebar-mobile-close"]')
     closeBtn?.focus()
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') { setMobileNav(false); return }
+      if (e.key === 'Escape') {
+        setMobileNav(false)
+        return
+      }
       if (e.key !== 'Tab' || !root) return
-      const items = Array.from(root.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
-        .filter((el) => !el.hidden && el.getAttribute('aria-hidden') !== 'true')
+      const items = Array.from(
+        root.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((el) => !el.hidden && el.getAttribute('aria-hidden') !== 'true')
       if (items.length === 0) return
       const first = items[0]!
       const last = items[items.length - 1]!
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
     }
     document.addEventListener('keydown', onKey)
     return () => {
@@ -139,11 +148,17 @@ export function Sidebar({ portal, onNavigate, variant = 'desktop' }: SidebarProp
       )}
 
       {/* الشعار */}
-      <div className={clsx(
-        'flex h-16 shrink-0 items-center gap-3 border-b border-slate-100',
-        collapsed ? 'flex-col justify-center px-2' : 'px-4',
-      )}>
-        <img src="/icons/logo-128.png" alt="جزيرة الأكارم" className="size-10 shrink-0 rounded-xl" />
+      <div
+        className={clsx(
+          'flex h-16 shrink-0 items-center gap-3 border-b border-slate-100',
+          collapsed ? 'flex-col justify-center px-2' : 'px-4',
+        )}
+      >
+        <img
+          src="/icons/logo-128.png"
+          alt="جزيرة الأكارم"
+          className="size-10 shrink-0 rounded-xl"
+        />
         {!collapsed && (
           <div className="min-w-0">
             <p className="truncate text-sm font-bold text-brand-700">جزيرة الأكارم</p>
@@ -153,7 +168,10 @@ export function Sidebar({ portal, onNavigate, variant = 'desktop' }: SidebarProp
       </div>
 
       {/* الوحدات */}
-      <nav className="flex-1 overflow-y-auto overscroll-contain px-3 py-4" aria-label="وحدات البوابة">
+      <nav
+        className="flex-1 overflow-y-auto overscroll-contain px-3 py-4"
+        aria-label="وحدات البوابة"
+      >
         {!collapsed && (
           <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
             {t('sections.main')}
@@ -162,7 +180,7 @@ export function Sidebar({ portal, onNavigate, variant = 'desktop' }: SidebarProp
         <ul className="space-y-1">
           {units.map((unit) => {
             const children = unit.children ?? []
-            const parentActive = isActive(unit.path)
+            const parentActive = isActive(unit)
 
             return (
               <li key={unit.path}>
@@ -173,7 +191,7 @@ export function Sidebar({ portal, onNavigate, variant = 'desktop' }: SidebarProp
                   collapsed={collapsed}
                   portalClass={theme.themeClass}
                   // النقر على الوحدة → صفحتها المركزية (Hub) — وأيقونات الـ Hub تنقل للصفحات الفرعية
-                  onSelect={() => goTo(unit.path)}
+                  onSelect={() => goTo(unit.navigationPath ?? unit.path)}
                 />
                 {parentActive && !collapsed && children.length > 0 && (
                   <ul className="mb-2 mt-1 space-y-0.5 ps-4" data-testid="unit-pages">

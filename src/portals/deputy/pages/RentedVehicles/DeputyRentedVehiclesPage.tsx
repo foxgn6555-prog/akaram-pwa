@@ -1,12 +1,11 @@
 /**
  * معاون المدير المفوض — الآليات المؤجرة (20261203000100–000400)
  *
- * ① ضريبة كل آلية: مبلغ شهري ثابت **أو** نسبة من المستحق — يتحكم بها المعاون حصراً.
+ * ① إعداد الضريبة لكل آلية: النسبة تبقى على مستحق الآلية، والثابت يُخصم مرة واحدة
+ *    من إجمالي مستحق السائق الخارجي عن آلياته خلال الشهر.
  * ② اعتماد حضوريات الشهر بعد إرسالها من غرفة العمليات (أو رفضها بسبب).
  *
- * ملاحظة: هذه الضريبة تعمل على مستوى **الآلية** وتُخصم من مستحق سائقها في وحدة
- * «رواتب الآليات المؤجرة» بالمالية. وحدة «ضريبة الآليات المؤجرة» القديمة (00251)
- * تعمل على نسبة من راتب الموظف وتبقى مستقلة.
+ * الضريبة هنا تخص السائق الخارجي والآليات المؤجرة فقط، ولا تدخل كشف HR أو ضريبة الموظف.
  */
 import { useMemo, useState } from 'react'
 import { BadgeCheck, Download, Percent, Wallet, XCircle } from 'lucide-react'
@@ -23,6 +22,10 @@ import {
 } from '@features/rented-vehicles/hooks'
 import { downloadRentedPayrollExcel } from '@features/rented-vehicles/excel'
 import { useCanCall } from '@features/permissions/my-permissions'
+import {
+  groupRentedFixedTaxConflicts,
+  hasDriverMonthlyFixedTaxPolicy,
+} from '@features/rented-vehicles/fixed-tax-conflicts'
 import type { RentedTaxMode, RentedTaxRow } from '@sdk/rented-vehicles.sdk'
 
 const input =
@@ -67,6 +70,11 @@ export default function DeputyRentedVehiclesPage() {
   const setCount = rows.filter((r) => r.is_set).length
   const pay = payroll.data
   const status = pay?.status ?? 'draft'
+  const fixedTaxOnceEnabled = hasDriverMonthlyFixedTaxPolicy(pay)
+  const fixedTaxConflicts = useMemo(
+    () => (fixedTaxOnceEnabled ? groupRentedFixedTaxConflicts(pay?.rows ?? []) : []),
+    [fixedTaxOnceEnabled, pay?.rows],
+  )
 
   const open = (r: RentedTaxRow) => {
     setEditing(r)
@@ -114,7 +122,11 @@ export default function DeputyRentedVehiclesPage() {
       <ExecPageHeader
         icon="truck"
         title="الآليات المؤجرة — الضريبة والاعتماد"
-        subtitle="تحدّد ضريبة كل آلية (مبلغ ثابت أو نسبة)، وتعتمد حضوريات الشهر بعد إرسالها من غرفة العمليات لتنتقل إلى المالية للصرف."
+        subtitle={
+          fixedTaxOnceEnabled
+            ? 'النسبة تُحسب لكل آلية كما هي؛ أما المبلغ الثابت فيُخصم مرة واحدة شهرياً على مستوى السائق الخارجي. لا يرتبط كشف HR.'
+            : 'قاعدة البيانات الحالية تحتسب الثابت بحسب إعداد كل آلية؛ توحيد الخصم مرة واحدة ينتظر تطبيق ترحيل قاعدة البيانات. ضريبة موظفي HR مستقلة.'
+        }
         stats={[
           { label: 'آليات مؤجرة', value: rows.length, tone: 'plain', testId: 'drv-st-vehicles' },
           { label: 'ضريبة محدَّدة', value: setCount, tone: 'green', testId: 'drv-st-set' },
@@ -130,8 +142,26 @@ export default function DeputyRentedVehiclesPage() {
 
       {/* ══ ① الضريبة لكل آلية ══ */}
       <div className="flex flex-wrap items-end gap-2">
-        <h2 className="grow text-sm font-black text-slate-800">① ضريبة كل آلية</h2>
+        <h2 className="grow text-sm font-black text-slate-800">① إعداد الضريبة لكل آلية</h2>
       </div>
+      <p
+        className="rounded-xl bg-sky-50 px-3 py-2 text-[11px] font-bold leading-6 text-sky-900"
+        data-testid="drv-tax-policy-note"
+      >
+        {fixedTaxOnceEnabled ? (
+          <>
+            تظل الإعدادات مسجّلة لكل آلية. تُخصم القيمة الثابتة المتطابقة مرة واحدة شهرياً على مستوى
+            السائق، حتى إذا لم يسجل حضوراً وكان له راتب مضبوط؛ وإذا اختلفت القيم الثابتة الموجبة
+            يتوقف الاعتماد/الصرف حتى توحيدها أو إلغاء الإعداد الزائد. النسبة المئوية تبقى محسوبة على
+            كل آلية كما كانت.
+          </>
+        ) : (
+          <>
+            لم تُفعّل قاعدة البيانات بعد ترحيل الخصم الموحد. حتى تطبيقه، يحتسب الثابت بحسب إعداد كل
+            آلية كما في النظام الحالي.
+          </>
+        )}
+      </p>
 
       {taxes.isLoading && <LoadingSpinner />}
       {!taxes.isLoading && rows.length === 0 && (
@@ -295,9 +325,10 @@ export default function DeputyRentedVehiclesPage() {
               إلغاء
             </button>
           </div>
-          <p className="mt-2 text-[10px] font-bold text-slate-500">
-            «المبلغ الثابت» يُخصم كاملاً كل شهر · «النسبة» تُحسب من المستحق الأساسي (راتب × أيام
-            الحضور) فتنقص تلقائياً مع الغياب.
+          <p className="mt-2 text-[10px] font-bold leading-5 text-slate-500">
+            {fixedTaxOnceEnabled
+              ? '«المبلغ الثابت» يُخصم مرة واحدة شهرياً على مستوى السائق؛ وتُحتسب النسبة لكل آلية من مستحقها الأساسي كما سبق.'
+              : 'قاعدة البيانات الحالية تحتسب المبلغ الثابت بحسب إعداد كل آلية؛ الخصم الموحد ينتظر تطبيق ترحيل قاعدة البيانات.'}
           </p>
         </div>
       )}
@@ -318,6 +349,26 @@ export default function DeputyRentedVehiclesPage() {
       {payroll.isLoading && <LoadingSpinner />}
       {pay && (
         <div className="space-y-3" data-testid="drv-approval">
+          {fixedTaxConflicts.length > 0 && (
+            <div
+              role="alert"
+              className="rounded-2xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-900"
+              data-testid="drv-tax-conflict"
+            >
+              <p className="font-black">تعذّر اعتماد الشهر: مبالغ الضريبة الثابتة متعارضة.</p>
+              <ul className="mt-1 list-inside list-disc space-y-1">
+                {fixedTaxConflicts.map((conflict) => (
+                  <li key={conflict.driver_external_id}>
+                    {conflict.driver_name}: {conflict.fixed_tax_values.map(money).join(' و ')} د.ع
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1 font-bold">
+                وحّد المبلغ على آليات السائق التي عمل عليها أو ألغِ الإعداد الزائد. لن يُحتسب له
+                مبلغ ثابت حتى حلّ التعارض.
+              </p>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3 text-xs">
             <span className="font-black text-slate-800">حالة الشهر:</span>
             <span
@@ -349,8 +400,12 @@ export default function DeputyRentedVehiclesPage() {
               <>
                 <Button
                   data-testid="drv-approve"
-                  disabled={decide.isPending || !canDecide.allowed}
-                  title={canDecide.title}
+                  disabled={decide.isPending || !canDecide.allowed || fixedTaxConflicts.length > 0}
+                  title={
+                    fixedTaxConflicts.length > 0
+                      ? 'وحّد مبالغ الثابت أو ألغِ الإعداد الزائد قبل الاعتماد'
+                      : canDecide.title
+                  }
                   onClick={() => decide.mutate({ month: pay.month, approve: true, note: null })}
                 >
                   <BadgeCheck size={14} /> اعتماد

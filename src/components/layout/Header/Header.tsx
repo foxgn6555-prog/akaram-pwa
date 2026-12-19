@@ -8,10 +8,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import {
-  Search,
-  Sunrise, Sun, Sunset, Moon,
-} from 'lucide-react'
+import { Search, Sunrise, Sun, Sunset, Moon } from 'lucide-react'
 import { format } from 'date-fns'
 import { ar } from 'date-fns/locale'
 import clsx from 'clsx'
@@ -34,12 +31,36 @@ export interface HeaderProps {
 function getGreeting() {
   const hour = new Date().getHours()
   if (hour >= 5 && hour < 12)
-    return { text: 'صباح الخير', Icon: Sunrise, bg: 'bg-amber-50', border: 'border-amber-200', textColor: 'text-amber-700' }
+    return {
+      text: 'صباح الخير',
+      Icon: Sunrise,
+      bg: 'bg-amber-50',
+      border: 'border-amber-200',
+      textColor: 'text-amber-700',
+    }
   if (hour >= 12 && hour < 17)
-    return { text: 'مساء الخير', Icon: Sun, bg: 'bg-orange-50', border: 'border-orange-200', textColor: 'text-orange-700' }
+    return {
+      text: 'مساء الخير',
+      Icon: Sun,
+      bg: 'bg-orange-50',
+      border: 'border-orange-200',
+      textColor: 'text-orange-700',
+    }
   if (hour >= 17 && hour < 21)
-    return { text: 'مساء النور', Icon: Sunset, bg: 'bg-purple-50', border: 'border-purple-200', textColor: 'text-purple-700' }
-  return { text: 'ليلة طيبة', Icon: Moon, bg: 'bg-indigo-50', border: 'border-indigo-200', textColor: 'text-indigo-700' }
+    return {
+      text: 'مساء النور',
+      Icon: Sunset,
+      bg: 'bg-purple-50',
+      border: 'border-purple-200',
+      textColor: 'text-purple-700',
+    }
+  return {
+    text: 'ليلة طيبة',
+    Icon: Moon,
+    bg: 'bg-indigo-50',
+    border: 'border-indigo-200',
+    textColor: 'text-indigo-700',
+  }
 }
 
 export function Header({ portal }: HeaderProps) {
@@ -91,10 +112,16 @@ export function Header({ portal }: HeaderProps) {
   }, [])
 
   // ── عناصر البحث: كل صفحات البوابة ──
-  const allPages = units.flatMap((u) => [
-    { path: u.path, label: tSidebar(u.labelKey), icon: u.icon },
-    ...(u.children ?? []).map((c) => ({ path: c.path, label: tSidebar(c.labelKey), icon: c.icon })),
-  ])
+  const pageItems = (
+    unit: SidebarUnit,
+  ): { path: string; label: string; icon: SidebarUnit['icon'] }[] => [
+    // لا نعرض صفحة أبٍ ممنوعة في البحث؛ صفحة الابن المسموحة تبقى ظاهرة.
+    ...(unit.navigationPath
+      ? []
+      : [{ path: unit.path, label: tSidebar(unit.labelKey), icon: unit.icon }]),
+    ...(unit.children ?? []).flatMap(pageItems),
+  ]
+  const allPages = units.flatMap(pageItems)
   const searchResults = searchQuery.trim()
     ? allPages.filter((p) => p.label.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 6)
     : []
@@ -122,7 +149,10 @@ export function Header({ portal }: HeaderProps) {
     <header
       ref={headerRef}
       data-testid="app-header"
-      className={clsx('relative flex h-16 shrink-0 items-center gap-2 border-b border-slate-200 bg-white/95 px-3 backdrop-blur-md sm:gap-3 sm:px-6', userMenuOpen ? 'z-[80]' : 'z-20')}
+      className={clsx(
+        'relative flex h-16 shrink-0 items-center gap-2 border-b border-slate-200 bg-white/95 px-3 backdrop-blur-md sm:gap-3 sm:px-6',
+        userMenuOpen ? 'z-[80]' : 'z-20',
+      )}
     >
       {/* حشوة فوق الهيدر بارتفاع منطقة شريط الحالة: تغطّي المحتوى المنزلق تحته،
           وتأخذ **أزرق الهوية** لا الأبيض (٢٠٢٦-١٢-٠٣) لتطابق شريط الحالة أعلاه.
@@ -135,7 +165,11 @@ export function Header({ portal }: HeaderProps) {
       />
       {/* ── القائمة (الموبايل: تفتح الدرج) ── */}
       <button
-        onClick={() => { setShowSearch(false); setSearchQuery(''); setMobileNav(true) }}
+        onClick={() => {
+          setShowSearch(false)
+          setSearchQuery('')
+          setMobileNav(true)
+        }}
         className="flex size-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 lg:hidden"
         aria-label="فتح القائمة"
         data-testid="header-mobile-menu"
@@ -186,7 +220,11 @@ export function Header({ portal }: HeaderProps) {
                 searchResults.map((item) => (
                   <button
                     key={item.path}
-                    onClick={() => { navigate(item.path); setShowSearch(false); setSearchQuery('') }}
+                    onClick={() => {
+                      navigate(item.path)
+                      setShowSearch(false)
+                      setSearchQuery('')
+                    }}
                     className="w-full flex items-center gap-3 rounded-lg px-3 py-2 hover:bg-slate-50 text-start transition-colors"
                   >
                     <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
@@ -223,7 +261,11 @@ export function Header({ portal }: HeaderProps) {
               searchResults.map((item) => (
                 <button
                   key={item.path}
-                  onClick={() => { navigate(item.path); setShowSearch(false); setSearchQuery('') }}
+                  onClick={() => {
+                    navigate(item.path)
+                    setShowSearch(false)
+                    setSearchQuery('')
+                  }}
                   className="w-full flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-slate-50 text-start transition-colors"
                 >
                   <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
@@ -242,7 +284,13 @@ export function Header({ portal }: HeaderProps) {
       )}
 
       {/* ── تحية حسب الوقت ── */}
-      <div className={clsx('hidden lg:flex items-center gap-2 rounded-xl border px-3 py-1.5', greeting.bg, greeting.border)}>
+      <div
+        className={clsx(
+          'hidden lg:flex items-center gap-2 rounded-xl border px-3 py-1.5',
+          greeting.bg,
+          greeting.border,
+        )}
+      >
         <GreetingIcon size={15} className={greeting.textColor} />
         <span className={clsx('text-xs font-semibold', greeting.textColor)}>{greeting.text}</span>
       </div>

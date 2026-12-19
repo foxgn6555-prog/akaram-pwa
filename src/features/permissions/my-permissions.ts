@@ -7,7 +7,13 @@
 import { create } from 'zustand'
 import { sdkGuard, supabase } from '@sdk/client'
 import type { SidebarUnit } from '@config/portals.config'
-import { PERMISSION_UNIT_KEYS, WRITE_BINDINGS, unitKeyForRoute, unitKeyFromPath, type PermissionAction } from '@config/permission-catalog'
+import {
+  PERMISSION_UNIT_KEYS,
+  WRITE_BINDINGS,
+  unitKeyForRoute,
+  unitKeyFromPath,
+  type PermissionAction,
+} from '@config/permission-catalog'
 
 export type MyPermissions = Readonly<Record<string, readonly string[]>>
 
@@ -19,7 +25,9 @@ interface PermState {
   reset: () => void
 }
 export const useMyPermissionsStore = create<PermState>((set) => ({
-  userId: null, loaded: false, perms: null,
+  userId: null,
+  loaded: false,
+  perms: null,
   set: (userId, perms) => set({ userId, perms, loaded: true }),
   reset: () => set({ userId: null, perms: null, loaded: false }),
 }))
@@ -41,12 +49,18 @@ export function loadMyPermissions(userId: string, force = false): Promise<void> 
     // الفراغ هنا يعني «لا معلومات» ⇒ null ⇒ السلوك نفسه عند فشل التحميل (بلا حجب).
     .then((p) => useMyPermissionsStore.getState().set(userId, isPermissionMap(p) ? p : null))
     .catch(() => useMyPermissionsStore.getState().set(userId, null)) // فشل = لا حجب في الواجهة
-    .finally(() => { inflight = null })
+    .finally(() => {
+      inflight = null
+    })
   return inflight
 }
 
 /** هل يملك الإجراء؟ perms=null (غير محمّل/فشل) ⇒ true (الخادم يحكم) */
-export function canWith(perms: MyPermissions | null, unit: string, action: PermissionAction = 'view'): boolean {
+export function canWith(
+  perms: MyPermissions | null,
+  unit: string,
+  action: PermissionAction = 'view',
+): boolean {
   if (perms === null) return true
   return perms[unit]?.includes(action) ?? false
 }
@@ -57,13 +71,31 @@ export function useCanI(unit: string, action: PermissionAction = 'view'): boolea
 }
 
 /** الوحدات المسموح عرضها (الرئيسية تبقى دائماً — الخادم يضمنها لصاحب الدور) */
-export function filterUnitsByPermissions(portal: string, units: readonly SidebarUnit[], perms: MyPermissions | null): readonly SidebarUnit[] {
+export function filterUnitsByPermissions(
+  portal: string,
+  units: readonly SidebarUnit[],
+  perms: MyPermissions | null,
+): readonly SidebarUnit[] {
   if (perms === null) return units
   const home = `/${portal}`
-  const ok = (path: string): boolean => path === home || canWith(perms, unitKeyFromPath(path), 'view')
-  return units
-    .filter((u) => ok(u.path))
-    .map((u) => (u.children ? { ...u, children: u.children.filter((c) => ok(c.path)) } : u))
+  const ok = (path: string): boolean =>
+    path === home || canWith(perms, unitKeyFromPath(path), 'view')
+  const filterTree = (items: readonly SidebarUnit[]): SidebarUnit[] => {
+    const visible: SidebarUnit[] = []
+    for (const unit of items) {
+      const unitAllowed = ok(unit.path)
+      const children = unit.children ? filterTree(unit.children) : undefined
+      // أبقِ المجموعة إن كان لها ابن مسموح حتى لو لم يملك المستخدم صفحة الأب؛ عندها لا نوجّهه إلى 403.
+      if (!unitAllowed && !children?.length) continue
+      const filtered: SidebarUnit = { ...unit, ...(unit.children ? { children } : {}) }
+      if (!unitAllowed && children?.length)
+        filtered.navigationPath = children[0]!.navigationPath ?? children[0]!.path
+      else delete filtered.navigationPath
+      visible.push(filtered)
+    }
+    return visible
+  }
+  return filterTree(units)
 }
 
 /** هل المسار الحالي مسموح؟ مسار بلا وحدة في الكتالوج (صفحات تفصيلية/عامة) ⇒ مسموح — الحجب للوحدات المعرّفة فقط */

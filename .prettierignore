@@ -1,6 +1,8 @@
 dist
 coverage
 node_modules
+.cache
+.preview
 playwright-report
 test-results
 src/types/database.types.ts

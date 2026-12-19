@@ -17,6 +17,8 @@
 --   K14 تغيير السعر لا يمسّ شهراً ماضياً (نطاق السريان)
 --   K15 آلية بلا شحنات = صفر (قرار المستخدم)
 
+begin;
+select set_config('app.dedup_window_seconds', '0', true);
 do $test$
 declare
   u_fin uuid := 'e9400000-0000-0000-0000-000000000001';
@@ -60,6 +62,7 @@ begin
 
   perform set_config('request.jwt.claims',
     json_build_object('sub', u_fin, 'role', 'authenticated')::text, true);
+  perform set_config('auth.user_id', u_fin::text, true);
 
   -- ══ K1/K2/K3/K4: الحاسبة الصافية ═══════════════════════════════════════
   v := app.rented_calc_piece_pay(2, 25000, null, 0, 0);
@@ -88,33 +91,33 @@ begin
   on conflict do nothing;
 
   insert into public.garage_departures
-    (vehicle_id, driver_name, shift, sector_id, departed_at, departed_by, driver_external_id)
+    (vehicle_id, driver_name, shift, sector_id, departed_at, returned_at, departed_by, returned_by, driver_external_id)
   values (v_a, 'سائق شحنات', 'morning', 3,
-          (v_day + time '06:00') at time zone 'Asia/Baghdad', u_ops, d_a),
+          (v_day + time '06:00') at time zone 'Asia/Baghdad', (v_day + time '08:00') at time zone 'Asia/Baghdad', u_ops, u_ops, d_a),
          (v_b, 'سائق شفل', 'morning', 3,
-          (v_day + time '06:00') at time zone 'Asia/Baghdad', u_ops, d_b);
+          (v_day + time '06:00') at time zone 'Asia/Baghdad', (v_day + time '08:00') at time zone 'Asia/Baghdad', u_ops, u_ops, d_b);
 
   n := app.rented_attendance_sync_day(v_day);
   if n = 0 then raise exception 'K5: المزامنة لم تُنشئ صفوفاً'; end if;
 
   -- ══ K5/K6/K7: الجسر من المحطة ═════════════════════════════════════════
   -- انطلاقة v_a: ثلاث زيارات للمحطة، اثنتان مكتملتان (وزن مختلف) وواحدة بلا اكتمال
-  insert into public.vehicle_trip_legs (id, departure_id, sequence_no, origin_type, destination_type, departed_at, arrived_at)
+  insert into public.vehicle_trip_legs (id, departure_id, sequence_no, origin_type, destination_type, departed_at, departed_by, arrived_at)
   select gen_random_uuid(), d.id, 1, 'work_site', 'transfer_station',
-         (v_day + time '07:00') at time zone 'Asia/Baghdad',
+         (v_day + time '07:00') at time zone 'Asia/Baghdad', u_ops,
          (v_day + time '07:30') at time zone 'Asia/Baghdad'
     from public.garage_departures d where d.vehicle_id = v_a and d.driver_external_id = d_a
    returning id into l1;
 
   -- زيارة ثانية: نُنشئ انطلاقة أخرى لنفس الآلية (تمثّل شحنة ثانية)
   insert into public.garage_departures
-    (vehicle_id, driver_name, shift, sector_id, departed_at, departed_by, driver_external_id)
+    (vehicle_id, driver_name, shift, sector_id, departed_at, returned_at, departed_by, returned_by, driver_external_id)
   values (v_a, 'سائق شحنات', 'morning', 3,
-          (v_day + time '11:00') at time zone 'Asia/Baghdad', u_ops, d_a);
+          (v_day + time '11:00') at time zone 'Asia/Baghdad', (v_day + time '12:00') at time zone 'Asia/Baghdad', u_ops, u_ops, d_a);
 
-  insert into public.vehicle_trip_legs (id, departure_id, sequence_no, origin_type, destination_type, departed_at, arrived_at)
+  insert into public.vehicle_trip_legs (id, departure_id, sequence_no, origin_type, destination_type, departed_at, departed_by, arrived_at)
   select gen_random_uuid(), d.id, 1, 'work_site', 'transfer_station',
-         (v_day + time '11:10') at time zone 'Asia/Baghdad',
+         (v_day + time '11:10') at time zone 'Asia/Baghdad', u_ops,
          (v_day + time '11:40') at time zone 'Asia/Baghdad'
     from public.garage_departures d
    where d.vehicle_id = v_a and d.driver_external_id = d_a
@@ -123,12 +126,12 @@ begin
 
   -- زيارة ثالثة بلا اكتمال وزن
   insert into public.garage_departures
-    (vehicle_id, driver_name, shift, sector_id, departed_at, departed_by, driver_external_id)
+    (vehicle_id, driver_name, shift, sector_id, departed_at, returned_at, departed_by, returned_by, driver_external_id)
   values (v_a, 'سائق شحنات', 'morning', 3,
-          (v_day + time '15:00') at time zone 'Asia/Baghdad', u_ops, d_a);
-  insert into public.vehicle_trip_legs (id, departure_id, sequence_no, origin_type, destination_type, departed_at, arrived_at)
+          (v_day + time '15:00') at time zone 'Asia/Baghdad', (v_day + time '16:00') at time zone 'Asia/Baghdad', u_ops, u_ops, d_a);
+  insert into public.vehicle_trip_legs (id, departure_id, sequence_no, origin_type, destination_type, departed_at, departed_by, arrived_at)
   select gen_random_uuid(), d.id, 1, 'work_site', 'transfer_station',
-         (v_day + time '15:10') at time zone 'Asia/Baghdad',
+         (v_day + time '15:10') at time zone 'Asia/Baghdad', u_ops,
          (v_day + time '15:40') at time zone 'Asia/Baghdad'
     from public.garage_departures d
    where d.vehicle_id = v_a and d.driver_external_id = d_a
@@ -215,6 +218,7 @@ begin
   -- ══ K13: الضريبة تُخصم من مستحق الشحنة ═════════════════════════════════
   perform set_config('request.jwt.claims',
     json_build_object('sub', u_dep, 'role', 'authenticated')::text, true);
+  perform set_config('auth.user_id', u_dep::text, true);
   insert into public.rented_vehicle_taxes (vehicle_id, mode, fixed_amount, reason, set_by)
   values (v_a, 'fixed', 5000, 'ضريبة اختبار', u_dep)
   on conflict (vehicle_id) do update set mode = 'fixed', fixed_amount = 5000;
@@ -228,7 +232,8 @@ begin
 
   -- ══ K11: التعديل اليدوي محميّ من الطمس ═════════════════════════════════
   perform set_config('request.jwt.claims',
-    json_build_object('sub', u_fin, 'role', 'authenticated')::text, true);
+    json_build_object('sub', u_ops, 'role', 'authenticated')::text, true);
+  perform set_config('auth.user_id', u_ops::text, true);
   perform public.rented_day_units_set(d_a, v_a, v_day, 3, 1, 'شحنة ورقية إضافية');
   select shipments_counted, shipment_manual_override into r
     from public.rented_attendance_days
@@ -252,6 +257,10 @@ begin
   end if;
   if r.shipment_manual_override then raise exception 'K12: علم الحماية لم يُرفع'; end if;
 
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', u_fin, 'role', 'authenticated')::text, true);
+  perform set_config('auth.user_id', u_fin::text, true);
+
   -- ══ K14: تغيير السعر لا يمسّ شهراً ماضياً ══════════════════════════════
   -- سعر جديد يسري من الشهر القادم — يجب ألّا يغيّر حساب شهرنا
   perform public.rented_rates_save((v_month + interval '1 month')::date, 99000, null, 0, 0, 99000, null, 0, 0, 'سعر الشهر القادم');
@@ -266,5 +275,8 @@ begin
    where effective_from = (v_month + interval '1 month')::date and shipment_price = 99000;
   if n <> 1 then raise exception 'K14: سعر الشهر القادم لم يُحفظ'; end if;
 
-  raise exception 'PIECE_RATE_TESTS_PASSED';
+  -- The runner treats every raised exception as failure; keep this completion marker non-fatal.
+  raise notice 'PIECE_RATE_TESTS_PASSED';
 end $test$;
+
+rollback;

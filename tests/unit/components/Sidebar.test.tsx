@@ -1,9 +1,10 @@
 /** الشريط الجانبي: كل بوابة تعرض وحداتها هي فقط + الحالة النشطة */
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { afterEach, describe, it, expect, vi } from 'vitest'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation } from 'react-router'
 import { useUiStore } from '@stores/ui.store'
+import { useMyPermissionsStore } from '@features/permissions/my-permissions'
 const mockLogout = vi.fn(async () => {})
 vi.mock('@features/auth/hooks/useAuth', () => ({
   useLogout: () => ({ mutateAsync: mockLogout }),
@@ -11,12 +12,19 @@ vi.mock('@features/auth/hooks/useAuth', () => ({
 
 import { Sidebar } from '@components/layout/Sidebar/Sidebar'
 
-function renderAt(path: string, portal: 'employee' | 'hr' | 'it' = 'employee') {
+afterEach(() => act(() => useMyPermissionsStore.getState().reset()))
+
+function renderAt(path: string, portal: 'employee' | 'hr' | 'it' | 'deputy' = 'employee') {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Sidebar portal={portal} />
     </MemoryRouter>,
   )
+}
+
+function CurrentPath() {
+  const { pathname } = useLocation()
+  return <span data-testid="current-path">{pathname}</span>
 }
 
 describe('Sidebar — وحدات البوابات', () => {
@@ -38,6 +46,32 @@ describe('Sidebar — وحدات البوابات', () => {
     expect(screen.queryByText('فريقي')).not.toBeInTheDocument()
   })
 
+  it('المعاون يعرض مساري الآليات ضمن مدخل واحد ويُظهر الابن النشط', () => {
+    useMyPermissionsStore.getState().reset()
+    renderAt('/deputy/rented-tax', 'deputy')
+    expect(screen.getByRole('button', { name: 'الآليات المؤجرة' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(screen.getByRole('button', { name: 'ضريبة الآليات المؤجرة' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+  })
+
+  it('إذا سُمح بابن المجموعة وحده، ينقل النقر على الأب إلى الصفحة المسموحة', async () => {
+    const user = userEvent.setup()
+    useMyPermissionsStore.getState().set('u-nav', { 'deputy.rented-tax': ['view'] })
+    render(
+      <MemoryRouter initialEntries={['/deputy']}>
+        <CurrentPath />
+        <Sidebar portal="deputy" />
+      </MemoryRouter>,
+    )
+    await user.click(screen.getByRole('button', { name: 'الآليات المؤجرة' }))
+    expect(screen.getByTestId('current-path')).toHaveTextContent('/deputy/rented-tax')
+  })
+
   it('يوسم العنصر النشط بـ aria-current حسب المسار', () => {
     renderAt('/employee/attendance')
     const active = screen.getByRole('button', { current: 'page' })
@@ -49,7 +83,6 @@ describe('Sidebar — وحدات البوابات', () => {
     expect(screen.getByAltText('جزيرة الأكارم')).toBeInTheDocument()
   })
 })
-
 
 describe('أزرار الشريط الجانبي — طي/توسيع + تسجيل الخروج', () => {
   it('زر الطي موجود على الحافة مع aria-label', () => {
