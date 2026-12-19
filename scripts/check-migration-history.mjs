@@ -15,11 +15,11 @@
  * التشغيل:  npm run check:migrations
  * ترميز الخروج: 0 سليم · 1 انحراف يجب إصلاحه
  */
-import { readdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 
 const ROOT = process.cwd()
-const MIGRATIONS = join(ROOT, 'supabase', 'migrations')
 const SNAPSHOT = join(ROOT, 'docs', 'migration-history.json')
 
 function fail(lines) {
@@ -46,12 +46,28 @@ const knownProdOnly = new Set(snapshot.known_prod_only ?? [])
 // صفوف إنتاج موثَّقة بلا نظير محلي (تطبيق من خارج المستودع أو صفّ عابر أُنشئ وحُذف)
 const transientProdRows = new Set(Object.keys(snapshot.transient_prod_rows ?? {}))
 
+// فحص ملفات الترحيل المتتبعة فقط. المسودات غير المضافة إلى Git — ومنها
+// مسودة ضريبة المركبات المؤجرة المحلية — ليست جزءاً من الشجرة التي ستُبنى أو
+// تُنشر في PR، ولا ينبغي أن تظهر كترحيل معلّق. `git ls-files` يشمل الملفات
+// المفهرسة/المتتبعة ويستبعد المسودات غير المتتبعة دون إضافة aliases لها.
+let migrationFiles
+try {
+  migrationFiles = execFileSync('git', ['ls-files', '-z', '--', 'supabase/migrations'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  })
+    .split('\0')
+    .filter((file) => file.endsWith('.sql'))
+} catch (e) {
+  fail([`تعذّر تحديد ملفات الترحيل المتتبعة عبر git ls-files: ${e.message}`])
+}
+
 // معرّف كل ملف = البادئة الرقمية قبل أول "_"
 const local = new Map()
 const duplicates = []
-for (const file of readdirSync(MIGRATIONS)) {
-  if (!file.endsWith('.sql')) continue
-  const version = file.slice(0, file.indexOf('_'))
+for (const file of migrationFiles) {
+  const filename = file.slice(file.lastIndexOf('/') + 1)
+  const version = filename.slice(0, filename.indexOf('_'))
   if (!/^\d+$/.test(version)) {
     duplicates.push(`اسم ملف غير صالح (لا بادئة رقمية): ${file}`)
     continue
