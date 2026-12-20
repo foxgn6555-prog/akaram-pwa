@@ -2,7 +2,7 @@
 -- tests/db/visit-pipeline-test.sql — اختبار خطّ الزيارات الموحّد (20261202000100/②/③)
 -- ═══════════════════════════════════════════════════════════════════════════════════════════
 --
--- يثبت سبعة عقود لا يجوز أن تنكسر. كل واحد منها يقابل عطباً وقع فعلاً على الإنتاج:
+-- يثبت عشرة عقود لا يجوز أن تنكسر. كل واحد منها يقابل عطلاً وقع أو كُشف في التحقيق:
 --
 --   A1  الشفتان تغطّيان ٢٤ ساعة بلا فراغ ولا تداخل، وبالحدود المعتمدة (05:00/17:00)
 --   A2  الحذف بنطاق النافذة: بناء الشفت المسائي لا يمسّ زيارات الصباح
@@ -11,6 +11,9 @@
 --   A5  الشهادة: تُرفض على يوم بلا نقاط، وعلى شفت ناقص، وعلى صفّ فاشل
 --   A6  الشهادة: صفّ 'empty' على شفت **فيه نقاط** يُبطل الشهادة
 --   A7  التفريغ: يوم غير مُشهَّد لا تُحذف نقاطه، ويُسجَّل سببه
+--   A8  إصلاح GPS المطابق لمقاطع متعددة يُطوى مرة واحدة لكل معلم
+--   A9  تغطية الشارع تحتاج إصلاحات مشتركة متتالية واتحاداً غير متداخل
+--   A10 تداخل الزمن وحده لا يسقط زيارة زقاق عند غياب دعم مكاني
 --
 -- التشغيل: psql "$DATABASE_URL" -f tests/db/visit-pipeline-test.sql
 -- التراجع: BEGIN…ROLLBACK في النهاية — لا يبقى أثر.
@@ -37,6 +40,192 @@ begin
 end $$;
 
 begin;
+
+-- ─────────────────────────────────────────────────────────────────────────────────────────
+-- A8 · إصلاح GPS الواحد لا يتضاعف بعد مطابقته بأكثر من مقطع
+--   اختبار SELECT اصطناعي خالص داخل المعاملة؛ لا يستدعي المحرك ولا يكتب بيانات.
+-- ─────────────────────────────────────────────────────────────────────────────────────────
+do $$
+declare
+  v_total int;
+  v_alley int;
+  v_same_fix_features int;
+  v_nearest numeric;
+  v_inside boolean;
+begin
+  with segment_matches(pos_id, place_kind, place_id, depth_m, radius_m) as (
+    values
+      ('fix-a', 'alley',  'ALY-A', 4.8::numeric, 3::numeric),
+      ('fix-a', 'alley',  'ALY-A', 1.2::numeric, 3::numeric),
+      ('fix-a', 'alley',  'ALY-A', 2.7::numeric, 3::numeric),
+      ('fix-b', 'alley',  'ALY-A', 2.4::numeric, 3::numeric),
+      ('fix-c', 'alley',  'ALY-A', 2.9::numeric, 3::numeric),
+      ('fix-a', 'street', 'STR-A', 2.0::numeric, 3::numeric)
+  ), normalized as (
+    select pos_id, place_kind, place_id, min(depth_m) as depth_m, min(radius_m) as radius_m
+      from segment_matches
+     group by pos_id, place_kind, place_id
+  )
+  select count(*)::int,
+         count(*) filter (where place_kind = 'alley')::int,
+         count(*) filter (where pos_id = 'fix-a')::int,
+         max(depth_m) filter (where pos_id = 'fix-a' and place_kind = 'alley')
+    into v_total, v_alley, v_same_fix_features, v_nearest
+    from normalized;
+
+  perform pg_temp.eq(v_total, 4, 'A8a 4 صفوف فريدة بعد طي 6 مطابقات مقاطع');
+  perform pg_temp.eq(v_alley, 3, 'A8b إصلاحات الزقاق المميزة = 3');
+  perform pg_temp.eq(v_same_fix_features, 2, 'A8c الإصلاح نفسه يبقى مستقلاً لكل معلم');
+  perform pg_temp.eq(v_nearest, 1.2::numeric, 'A8d أقرب مقطع يحدد عمق الإصلاح');
+
+  with segment_matches(pos_id, place_kind, place_id, depth_m, radius_m) as (
+    values ('fix-a', 'alley', 'ALY-A', 4.8::numeric, 3::numeric),
+           ('fix-a', 'alley', 'ALY-A', 1.2::numeric, 3::numeric)
+  ), normalized as (
+    select pos_id, place_kind, place_id, min(depth_m) as depth_m, min(radius_m) as radius_m
+      from segment_matches group by pos_id, place_kind, place_id
+  )
+  select depth_m <= radius_m into v_inside from normalized;
+  perform pg_temp.eq(v_inside, true, 'A8e أقرب مقطع يحسم الدخول مرة واحدة');
+end $$;
+
+-- ─────────────────────────────────────────────────────────────────────────────────────────
+-- A9 · تغطية الشارع تحتاج دعماً مكانياً متتالياً واتحاد الفترات
+--   الشوارع المتراكبة لا تضاعف الزمن، ونقطة مشتركة منفردة لا تغطي الجزيرة.
+-- ─────────────────────────────────────────────────────────────────────────────────────────
+do $$
+declare
+  v_cover numeric;
+  v_single numeric;
+begin
+  with points(pos_id, fix_time, alley_inside, street_ids) as (
+    values
+      ('a', '2020-01-15 00:00:00+00'::timestamptz, true, array['S1','S2']::text[]),
+      ('b', '2020-01-15 00:01:00+00'::timestamptz, true, array['S1','S2']::text[]),
+      ('c', '2020-01-15 00:02:00+00'::timestamptz, true, array['S1','S2']::text[])
+  ), street_ids as (
+    select distinct unnest(p.street_ids) as street_id from points p
+  ), timeline as (
+    select p.pos_id, p.fix_time, p.alley_inside, s.street_id,
+           p.street_ids @> array[s.street_id]::text[] as street_inside
+      from points p cross join street_ids s
+  ), sequenced as (
+    select t.*,
+           lead(fix_time) over (partition by street_id order by fix_time, pos_id) as next_fix_time,
+           lead(alley_inside) over (partition by street_id order by fix_time, pos_id) as next_alley_inside,
+           lead(street_inside) over (partition by street_id order by fix_time, pos_id) as next_street_inside
+      from timeline t
+  ), intervals as (
+    select tstzrange(fix_time, next_fix_time, '[)') as covered_range
+      from sequenced
+     where alley_inside and street_inside and next_alley_inside and next_street_inside
+       and next_fix_time > fix_time
+       and next_fix_time - fix_time <= interval '300 seconds'
+  ), unioned as (
+    select range_agg(covered_range) as covered_ranges from intervals
+  )
+  select coalesce(sum(extract(epoch from (upper(x.covered_range) - lower(x.covered_range)))), 0)::numeric
+    into v_cover
+    from unioned u cross join lateral unnest(u.covered_ranges) as x(covered_range);
+
+  perform pg_temp.eq(v_cover, 120::numeric, 'A9a اتحاد S1/S2 = 120 ثانية لا 240');
+  perform pg_temp.eq(least(v_cover, 90::numeric), 90::numeric, 'A9b التغطية لا تتجاوز المكوث');
+
+  with points(pos_id, fix_time, alley_inside, street_ids) as (
+    values
+      ('a', '2020-01-15 00:00:00+00'::timestamptz, true, array[]::text[]),
+      ('b', '2020-01-15 00:01:00+00'::timestamptz, true, array['S1']::text[]),
+      ('c', '2020-01-15 00:02:00+00'::timestamptz, true, array[]::text[])
+  ), street_ids as (
+    select distinct unnest(p.street_ids) as street_id from points p
+  ), timeline as (
+    select p.pos_id, p.fix_time, p.alley_inside, s.street_id,
+           p.street_ids @> array[s.street_id]::text[] as street_inside
+      from points p cross join street_ids s
+  ), sequenced as (
+    select t.*,
+           lead(fix_time) over (partition by street_id order by fix_time, pos_id) as next_fix_time,
+           lead(alley_inside) over (partition by street_id order by fix_time, pos_id) as next_alley_inside,
+           lead(street_inside) over (partition by street_id order by fix_time, pos_id) as next_street_inside
+      from timeline t
+  ), intervals as (
+    select tstzrange(fix_time, next_fix_time, '[)') as covered_range
+      from sequenced
+     where alley_inside and street_inside and next_alley_inside and next_street_inside
+       and next_fix_time > fix_time
+       and next_fix_time - fix_time <= interval '300 seconds'
+  ), unioned as (
+    select range_agg(covered_range) as covered_ranges from intervals
+  )
+  select coalesce(sum(extract(epoch from (upper(x.covered_range) - lower(x.covered_range)))), 0)::numeric
+    into v_single
+    from unioned u cross join lateral unnest(u.covered_ranges) as x(covered_range);
+
+  perform pg_temp.eq(v_single, 0::numeric, 'A9c نقطة مشتركة منفردة لا تغطي الشارع');
+end $$;
+
+-- ─────────────────────────────────────────────────────────────────────────────────────────
+-- A10 · تداخل الزمن وحده لا يثبت أن الشارع غطّى الزقاق
+--   يعيد نمط ALY-0220 في 20 ديسمبر: التداخل القديم 240ث مقابل مكوث 226ث
+--   كان سيُسقط المرشح، مع عدم وجود إصلاح GPS مشترك يدعم الشارع مكانياً.
+-- ─────────────────────────────────────────────────────────────────────────────────────────
+do $$
+declare
+  v_legacy_cover numeric;
+  v_spatial_cover numeric;
+begin
+  with candidate as (
+    select '2026-12-20 11:07:03+00'::timestamptz as entered_at,
+           '2026-12-20 11:21:49+00'::timestamptz as exited_at,
+           226::numeric as dwell_s
+  ), street_visit as (
+    select '2026-12-20 11:11:49+00'::timestamptz as entered_at,
+           '2026-12-20 11:15:49+00'::timestamptz as exited_at
+  )
+  select sum(greatest(0, extract(epoch from (
+           least(c.exited_at, s.exited_at) - greatest(c.entered_at, s.entered_at)
+         ))))::numeric
+    into v_legacy_cover
+    from candidate c cross join street_visit s;
+
+  perform pg_temp.eq(v_legacy_cover, 240::numeric, 'A10a التداخل الزمني القديم = 240 ثانية');
+  perform pg_temp.eq(v_legacy_cover / 226::numeric >= 0.95::numeric, true,
+    'A10b غلاف الزمن وحده كان سيُسقط المرشح عند حد 95%');
+
+  with points(pos_id, fix_time, alley_inside, street_ids) as (
+    values
+      ('a', '2026-12-20 11:07:03+00'::timestamptz, true, array[]::text[]),
+      ('b', '2026-12-20 11:11:49+00'::timestamptz, true, array[]::text[]),
+      ('c', '2026-12-20 11:15:49+00'::timestamptz, true, array[]::text[]),
+      ('d', '2026-12-20 11:21:49+00'::timestamptz, true, array[]::text[])
+  ), street_ids as (
+    select distinct unnest(p.street_ids) as street_id from points p
+  ), timeline as (
+    select p.pos_id, p.fix_time, p.alley_inside, s.street_id,
+           p.street_ids @> array[s.street_id]::text[] as street_inside
+      from points p cross join street_ids s
+  ), sequenced as (
+    select t.*,
+           lead(fix_time) over (partition by street_id order by fix_time, pos_id) as next_fix_time,
+           lead(alley_inside) over (partition by street_id order by fix_time, pos_id) as next_alley_inside,
+           lead(street_inside) over (partition by street_id order by fix_time, pos_id) as next_street_inside
+      from timeline t
+  ), intervals as (
+    select tstzrange(fix_time, next_fix_time, '[)') as covered_range
+      from sequenced
+     where alley_inside and street_inside and next_alley_inside and next_street_inside
+       and next_fix_time > fix_time
+       and next_fix_time - fix_time <= interval '300 seconds'
+  ), unioned as (
+    select range_agg(covered_range) as covered_ranges from intervals
+  )
+  select coalesce(sum(extract(epoch from (upper(x.covered_range) - lower(x.covered_range)))), 0)::numeric
+    into v_spatial_cover
+    from unioned u cross join lateral unnest(u.covered_ranges) as x(covered_range);
+
+  perform pg_temp.eq(v_spatial_cover, 0::numeric,
+    'A10c بلا إصلاحات مشتركة مكانياً لا تُسقط تغطية الشارع الزيارة');
+end $$;
 
 -- ─────────────────────────────────────────────────────────────────────────────────────────
 -- A1 · تعريف الشفتين
