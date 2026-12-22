@@ -1,7 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { handleAppError } from '@lib/errors/error.handler'
 import { useUiStore } from '@stores/ui.store'
-import { mapPlansSdk, type MapPlanAssigneeType, type MapPlanItemInput } from '@sdk/map-plans.sdk'
+import {
+  mapPlansSdk,
+  type MapPlanAssigneeType,
+  type MapPlanTemplatePlanInput,
+} from '@sdk/map-plans.sdk'
 
 export const mapPlanKeys = {
   all: ['map-plans'] as const,
@@ -10,6 +14,8 @@ export const mapPlanKeys = {
   assignments: () => [...mapPlanKeys.all, 'assignments'] as const,
   dailyResults: (id: string, from: string, to: string) =>
     [...mapPlanKeys.all, 'daily-results', id, from, to] as const,
+  unplannedPlaces: (id: string, from: string, to: string) =>
+    [...mapPlanKeys.all, 'unplanned-places', id, from, to] as const,
   dailyItems: (id: string) => [...mapPlanKeys.all, 'daily-items', id] as const,
 }
 
@@ -45,6 +51,14 @@ export function useMapPlanDailyResults(assignmentId: string | null, from: string
   })
 }
 
+export function useMapPlanUnplannedPlaces(assignmentId: string | null, from: string, to: string) {
+  return useQuery({
+    queryKey: mapPlanKeys.unplannedPlaces(assignmentId ?? '', from, to),
+    queryFn: () => mapPlansSdk.unplannedPlaces(assignmentId as string, from, to),
+    enabled: Boolean(assignmentId && from && to && from <= to),
+  })
+}
+
 export function useMapPlanDailyItems(resultId: string | null) {
   return useQuery({
     queryKey: mapPlanKeys.dailyItems(resultId ?? ''),
@@ -76,7 +90,7 @@ function usePlanAction<TInput, TOutput>(
 
 export function useCreateMapPlanTemplate() {
   return usePlanAction(
-    (input: { name: string; description: string; items: MapPlanItemInput[] }) =>
+    (input: { name: string; description: string; plans: MapPlanTemplatePlanInput[] }) =>
       mapPlansSdk.createTemplate(input),
     'حُفظ القالب بإصدار جديد',
   )
@@ -84,8 +98,12 @@ export function useCreateMapPlanTemplate() {
 
 export function useUpdateMapPlanTemplate() {
   return usePlanAction(
-    (input: { templateId: string; name: string; description: string; items: MapPlanItemInput[] }) =>
-      mapPlansSdk.updateTemplate(input),
+    (input: {
+      templateId: string
+      name: string
+      description: string
+      plans: MapPlanTemplatePlanInput[]
+    }) => mapPlansSdk.updateTemplate(input),
     'حُفظ إصدار جديد دون تغيير التفعيلات السابقة',
   )
 }
@@ -93,7 +111,7 @@ export function useUpdateMapPlanTemplate() {
 export function useCreateMapPlanAssignment() {
   return usePlanAction(
     (input: {
-      versionId: string
+      planId: string
       assigneeType: MapPlanAssigneeType
       assigneeId: string
       startsOn: string

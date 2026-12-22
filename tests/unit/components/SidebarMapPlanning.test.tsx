@@ -2,7 +2,7 @@
  * الجولة ② — تركيب فعلي للشريط الجانبي لوحدة التخطيط الجغرافي.
  *
  * يثبت السلوك لا مجرّد وجود `children` في الإعداد:
- *   ① على صفحة المحرّر: المجموعة مفتوحة وأبناؤها السبعة ظاهرة.
+ *   ① على صفحة المحرّر: المجموعة مفتوحة وأبناؤها التسعة ظاهرة.
  *   ② خارج الوحدة (لوحة غرفة العمليات): لا يظهر أي ابن — لا فوضى.
  *   ③ على صفحة فرعية: الأب نشط (فتُعرض المجموعة) والابن الصحيح وحده مُعلَّم.
  *   ④ «مواقع الحاويات» يظهر بالاسم الجديد في البوابة.
@@ -26,7 +26,7 @@ function renderAt(path: string) {
 }
 
 describe('② الشريط الجانبي — وحدة الخريطة مجموعة واحدة', () => {
-  it('على صفحة المحرّر: الأبناء السبعة ظاهرون تحت الأب', () => {
+  it('على صفحة المحرّر: الأبناء التسعة ظاهرون تحت الأب', () => {
     renderAt('/ops-room/map-planning')
     const groups = screen.getAllByTestId('unit-pages')
     expect(groups.length).toBeGreaterThan(0)
@@ -35,6 +35,9 @@ describe('② الشريط الجانبي — وحدة الخريطة مجموع
       'جدول الأزقة',
       'زيارات الأزقة',
       'تغطية الأزقة',
+      'خطط الشركة',
+      'تفعيل الخطط',
+      'نتائج الخطط',
       'زيارات الآليات',
       'الأزقة المزارة (المعتمد)',
       'استيراد الخريطة',
@@ -76,6 +79,16 @@ describe('② الشريط الجانبي — وحدة الخريطة مجموع
     // صفحة أخرى غير نشطة
     const other = within(nav).getByText('جدول الأزقة').closest('button')
     expect(other).not.toHaveAttribute('aria-current')
+  })
+
+  it('مسارات الخطط والتفعيل والنتائج مستقلة وواضحة في التنقل', () => {
+    renderAt('/ops-room/map-planning/plans/activation')
+    const groups = screen.getAllByTestId('unit-pages')
+    const nav = groups[0] as HTMLElement
+    const activation = within(nav).getByText('تفعيل الخطط').closest('button')
+    expect(activation).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByText('خطط الشركة')).toBeInTheDocument()
+    expect(within(nav).getByText('نتائج الخطط')).toBeInTheDocument()
   })
 
   it('صفحة الاستيراد تُظهر المجموعة أيضاً (ليست خارج الأب)', () => {

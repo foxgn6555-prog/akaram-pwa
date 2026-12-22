@@ -52,15 +52,17 @@ describe('② — وحدة الخريطة أبٌ واحد لا سبعة أسطر
     expect(parent?.exact).toBe(true)
   })
 
-  it('له children — الصفحات الستّ التابعة', () => {
+  it('له children — الصفحات التسع التابعة', () => {
     const parent = findUnit(MAP_PARENT)
     const children = parent?.children ?? []
-    expect(children.length).toBe(7)
+    expect(children.length).toBe(9)
     for (const p of [
       `${MAP_PARENT}/table`,
       `${MAP_PARENT}/visits`,
       `${MAP_PARENT}/coverage`,
       `${MAP_PARENT}/plans`,
+      `${MAP_PARENT}/plans/activation`,
+      `${MAP_PARENT}/plans/results`,
       `${MAP_PARENT}/vehicle-visits`,
       `${MAP_PARENT}/grouped-report`,
       `${MAP_PARENT}/import`,

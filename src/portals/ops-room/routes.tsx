@@ -84,6 +84,8 @@ export const customRoutes: RouteObject[] = [
   { path: 'map-planning/visits', element: load(<MapVisits />) },
   { path: 'map-planning/coverage', element: load(<MapCoverage />) },
   { path: 'map-planning/plans', element: load(<MapPlans />) },
+  { path: 'map-planning/plans/activation', element: load(<MapPlans />) },
+  { path: 'map-planning/plans/results', element: load(<MapPlans />) },
   { path: 'map-planning/vehicle-visits', element: load(<MapVehicleVisits />) },
   { path: 'map-planning/import', element: load(<MapImport />) },
   { path: 'map-planning/grouped-report', element: load(<MapGroupedReport />) },
