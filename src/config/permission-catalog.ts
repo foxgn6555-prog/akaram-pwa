@@ -217,7 +217,7 @@ export const UNIT_ACTIONS: Readonly<Record<string, readonly PermissionAction[]>>
   'ops-room.disclosures': ['create', 'decide'],
   'ops-room.advances': ['create'],
   'ops-room.contractor-headcounts': ['decide'],
-  'ops-room.map-planning.plans': ['create', 'edit', 'execute', 'delete'],
+  'ops-room.map-planning.plans': ['create', 'edit', 'execute', 'export', 'delete'], // تصدير القوالب والنتائج
   'ops-room.leaves': ['decide'],
   'ops-room.waste-map': ['export'], // 00384/00385
   // الشكاوى

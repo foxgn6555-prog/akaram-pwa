@@ -30,9 +30,24 @@ export interface MapPlanTemplate {
   description: string | null
   currentVersion: number
   versionId: string
+  planCount: number
   itemCount: number
   zoneCount: number
   updatedAt: string
+}
+
+export interface MapPlanTemplatePlanInput {
+  name: string
+  items: MapPlanItemInput[]
+}
+
+export interface MapPlanTemplatePlan {
+  planId: string
+  name: string
+  planOrder: number
+  items: MapPlanTemplateItem[]
+  itemCount: number
+  zoneCount: number
 }
 
 export interface MapPlanTemplateDraft {
@@ -41,7 +56,7 @@ export interface MapPlanTemplateDraft {
   description: string | null
   versionId: string
   versionNo: number
-  items: MapPlanTemplateItem[]
+  plans: MapPlanTemplatePlan[]
   itemCount: number
 }
 
@@ -54,6 +69,8 @@ export interface MapPlanVersionSaveResult {
 export interface MapPlanAssignment {
   assignmentId: string
   versionId: string
+  planId: string
+  planName: string
   templateId: string
   templateName: string
   versionNo: number
@@ -94,6 +111,18 @@ export interface MapPlanDailyResult {
   driverNamesSnapshot: string[]
 }
 
+export interface MapPlanUnplannedPlace {
+  zoneId: string
+  zoneCode: string
+  zoneName: string
+  placeKind: 'street' | 'alley'
+  placeId: string
+  placeCode: string
+  placeName: string | null
+  mahallaCode: string | null
+  streetKind: string | null
+}
+
 export interface MapPlanDailyItem {
   itemId: string
   itemOrder: number
@@ -128,6 +157,7 @@ function mapTemplate(row: Row): MapPlanTemplate {
     description: nullableString(row.description),
     currentVersion: Number(row.current_version ?? 0),
     versionId: String(row.version_id),
+    planCount: Number(row.plan_count ?? 0),
     itemCount: Number(row.item_count ?? 0),
     zoneCount: Number(row.zone_count ?? 0),
     updatedAt: String(row.updated_at ?? ''),
@@ -153,6 +183,8 @@ function mapAssignment(row: Row): MapPlanAssignment {
   return {
     assignmentId: String(row.assignment_id),
     versionId: String(row.version_id),
+    planId: String(row.plan_id ?? ''),
+    planName: String(row.plan_name ?? ''),
     templateId: String(row.template_id),
     templateName: String(row.template_name ?? ''),
     versionNo: Number(row.version_no ?? 0),
@@ -220,36 +252,63 @@ function mapDailyItem(row: Row): MapPlanDailyItem {
   }
 }
 
+function mapTemplatePlan(value: unknown): MapPlanTemplatePlan {
+  const row = (value && typeof value === 'object' ? value : {}) as Row
+  const items = Array.isArray(row.items) ? row.items.map(mapTemplateItem) : []
+  return {
+    planId: String(row.plan_id ?? ''),
+    name: String(row.name ?? ''),
+    planOrder: Number(row.plan_order ?? 0),
+    items,
+    itemCount: Number(row.item_count ?? items.length),
+    zoneCount: Number(row.zone_count ?? new Set(items.map((item) => item.zone_id)).size),
+  }
+}
+
+function mapUnplannedPlace(row: Row): MapPlanUnplannedPlace {
+  return {
+    zoneId: String(row.zone_id),
+    zoneCode: String(row.zone_code ?? ''),
+    zoneName: String(row.zone_name ?? ''),
+    placeKind: String(row.place_kind) as MapPlanUnplannedPlace['placeKind'],
+    placeId: String(row.place_id),
+    placeCode: String(row.place_code ?? ''),
+    placeName: nullableString(row.place_name),
+    mahallaCode: nullableString(row.mahalla_code),
+    streetKind: nullableString(row.street_kind),
+  }
+}
+
 export const mapPlansSdk = {
   async templates(): Promise<MapPlanTemplate[]> {
     const rows = (await sdkGuard(
-      supabase.rpc('map_plan_templates_list' as never, {} as never),
+      supabase.rpc('map_plan_templates_list_v2' as never, {} as never),
     )) as unknown as Row[] | null
     return (rows ?? []).map(mapTemplate)
   },
 
   async template(templateId: string): Promise<MapPlanTemplateDraft | null> {
     const rows = (await sdkGuard(
-      supabase.rpc('map_plan_template_get' as never, { p_template_id: templateId } as never),
+      supabase.rpc('map_plan_template_get_v2' as never, { p_template_id: templateId } as never),
     )) as unknown as Row[] | null
     const row = rows?.[0]
     if (!row) return null
-    const items = Array.isArray(row.items) ? (row.items as Row[]).map(mapTemplateItem) : []
+    const plans = Array.isArray(row.plans) ? row.plans.map(mapTemplatePlan) : []
     return {
       templateId: String(row.template_id),
       name: String(row.name ?? ''),
       description: nullableString(row.description),
       versionId: String(row.version_id),
       versionNo: Number(row.version_no ?? 0),
-      items,
-      itemCount: Number(row.item_count ?? items.length),
+      plans,
+      itemCount: Number(row.item_count ?? plans.reduce((sum, plan) => sum + plan.itemCount, 0)),
     }
   },
 
   async createTemplate(input: {
     name: string
     description: string
-    items: MapPlanItemInput[]
+    plans: MapPlanTemplatePlanInput[]
   }): Promise<MapPlanVersionSaveResult> {
     const rows = (await sdkGuard(
       supabase.rpc(
@@ -257,7 +316,7 @@ export const mapPlansSdk = {
         {
           p_name: input.name,
           p_description: input.description || null,
-          p_items: input.items,
+          p_items: input.plans,
         } as never,
       ),
     )) as unknown as Row[] | null
@@ -274,7 +333,7 @@ export const mapPlansSdk = {
     templateId: string
     name: string
     description: string
-    items: MapPlanItemInput[]
+    plans: MapPlanTemplatePlanInput[]
   }): Promise<MapPlanVersionSaveResult> {
     const rows = (await sdkGuard(
       supabase.rpc(
@@ -283,7 +342,7 @@ export const mapPlansSdk = {
           p_template_id: input.templateId,
           p_name: input.name,
           p_description: input.description || null,
-          p_items: input.items,
+          p_items: input.plans,
         } as never,
       ),
     )) as unknown as Row[] | null
@@ -298,13 +357,13 @@ export const mapPlansSdk = {
 
   async assignments(): Promise<MapPlanAssignment[]> {
     const rows = (await sdkGuard(
-      supabase.rpc('map_plan_assignments_list' as never, {} as never),
+      supabase.rpc('map_plan_assignments_list_v2' as never, {} as never),
     )) as unknown as Row[] | null
     return (rows ?? []).map(mapAssignment)
   },
 
   async createAssignment(input: {
-    versionId: string
+    planId: string
     assigneeType: MapPlanAssigneeType
     assigneeId: string
     startsOn: string
@@ -314,7 +373,8 @@ export const mapPlansSdk = {
       supabase.rpc(
         'map_plan_assignment_create' as never,
         {
-          p_version_id: input.versionId,
+          // اسم وسيط RPC قديم؛ في عقد تعدد الخطط يحمل معرّف الخطة لا version_id.
+          p_version_id: input.planId,
           p_assignee_type: input.assigneeType,
           p_assignee_id: input.assigneeId,
           p_starts_on: input.startsOn,
@@ -346,6 +406,20 @@ export const mapPlansSdk = {
         } as never,
       ),
     )) as unknown as string
+  },
+
+  async unplannedPlaces(
+    assignmentId: string,
+    from: string,
+    to: string,
+  ): Promise<MapPlanUnplannedPlace[]> {
+    const rows = (await sdkGuard(
+      supabase.rpc(
+        'map_plan_unplanned_places_get' as never,
+        { p_assignment_id: assignmentId, p_from: from, p_to: to } as never,
+      ),
+    )) as unknown as Row[] | null
+    return (rows ?? []).map(mapUnplannedPlace)
   },
 
   async dailyResults(

@@ -52,6 +52,7 @@ describe('قوالب الخطط', () => {
         description: 'وصف',
         current_version: 3,
         version_id: 'version-1',
+        plan_count: 2,
         item_count: 4,
         zone_count: 2,
         updated_at: '2026-12-01T12:00:00Z',
@@ -62,6 +63,7 @@ describe('قوالب الخطط', () => {
         description: null,
         current_version: null,
         version_id: 'version-2',
+        plan_count: null,
         item_count: null,
         zone_count: null,
         updated_at: null,
@@ -75,6 +77,7 @@ describe('قوالب الخطط', () => {
         description: 'وصف',
         currentVersion: 3,
         versionId: 'version-1',
+        planCount: 2,
         itemCount: 4,
         zoneCount: 2,
         updatedAt: '2026-12-01T12:00:00Z',
@@ -85,12 +88,13 @@ describe('قوالب الخطط', () => {
         description: null,
         currentVersion: 0,
         versionId: 'version-2',
+        planCount: 0,
         itemCount: 0,
         zoneCount: 0,
         updatedAt: '',
       },
     ])
-    expect(lastCall()).toEqual({ fn: 'map_plan_templates_list', args: {} })
+    expect(lastCall()).toEqual({ fn: 'map_plan_templates_list_v2', args: {} })
   })
 
   it('يعيد مصفوفة فارغة إذا لم تُعد القائمة صفوفاً', async () => {
@@ -107,30 +111,39 @@ describe('قوالب الخطط', () => {
         version_id: 'version-1',
         version_no: 5,
         item_count: null,
-        items: [
+        plans: [
           {
-            zone_id: 'zone-1',
-            zone_code: 'Z1',
-            zone_name: 'الكرادة',
-            place_kind: 'alley',
-            place_id: 'alley-1',
-            place_code: 'A1',
-            place_name: 'زقاق النخيل',
-            mahalla_id: 'mahalla-1',
-            mahalla_code: '901',
-            street_kind: 'local',
-          },
-          {
-            zone_id: 'zone-2',
-            zone_code: null,
-            zone_name: null,
-            place_kind: 'street',
-            place_id: 'street-1',
-            place_code: null,
-            place_name: null,
-            mahalla_id: null,
-            mahalla_code: null,
-            street_kind: null,
+            plan_id: 'plan-1',
+            name: 'الخطة الأساسية',
+            plan_order: 1,
+            item_count: 2,
+            zone_count: 2,
+            items: [
+              {
+                zone_id: 'zone-1',
+                zone_code: 'Z1',
+                zone_name: 'الكرادة',
+                place_kind: 'alley',
+                place_id: 'alley-1',
+                place_code: 'A1',
+                place_name: 'زقاق النخيل',
+                mahalla_id: 'mahalla-1',
+                mahalla_code: '901',
+                street_kind: 'local',
+              },
+              {
+                zone_id: 'zone-2',
+                zone_code: null,
+                zone_name: null,
+                place_kind: 'street',
+                place_id: 'street-1',
+                place_code: null,
+                place_name: null,
+                mahalla_id: null,
+                mahalla_code: null,
+                street_kind: null,
+              },
+            ],
           },
         ],
       },
@@ -143,35 +156,44 @@ describe('قوالب الخطط', () => {
       versionId: 'version-1',
       versionNo: 5,
       itemCount: 2,
-      items: [
+      plans: [
         {
-          zone_id: 'zone-1',
-          zone_code: 'Z1',
-          zone_name: 'الكرادة',
-          place_kind: 'alley',
-          place_id: 'alley-1',
-          place_code: 'A1',
-          place_name: 'زقاق النخيل',
-          mahalla_id: 'mahalla-1',
-          mahalla_code: '901',
-          street_kind: 'local',
-        },
-        {
-          zone_id: 'zone-2',
-          zone_code: '',
-          zone_name: '',
-          place_kind: 'street',
-          place_id: 'street-1',
-          place_code: '',
-          place_name: null,
-          mahalla_id: null,
-          mahalla_code: null,
-          street_kind: null,
+          planId: 'plan-1',
+          name: 'الخطة الأساسية',
+          planOrder: 1,
+          itemCount: 2,
+          zoneCount: 2,
+          items: [
+            {
+              zone_id: 'zone-1',
+              zone_code: 'Z1',
+              zone_name: 'الكرادة',
+              place_kind: 'alley',
+              place_id: 'alley-1',
+              place_code: 'A1',
+              place_name: 'زقاق النخيل',
+              mahalla_id: 'mahalla-1',
+              mahalla_code: '901',
+              street_kind: 'local',
+            },
+            {
+              zone_id: 'zone-2',
+              zone_code: '',
+              zone_name: '',
+              place_kind: 'street',
+              place_id: 'street-1',
+              place_code: '',
+              place_name: null,
+              mahalla_id: null,
+              mahalla_code: null,
+              street_kind: null,
+            },
+          ],
         },
       ],
     })
     expect(lastCall()).toEqual({
-      fn: 'map_plan_template_get',
+      fn: 'map_plan_template_get_v2',
       args: { p_template_id: 'template-1' },
     })
   })
@@ -188,7 +210,7 @@ describe('قوالب الخطط', () => {
         version_id: 'version-2',
         version_no: null,
         item_count: 7,
-        items: 'invalid',
+        plans: 'invalid',
       },
     ])
     await expect(mapPlansSdk.template('template-2')).resolves.toMatchObject({
@@ -196,63 +218,81 @@ describe('قوالب الخطط', () => {
       name: '',
       description: null,
       versionNo: 0,
-      items: [],
+      plans: [],
       itemCount: 7,
     })
   })
 
   it('ينشئ قالباً ويربط الوصف الفارغ بـ null', async () => {
     respond([{ template_id: 'template-1', version_id: 'version-1', version_no: null }])
+    const plans = [
+      {
+        name: 'الخطة الأولى',
+        items: [{ zone_id: 'zone-1', place_kind: 'street' as const, place_id: 'street-1' }],
+      },
+    ]
     await expect(
-      mapPlansSdk.createTemplate({ name: 'خطة', description: '', items: [] }),
+      mapPlansSdk.createTemplate({ name: 'قالب', description: '', plans }),
     ).resolves.toEqual({ templateId: 'template-1', versionId: 'version-1', versionNo: 0 })
     expect(lastCall()).toEqual({
       fn: 'map_plan_template_create',
-      args: { p_name: 'خطة', p_description: null, p_items: [] },
+      args: { p_name: 'قالب', p_description: null, p_items: plans },
     })
   })
 
-  it('يمرّر الوصف غير الفارغ ويبلغ عن استجابة إنشاء فارغة', async () => {
+  it('يمرّر خطط القالب مستقلة ويبلغ عن استجابة إنشاء فارغة', async () => {
+    const plans = [
+      {
+        name: 'الخطة الأولى',
+        items: [{ zone_id: 'zone-1', place_kind: 'street' as const, place_id: 'street-1' }],
+      },
+      {
+        name: 'الخطة الثانية',
+        items: [{ zone_id: 'zone-2', place_kind: 'alley' as const, place_id: 'alley-1' }],
+      },
+    ]
     respond([{ template_id: 'template-2', version_id: 'version-2', version_no: 2 }])
     await expect(
-      mapPlansSdk.createTemplate({
-        name: 'خطة ثانية',
-        description: 'وصف',
-        items: [{ zone_id: 'zone-1', place_kind: 'street', place_id: 'street-1' }],
-      }),
+      mapPlansSdk.createTemplate({ name: 'قالب ثاني', description: 'وصف', plans }),
     ).resolves.toEqual({ templateId: 'template-2', versionId: 'version-2', versionNo: 2 })
     expect(lastCall()).toEqual({
       fn: 'map_plan_template_create',
-      args: {
-        p_name: 'خطة ثانية',
-        p_description: 'وصف',
-        p_items: [{ zone_id: 'zone-1', place_kind: 'street', place_id: 'street-1' }],
-      },
+      args: { p_name: 'قالب ثاني', p_description: 'وصف', p_items: plans },
     })
 
     respond([])
     await expect(
-      mapPlansSdk.createTemplate({ name: 'خطة', description: '', items: [] }),
+      mapPlansSdk.createTemplate({ name: 'قالب', description: '', plans }),
     ).rejects.toThrow('MAP_PLAN_SAVE_EMPTY')
   })
 
-  it('ينشئ إصداراً جديداً عند التعديل ويمرّر الوصف الاختياري', async () => {
+  it('ينشئ إصداراً جديداً عند التعديل ويمرّر خطط القالب والوصف الاختياري', async () => {
+    const plans = [
+      {
+        name: 'الخطة الأولى',
+        items: [{ zone_id: 'zone-1', place_kind: 'street' as const, place_id: 'street-1' }],
+      },
+      {
+        name: 'الخطة الثانية',
+        items: [{ zone_id: 'zone-2', place_kind: 'alley' as const, place_id: 'alley-1' }],
+      },
+    ]
     respond([{ template_id: 'template-1', version_id: 'version-2', version_no: 2 }])
     await expect(
       mapPlansSdk.updateTemplate({
         templateId: 'template-1',
-        name: 'خطة معدلة',
+        name: 'قالب معدّل',
         description: 'ملاحظة',
-        items: [],
+        plans,
       }),
     ).resolves.toEqual({ templateId: 'template-1', versionId: 'version-2', versionNo: 2 })
     expect(lastCall()).toEqual({
       fn: 'map_plan_template_update',
       args: {
         p_template_id: 'template-1',
-        p_name: 'خطة معدلة',
+        p_name: 'قالب معدّل',
         p_description: 'ملاحظة',
-        p_items: [],
+        p_items: plans,
       },
     })
 
@@ -260,20 +300,20 @@ describe('قوالب الخطط', () => {
     await expect(
       mapPlansSdk.updateTemplate({
         templateId: 'template-1',
-        name: 'خطة معدلة',
+        name: 'قالب معدّل',
         description: '',
-        items: [],
+        plans,
       }),
     ).resolves.toEqual({ templateId: 'template-1', versionId: 'version-3', versionNo: 0 })
-    expect(lastCall().args).toMatchObject({ p_description: null })
+    expect(lastCall().args).toMatchObject({ p_description: null, p_items: plans })
 
     respond([])
     await expect(
       mapPlansSdk.updateTemplate({
         templateId: 'template-1',
-        name: 'خطة معدلة',
+        name: 'قالب معدّل',
         description: '',
-        items: [],
+        plans,
       }),
     ).rejects.toThrow('MAP_PLAN_SAVE_EMPTY')
   })
@@ -285,6 +325,8 @@ describe('إسنادات الخطط', () => {
       {
         assignment_id: 'assignment-1',
         version_id: 'version-1',
+        plan_id: 'plan-1',
+        plan_name: 'الخطة اليومية',
         template_id: 'template-1',
         template_name: 'خطة المركز',
         version_no: 4,
@@ -308,6 +350,8 @@ describe('إسنادات الخطط', () => {
       {
         assignment_id: 'assignment-2',
         version_id: 'version-2',
+        plan_id: null,
+        plan_name: null,
         template_id: 'template-2',
         template_name: null,
         version_no: null,
@@ -334,6 +378,8 @@ describe('إسنادات الخطط', () => {
     expect(assignments).toHaveLength(2)
     expect(assignments[0]).toMatchObject({
       assignmentId: 'assignment-1',
+      planId: 'plan-1',
+      planName: 'الخطة اليومية',
       templateName: 'خطة المركز',
       versionNo: 4,
       assigneeName: 'آلية 1',
@@ -344,6 +390,8 @@ describe('إسنادات الخطط', () => {
     })
     expect(assignments[1]).toMatchObject({
       assignmentId: 'assignment-2',
+      planId: '',
+      planName: '',
       templateName: '',
       versionNo: 0,
       assigneeName: '',
@@ -354,7 +402,7 @@ describe('إسنادات الخطط', () => {
       cancelReason: null,
       itemCount: 0,
     })
-    expect(lastCall()).toEqual({ fn: 'map_plan_assignments_list', args: {} })
+    expect(lastCall()).toEqual({ fn: 'map_plan_assignments_list_v2', args: {} })
   })
 
   it('يعيد قائمة فارغة إذا لم تُعد الإسنادات', async () => {
@@ -362,11 +410,11 @@ describe('إسنادات الخطط', () => {
     await expect(mapPlansSdk.assignments()).resolves.toEqual([])
   })
 
-  it('ينشئ إسناداً بالمدخلات المحددة', async () => {
+  it('يرسل معرّف الخطة عبر وسيط RPC القديم p_version_id دون اعتباره version_id', async () => {
     respond('assignment-1')
     await expect(
       mapPlansSdk.createAssignment({
-        versionId: 'version-1',
+        planId: 'selected-plan-id',
         assigneeType: 'employee_driver',
         assigneeId: 'driver-1',
         startsOn: '2026-12-01',
@@ -376,7 +424,7 @@ describe('إسنادات الخطط', () => {
     expect(lastCall()).toEqual({
       fn: 'map_plan_assignment_create',
       args: {
-        p_version_id: 'version-1',
+        p_version_id: 'selected-plan-id',
         p_assignee_type: 'employee_driver',
         p_assignee_id: 'driver-1',
         p_starts_on: '2026-12-01',
@@ -402,6 +450,47 @@ describe('إسنادات الخطط', () => {
 })
 
 describe('النتائج اليومية والتفاصيل', () => {
+  it('يقرأ مخزون الأماكن غير المدرجة بنطاق التفعيل والفترة', async () => {
+    respond([
+      {
+        zone_id: 'zone-1',
+        zone_code: 'Z1',
+        zone_name: 'الكرادة',
+        place_kind: 'alley',
+        place_id: 'alley-1',
+        place_code: 'A1',
+        place_name: 'زقاق النخيل',
+        mahalla_code: '901',
+        street_kind: null,
+      },
+    ])
+
+    await expect(
+      mapPlansSdk.unplannedPlaces('assignment-1', '2026-12-01', '2026-12-31'),
+    ).resolves.toEqual([
+      {
+        zoneId: 'zone-1',
+        zoneCode: 'Z1',
+        zoneName: 'الكرادة',
+        placeKind: 'alley',
+        placeId: 'alley-1',
+        placeCode: 'A1',
+        placeName: 'زقاق النخيل',
+        mahallaCode: '901',
+        streetKind: null,
+      },
+    ])
+    expect(lastCall()).toEqual({
+      fn: 'map_plan_unplanned_places_get',
+      args: { p_assignment_id: 'assignment-1', p_from: '2026-12-01', p_to: '2026-12-31' },
+    })
+
+    respond(null)
+    await expect(
+      mapPlansSdk.unplannedPlaces('assignment-1', '2026-12-01', '2026-12-31'),
+    ).resolves.toEqual([])
+  })
+
   it('يثبّت نتيجة اليوم بالـ assignment واليوم المحددين', async () => {
     respond('result-1')
     await expect(mapPlansSdk.evaluateDay('assignment-1', '2026-12-03')).resolves.toBe('result-1')

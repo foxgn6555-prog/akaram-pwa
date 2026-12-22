@@ -76,13 +76,16 @@ describe('⑫ — لا مسار يعمل بلا مدخل تنقّل', () => {
     expect(unitRoutes).toMatch(/portal !== 'public'/)
   })
 
-  it('المسارات الثمانية كلها ظاهرة', () => {
+  it('مسارات التخطيط الجغرافي وخطط الشركة كلها ظاهرة', () => {
     const nav = navRelPaths()
     for (const p of [
       'map-planning',
       'map-planning/table',
       'map-planning/visits',
       'map-planning/coverage',
+      'map-planning/plans',
+      'map-planning/plans/activation',
+      'map-planning/plans/results',
       'map-planning/vehicle-visits',
       'map-planning/import',
       'map-planning/grouped-report', // 20261127000200: التقرير المعتمد
@@ -101,13 +104,17 @@ describe('⑫ — المفاتيح موجودة ومترجمة', () => {
     expect(missing, `بلا ترجمة: ${missing.join(', ')}`).toEqual([])
   })
 
-  it('المفاتيح الخمسة الجديدة لها نصوص عربية غير فارغة', () => {
+  it('مفاتيح التنقل لها نصوص عربية غير فارغة', () => {
     for (const k of [
       'map_editor',
       'map_table',
       'map_visits',
       'map_coverage',
+      'map_plans',
+      'map_plan_activation',
+      'map_plan_results',
       'map_vehicle_visits',
+      'map_import',
       'map_grouped_report', // 20261127000200: التقرير المعتمد
     ]) {
       const text = arSidebar.nav[k] ?? ''
