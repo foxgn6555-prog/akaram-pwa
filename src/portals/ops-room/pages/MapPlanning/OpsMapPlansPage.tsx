@@ -969,9 +969,9 @@ function TemplatesWorkspace({ onOpenActivations }: { onOpenActivations: () => vo
           aria-hidden="true"
         >
           <header className="mb-4 border-b-2 border-amber-400 pb-3">
-            <h1 className="text-2xl font-black text-slate-900">
+            <h2 className="text-2xl font-black text-slate-900">
               القالب الكامل — {selectedTemplate.name}
-            </h1>
+            </h2>
             <p className="mt-1 text-sm text-slate-700">
               الإصدار {numberFormat.format(selectedTemplate.versionNo)} ·{' '}
               {numberFormat.format(selectedTemplate.plans.length)} خطة ·{' '}
