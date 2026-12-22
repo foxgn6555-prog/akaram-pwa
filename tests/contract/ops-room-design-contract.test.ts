@@ -9,7 +9,7 @@ export const OPS_UNIFIED = ['Dashboard/OpsRoomDashboardPage', 'Attendance/OpsAtt
   // 20261203000100: حضوريات الآليات المؤجرة (رأس موحَّد ExecPageHeader)
   'RentedAttendance/OpsRentedAttendancePage',
   'MapPlanning/OpsMapPlanningEditorPage', 'MapPlanning/OpsMapPlanningTablePage',
-  'MapPlanning/OpsMapVisitsPage', 'MapPlanning/OpsMapCoveragePage', 'MapPlanning/OpsMapVehicleVisitsPage',
+  'MapPlanning/OpsMapVisitsPage', 'MapPlanning/OpsMapCoveragePage', 'MapPlanning/OpsMapPlansPage', 'MapPlanning/OpsMapVehicleVisitsPage',
   // الجولة ①: شاشة الاستيراد — تستخدم ExecPageHeader أيضاً
   'MapPlanning/OpsMapImportPage',
   // 20261127000200: التقرير المعتمد (الأزقة المزارة) — ExecPageHeader

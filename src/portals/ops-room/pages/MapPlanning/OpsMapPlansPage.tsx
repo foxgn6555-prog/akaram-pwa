@@ -76,15 +76,17 @@ const PRIMARY_BUTTON =
   'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#0b4f8a] px-4 py-2 text-sm font-black text-white shadow-sm transition hover:bg-[#0b3d6b] disabled:cursor-not-allowed disabled:opacity-50'
 const PANEL = 'rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5'
 
-const numberFormat = new Intl.NumberFormat('ar-IQ')
+const numberFormat = new Intl.NumberFormat('ar-IQ-u-nu-latn')
 const pct = (value: number | null | undefined) =>
   value == null
     ? '—'
-    : `${new Intl.NumberFormat('ar-IQ', { maximumFractionDigits: 1 }).format(value)}٪`
+    : `${new Intl.NumberFormat('ar-IQ-u-nu-latn', { maximumFractionDigits: 1 }).format(value)}٪`
 const dateLabel = (value: string) => value
 const dayName = (value: string) => {
   const date = new Date(`${value}T00:00:00.000Z`)
-  return new Intl.DateTimeFormat('ar-IQ', { weekday: 'long', timeZone: 'UTC' }).format(date)
+  return new Intl.DateTimeFormat('ar-IQ-u-nu-latn', { weekday: 'long', timeZone: 'UTC' }).format(
+    date,
+  )
 }
 const previousDay = (value: string) => {
   const date = new Date(`${value}T00:00:00.000Z`)
@@ -148,12 +150,6 @@ export default function OpsMapPlansPage() {
   const [tab, setTab] = useState<WorkspaceTab>('templates')
   const today = baghdadDayKey()
   const yesterday = previousDay(today)
-  const canCreateTemplate = useCanCall('map_plan_template_create')
-  const canUpdateTemplate = useCanCall('map_plan_template_update')
-  const canCreateAssignment = useCanCall('map_plan_assignment_create')
-  const canCancelAssignment = useCanCall('map_plan_assignment_cancel')
-  const canEvaluate = useCanCall('map_plan_day_evaluate')
-  const canSetException = useCanCall('map_plan_day_exception_set')
 
   return (
     <div className="space-y-4" dir="rtl">
@@ -190,23 +186,11 @@ export default function OpsMapPlansPage() {
       />
 
       {tab === 'templates' ? (
-        <TemplatesWorkspace
-          canCreate={canCreateTemplate.allowed}
-          canUpdate={canUpdateTemplate.allowed}
-          permissionTitle={canCreateTemplate.title ?? canUpdateTemplate.title}
-          onOpenActivations={() => setTab('activation')}
-        />
+        <TemplatesWorkspace onOpenActivations={() => setTab('activation')} />
       ) : (
         <ActivationWorkspace
           today={today}
           yesterday={yesterday}
-          canCreate={canCreateAssignment.allowed}
-          canCancel={canCancelAssignment.allowed}
-          canEvaluate={canEvaluate.allowed}
-          canSetException={canSetException.allowed}
-          cancelTitle={canCancelAssignment.title}
-          evaluateTitle={canEvaluate.title}
-          exceptionTitle={canSetException.title}
           onOpenTemplates={() => setTab('templates')}
         />
       )}
@@ -214,17 +198,9 @@ export default function OpsMapPlansPage() {
   )
 }
 
-function TemplatesWorkspace({
-  canCreate,
-  canUpdate,
-  permissionTitle,
-  onOpenActivations,
-}: {
-  canCreate: boolean
-  canUpdate: boolean
-  permissionTitle?: string
-  onOpenActivations: () => void
-}) {
+function TemplatesWorkspace({ onOpenActivations }: { onOpenActivations: () => void }) {
+  const canCreateTemplate = useCanCall('map_plan_template_create')
+  const canUpdateTemplate = useCanCall('map_plan_template_update')
   const { data: zones = [], isLoading: zonesLoading } = useMapZones()
   const templatesQuery = useMapPlanTemplates()
   const templates = useMemo(() => templatesQuery.data ?? [], [templatesQuery.data])
@@ -590,9 +566,17 @@ function TemplatesWorkspace({
                 savePending ||
                 selectedItems.size === 0 ||
                 name.trim().length < 2 ||
-                (isEditing ? !canUpdate : !canCreate)
+                (isEditing ? !canUpdateTemplate.allowed : !canCreateTemplate.allowed)
               }
-              title={(isEditing ? canUpdate : canCreate) ? undefined : permissionTitle}
+              title={
+                isEditing
+                  ? canUpdateTemplate.allowed
+                    ? undefined
+                    : canUpdateTemplate.title
+                  : canCreateTemplate.allowed
+                    ? undefined
+                    : canCreateTemplate.title
+              }
             >
               {savePending ? (
                 <LoaderCircle size={16} className="animate-spin" />
@@ -701,26 +685,16 @@ function TemplatesWorkspace({
 function ActivationWorkspace({
   today,
   yesterday,
-  canCreate,
-  canCancel,
-  canEvaluate,
-  canSetException,
-  cancelTitle,
-  evaluateTitle,
-  exceptionTitle,
   onOpenTemplates,
 }: {
   today: string
   yesterday: string
-  canCreate: boolean
-  canCancel: boolean
-  canEvaluate: boolean
-  canSetException: boolean
-  cancelTitle?: string
-  evaluateTitle?: string
-  exceptionTitle?: string
   onOpenTemplates: () => void
 }) {
+  const canCreateAssignment = useCanCall('map_plan_assignment_create')
+  const canCancelAssignment = useCanCall('map_plan_assignment_cancel')
+  const canEvaluate = useCanCall('map_plan_day_evaluate')
+  const canSetException = useCanCall('map_plan_day_exception_set')
   const templatesQuery = useMapPlanTemplates()
   const templates = useMemo(() => templatesQuery.data ?? [], [templatesQuery.data])
   const assignmentsQuery = useMapPlanAssignments()
@@ -941,7 +915,7 @@ function ActivationWorkspace({
   }
 
   const recordDay = (day: string) => {
-    if (!selectedAssignment || !canEvaluate) return
+    if (!selectedAssignment || !canEvaluate.allowed) return
     evaluateDay.mutate(
       { assignmentId: selectedAssignment.assignmentId, day },
       {
@@ -1129,7 +1103,7 @@ function ActivationWorkspace({
                 type="submit"
                 className={PRIMARY_BUTTON}
                 disabled={
-                  !canCreate ||
+                  !canCreateAssignment.allowed ||
                   createAssignment.isPending ||
                   !selectedTemplate ||
                   !assigneeId ||
@@ -1137,7 +1111,11 @@ function ActivationWorkspace({
                   !endsOn ||
                   endsOn < startsOn
                 }
-                title={canCreate ? undefined : 'ليست لديك صلاحية إنشاء التفعيل'}
+                title={
+                  canCreateAssignment.allowed
+                    ? undefined
+                    : (canCreateAssignment.title ?? 'ليست لديك صلاحية إنشاء التفعيل')
+                }
               >
                 {createAssignment.isPending ? (
                   <LoaderCircle size={15} className="animate-spin" />
@@ -1266,9 +1244,11 @@ function ActivationWorkspace({
                   className="mt-5 inline-flex h-10 items-center justify-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-black text-rose-700 hover:bg-rose-100 disabled:opacity-50"
                   onClick={cancelSelected}
                   disabled={
-                    !canCancel || cancelAssignment.isPending || cancelReason.trim().length < 3
+                    !canCancelAssignment.allowed ||
+                    cancelAssignment.isPending ||
+                    cancelReason.trim().length < 3
                   }
-                  title={canCancel ? undefined : cancelTitle}
+                  title={canCancelAssignment.allowed ? undefined : canCancelAssignment.title}
                 >
                   {cancelAssignment.isPending ? (
                     <LoaderCircle size={14} className="animate-spin" />
@@ -1330,14 +1310,14 @@ function ActivationWorkspace({
                 className={`${PRIMARY_BUTTON} w-full`}
                 onClick={() => recordDay(evaluateDate)}
                 disabled={
-                  !canEvaluate ||
+                  !canEvaluate.allowed ||
                   evaluateDay.isPending ||
                   !evaluateDate ||
                   evaluateDate >= today ||
                   evaluateDate < selectedAssignment.startsOn ||
                   evaluateDate > selectedAssignment.endsOn
                 }
-                title={canEvaluate ? evaluateTitle : evaluateTitle}
+                title={canEvaluate.title}
               >
                 {evaluateDay.isPending ? (
                   <LoaderCircle size={15} className="animate-spin" />
@@ -1510,8 +1490,8 @@ function ActivationWorkspace({
                             <button
                               type="button"
                               className={SMALL_BUTTON}
-                              disabled={!canEvaluate || evaluateDay.isPending}
-                              title={canEvaluate ? evaluateTitle : evaluateTitle}
+                              disabled={!canEvaluate.allowed || evaluateDay.isPending}
+                              title={canEvaluate.title}
                               onClick={() => recordDay(day)}
                             >
                               {evaluateDay.isPending ? (
@@ -1885,11 +1865,13 @@ function ActivationWorkspace({
                                     type="button"
                                     className="inline-flex h-9 items-center gap-1 rounded-lg bg-slate-100 px-2 text-[10px] font-black text-slate-700 hover:bg-slate-200 disabled:opacity-50"
                                     disabled={
-                                      !canSetException ||
+                                      !canSetException.allowed ||
                                       setException.isPending ||
                                       draft.trim().length < 3
                                     }
-                                    title={canSetException ? undefined : exceptionTitle}
+                                    title={
+                                      canSetException.allowed ? undefined : canSetException.title
+                                    }
                                     onClick={() =>
                                       setException.mutate({
                                         itemId: item.itemId,
