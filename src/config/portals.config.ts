@@ -561,14 +561,14 @@ const BASE_PORTAL_UNITS: Record<PortalId, readonly SidebarUnit[]> = {
     }, // 00287
     { path: '/ops-room/live-tracking/data', labelKey: 'nav.ops_live_tracking_data', icon: 'list' }, // 00288
     { path: '/ops-room/waste-map', labelKey: 'nav.ops_waste_map', icon: 'globe' }, // 00384
-    // ═══ التخطيط الجغرافي — وحدة واحدة بستّ صفحات تابعة (الجولة ②) ═══
+    // ═══ التخطيط الجغرافي — وحدة واحدة بسبع صفحات تابعة ═══
     //
     // كانت سبعة مدخلات **مسطّحة** في الشريط الجانبي بلا أب، فتُربك القارئ:
     // سبعة أسطر متجاورة بمستوى واحد، لا يُعرف أيّها الوحدة الرئيسية وأيّها
     // صفحة تابعة. وهي الوحيدة في البوابة بلا تجميع (كل وحدة أخرى لها Hub).
     //
     // الآن: الأب هو صفحة المحرّر نفسها (`/ops-room/map-planning`) وأبناؤه
-    // ستّ صفحات. النقر على «محرّر الخريطة» يفتح المحرّر، والنقر على الصفحة
+    // سبع صفحات. النقر على «محرّر الخريطة» يفتح المحرّر، والنقر على الصفحة
     // الفرعية يفتحها — وكلاهما تحت سطر واحد.
     //
     // ⛔ **لا تُضِف الأب كابناً لنفسه.** جُرِّب وسقط عقد كتالوج الصلاحيات:
@@ -588,6 +588,7 @@ const BASE_PORTAL_UNITS: Record<PortalId, readonly SidebarUnit[]> = {
         { path: '/ops-room/map-planning/table', labelKey: 'nav.map_table', icon: 'list' },
         { path: '/ops-room/map-planning/visits', labelKey: 'nav.map_visits', icon: 'map-pin' },
         { path: '/ops-room/map-planning/coverage', labelKey: 'nav.map_coverage', icon: 'globe' },
+        { path: '/ops-room/map-planning/plans', labelKey: 'nav.map_plans', icon: 'clipboard' },
         {
           path: '/ops-room/map-planning/vehicle-visits',
           labelKey: 'nav.map_vehicle_visits',
