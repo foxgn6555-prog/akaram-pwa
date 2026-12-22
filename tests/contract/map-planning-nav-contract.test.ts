@@ -49,9 +49,7 @@ function routeRelPaths(): Set<string> {
 function navRelPaths(): Set<string> {
   const start = config.indexOf('  [PORTALS.OPS_ROOM]: [')
   const block = config.slice(start, config.indexOf('\n  ],', start))
-  return new Set(
-    [...block.matchAll(/path: '\/ops-room\/([^']*)'/g)].map((m) => m[1] ?? ''),
-  )
+  return new Set([...block.matchAll(/path: '\/ops-room\/([^']*)'/g)].map((m) => m[1] ?? ''))
 }
 
 describe('⑫ — لا مسار يعمل بلا مدخل تنقّل', () => {
@@ -78,7 +76,7 @@ describe('⑫ — لا مسار يعمل بلا مدخل تنقّل', () => {
     expect(unitRoutes).toMatch(/portal !== 'public'/)
   })
 
-  it('المسارات السبعة كلها ظاهرة', () => {
+  it('المسارات الثمانية كلها ظاهرة', () => {
     const nav = navRelPaths()
     for (const p of [
       'map-planning',
@@ -87,7 +85,7 @@ describe('⑫ — لا مسار يعمل بلا مدخل تنقّل', () => {
       'map-planning/coverage',
       'map-planning/vehicle-visits',
       'map-planning/import',
-      'map-planning/grouped-report',   // 20261127000200: التقرير المعتمد
+      'map-planning/grouped-report', // 20261127000200: التقرير المعتمد
     ]) {
       expect(nav.has(p), `مفقود: ${p}`).toBe(true)
     }
@@ -110,7 +108,7 @@ describe('⑫ — المفاتيح موجودة ومترجمة', () => {
       'map_visits',
       'map_coverage',
       'map_vehicle_visits',
-      'map_grouped_report',   // 20261127000200: التقرير المعتمد
+      'map_grouped_report', // 20261127000200: التقرير المعتمد
     ]) {
       const text = arSidebar.nav[k] ?? ''
       expect(text, `ناقص: ${k}`).toBeTruthy()

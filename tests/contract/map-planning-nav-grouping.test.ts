@@ -55,16 +55,20 @@ describe('② — وحدة الخريطة أبٌ واحد لا سبعة أسطر
   it('له children — الصفحات الستّ التابعة', () => {
     const parent = findUnit(MAP_PARENT)
     const children = parent?.children ?? []
-    expect(children.length).toBe(6)
+    expect(children.length).toBe(7)
     for (const p of [
       `${MAP_PARENT}/table`,
       `${MAP_PARENT}/visits`,
       `${MAP_PARENT}/coverage`,
+      `${MAP_PARENT}/plans`,
       `${MAP_PARENT}/vehicle-visits`,
       `${MAP_PARENT}/grouped-report`,
       `${MAP_PARENT}/import`,
     ]) {
-      expect(children.map((c) => c.path), `مفقود من المجموعة: ${p}`).toContain(p)
+      expect(
+        children.map((c) => c.path),
+        `مفقود من المجموعة: ${p}`,
+      ).toContain(p)
     }
   })
 
@@ -83,20 +87,29 @@ describe('② — وحدة الخريطة أبٌ واحد لا سبعة أسطر
   })
 
   it('مسارات المجموعة كلها مفاتيح صلاحيات فريدة', () => {
-    const paths = [MAP_PARENT, ...((findUnit(MAP_PARENT)?.children ?? []) as readonly SidebarUnit[]).map((c) => c.path)]
+    const paths = [
+      MAP_PARENT,
+      ...((findUnit(MAP_PARENT)?.children ?? []) as readonly SidebarUnit[]).map((c) => c.path),
+    ]
     const keys = paths.map((p) => p.replace(/^\/+/, '').split('/').join('.'))
     expect(new Set(keys).size).toBe(keys.length)
   })
 
   it('لا تكرار مسار داخل المجموعة', () => {
-    const paths = ((findUnit(MAP_PARENT)?.children ?? []) as readonly SidebarUnit[]).map((c) => c.path)
+    const paths = ((findUnit(MAP_PARENT)?.children ?? []) as readonly SidebarUnit[]).map(
+      (c) => c.path,
+    )
     expect(new Set(paths).size).toBe(paths.length)
   })
 
   it('الاستيراد آخر خطوة — وبعد جدول الأزقة', () => {
-    const paths = ((findUnit(MAP_PARENT)?.children ?? []) as readonly SidebarUnit[]).map((c) => c.path)
+    const paths = ((findUnit(MAP_PARENT)?.children ?? []) as readonly SidebarUnit[]).map(
+      (c) => c.path,
+    )
     expect(paths.at(-1)).toBe(`${MAP_PARENT}/import`)
-    expect(paths.indexOf(`${MAP_PARENT}/import`)).toBeGreaterThan(paths.indexOf(`${MAP_PARENT}/table`))
+    expect(paths.indexOf(`${MAP_PARENT}/import`)).toBeGreaterThan(
+      paths.indexOf(`${MAP_PARENT}/table`),
+    )
   })
 })
 
@@ -127,7 +140,10 @@ describe('② — «مواقع الحاويات» موحّد في البوابت
     const offenders = Object.entries(arSidebar.nav).filter(
       ([, v]) => v.includes('GBS الحاويات') || v.includes('حاويات GBS'),
     )
-    expect(offenders.map(([k]) => k), `تسميات قديمة: ${offenders.map(([, v]) => v).join(' | ')}`).toEqual([])
+    expect(
+      offenders.map(([k]) => k),
+      `تسميات قديمة: ${offenders.map(([, v]) => v).join(' | ')}`,
+    ).toEqual([])
   })
 
   it('عنوان صفحة غرفة العمليات «مواقع الحاويات» لا الاسم القديم', () => {

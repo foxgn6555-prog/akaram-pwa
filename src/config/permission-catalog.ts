@@ -8,10 +8,23 @@
  *    (اختبار عقد يضمن أن آخر ترحيل للكتالوج مطابق لهذا الملف).
  */
 import { PORTALS, type PortalId } from '@lib/constants/portals.constants'
-import { MANUAL_ATTENDANCE_PORTALS, MANUAL_ATTENDANCE_SEGMENT, PORTAL_UNITS, type SidebarUnit } from './portals.config'
+import {
+  MANUAL_ATTENDANCE_PORTALS,
+  MANUAL_ATTENDANCE_SEGMENT,
+  PORTAL_UNITS,
+  type SidebarUnit,
+} from './portals.config'
 import type { Role } from '@lib/constants/roles.constants'
 
-export const PERMISSION_ACTIONS = ['view', 'create', 'edit', 'decide', 'execute', 'export', 'delete'] as const
+export const PERMISSION_ACTIONS = [
+  'view',
+  'create',
+  'edit',
+  'decide',
+  'execute',
+  'export',
+  'delete',
+] as const
 export type PermissionAction = (typeof PERMISSION_ACTIONS)[number]
 
 export const PERMISSION_ACTION_LABELS: Readonly<Record<PermissionAction, string>> = {
@@ -39,7 +52,7 @@ export const PORTAL_ROLE: Readonly<Record<Exclude<PortalId, 'public'>, Role>> = 
   [PORTALS.EXECUTIVE]: 'executive_director',
   [PORTALS.DEPUTY]: 'deputy_director',
   [PORTALS.OPS_ROOM]: 'ops_room',
-  [PORTALS.OPS_ROOM_MANAGER]: 'ops_room_manager',   // 00400
+  [PORTALS.OPS_ROOM_MANAGER]: 'ops_room_manager', // 00400
   [PORTALS.COMPLAINTS]: 'complaints_officer',
   [PORTALS.MEDIA]: 'media_officer',
   [PORTALS.CENTRAL_GARAGE]: 'central_garage_officer',
@@ -52,7 +65,12 @@ export const PORTAL_ROLE: Readonly<Record<Exclude<PortalId, 'public'>, Role>> = 
  */
 export const UNIT_ACTIONS: Readonly<Record<string, readonly PermissionAction[]>> = {
   // الحضور اليدوي: صفحة الكشف في كل بوابة تملك موظفين — «إنشاء» = تسجيل الكشف (حاضر/غائب)
-  ...Object.fromEntries(MANUAL_ATTENDANCE_PORTALS.map((p) => [`${p}.${MANUAL_ATTENDANCE_SEGMENT}`, ['create'] as const])),
+  ...Object.fromEntries(
+    MANUAL_ATTENDANCE_PORTALS.map((p) => [
+      `${p}.${MANUAL_ATTENDANCE_SEGMENT}`,
+      ['create'] as const,
+    ]),
+  ),
   // المتعهد
   'employee.attendance': ['create'],
   'employee.photos': ['create'],
@@ -61,11 +79,11 @@ export const UNIT_ACTIONS: Readonly<Record<string, readonly PermissionAction[]>>
   'hr.hire-requests': ['execute'],
   'hr.employees': ['create', 'edit', 'export', 'execute'],
   'hr.attendance': ['edit', 'export'],
-  'hr.attendance-edits': ['edit', 'decide'],   // 00397: مراجعة بنود طلبات التعديل الجماعي واعتمادها
-  'deputy.attendance-edits': ['create', 'execute'],   // 00397-ج: تعديل مباشر + تراجع
-  'hr.attendance-monthly': ['export'],   // 00389-ب
+  'hr.attendance-edits': ['edit', 'decide'], // 00397: مراجعة بنود طلبات التعديل الجماعي واعتمادها
+  'deputy.attendance-edits': ['create', 'execute'], // 00397-ج: تعديل مباشر + تراجع
+  'hr.attendance-monthly': ['export'], // 00389-ب
   'hr.leaves': ['create', 'decide', 'export'],
-  'hr.documents': ['edit', 'export'],   // 00389-أ
+  'hr.documents': ['edit', 'export'], // 00389-أ
   'hr.biometric': ['export'],
   'hr.org': ['create', 'edit', 'delete'],
   'hr.behavior': ['export'],
@@ -82,9 +100,9 @@ export const UNIT_ACTIONS: Readonly<Record<string, readonly PermissionAction[]>>
   'finance.reports': ['export'],
   'finance.payroll': ['edit', 'decide', 'execute', 'export'],
   'finance.contractor-wages': ['edit', 'decide', 'export'],
-  'finance.rented-salaries': ['edit', 'decide', 'execute', 'export'],   // 20261203000400: رواتب الآليات المؤجرة
-  'finance.rented-rates': ['edit'],   // 20261203000840: الأجر اليومي لكل آلية والمحطة
-  'finance.disbursements': ['create', 'execute'],   // مسار الصرف: إعادة الإرسال بعد الرفض + صرف المالية من القاصة
+  'finance.rented-salaries': ['edit', 'decide', 'execute', 'export'], // 20261203000400: رواتب الآليات المؤجرة
+  'finance.rented-rates': ['edit'], // 20261203000840: الأجر اليومي لكل آلية والمحطة
+  'finance.disbursements': ['create', 'execute'], // مسار الصرف: إعادة الإرسال بعد الرفض + صرف المالية من القاصة
   'finance.advances': ['execute', 'export'],
   'finance.settlements': ['decide', 'execute', 'export'],
   'finance.letters': ['export'],
@@ -101,7 +119,7 @@ export const UNIT_ACTIONS: Readonly<Record<string, readonly PermissionAction[]>>
   'it.approvals': ['decide'],
   'it.branches': ['create', 'edit'],
   'it.sectors': ['create', 'edit'],
-  'it.platform-reset': ['execute'],   // 00398: طلب التصفير وإلغاؤه
+  'it.platform-reset': ['execute'], // 00398: طلب التصفير وإلغاؤه
   'it.permissions': ['edit'],
   'it.integrations.biometric': ['edit', 'execute'],
   'it.integrations.gps': ['edit', 'execute'],
@@ -109,7 +127,7 @@ export const UNIT_ACTIONS: Readonly<Record<string, readonly PermissionAction[]>>
   'it.integrations.auto-deductions': ['edit'],
   'it.integrations.advances': ['edit'],
   'it.integrations.live-tracking': ['edit'],
-  'it.integrations.attendance-manual': ['execute'],   // الحضور اليدوي: التفعيل/الإيقاف لدور it_admin فقط؛ شرط الدور يُفرض في الخادم ولا يتجاوزه استثناء فردي
+  'it.integrations.attendance-manual': ['execute'], // الحضور اليدوي: التفعيل/الإيقاف لدور it_admin فقط؛ شرط الدور يُفرض في الخادم ولا يتجاوزه استثناء فردي
   'it.notification-policies': ['edit', 'delete'],
   'it.updates': ['execute'],
   'it.archive': ['delete'],
@@ -119,7 +137,7 @@ export const UNIT_ACTIONS: Readonly<Record<string, readonly PermissionAction[]>>
   // المدير المفوض
   'admin.announcements': ['create'],
   'admin.approvals': ['decide'],
-  'admin.disbursements': ['decide'],   // مسار الصرف: قرار المدير المفوض (اعتماد/رفض بسبب)
+  'admin.disbursements': ['decide'], // مسار الصرف: قرار المدير المفوض (اعتماد/رفض بسبب)
   'admin.procedures': ['execute'],
   'admin.disclosures': ['decide'],
   // العمليات الميدانية
@@ -171,7 +189,7 @@ export const UNIT_ACTIONS: Readonly<Record<string, readonly PermissionAction[]>>
   'deputy.statements': ['decide'],
   'deputy.deductions': ['decide', 'edit'],
   'deputy.rented-tax': ['edit'],
-  'deputy.rented-vehicles': ['edit', 'decide'],   // 20261203000400: ضريبة كل آلية + اعتماد حضوريات المؤجرة
+  'deputy.rented-vehicles': ['edit', 'decide'], // 20261203000400: ضريبة كل آلية + اعتماد حضوريات المؤجرة
   'deputy.overtime': ['decide', 'edit'],
   'deputy.sector-supplies': ['decide'],
   'deputy.rewards': ['create'],
@@ -192,15 +210,16 @@ export const UNIT_ACTIONS: Readonly<Record<string, readonly PermissionAction[]>>
   'ops-room.gps': ['edit', 'execute', 'export'],
   'ops-room.gbs-containers': ['edit'],
   'ops-room.attendance': ['edit', 'decide', 'export'],
-  'ops-room.rented-attendance': ['edit', 'decide', 'export'],   // 20261203000400: حضوريات الآليات المؤجرة
+  'ops-room.rented-attendance': ['edit', 'decide', 'export'], // 20261203000400: حضوريات الآليات المؤجرة
   'ops-room.store': ['create', 'edit', 'execute'],
   'ops-room.campaigns': ['create', 'export'],
   'ops-room.citizen-complaints': ['execute', 'delete'],
   'ops-room.disclosures': ['create', 'decide'],
   'ops-room.advances': ['create'],
   'ops-room.contractor-headcounts': ['decide'],
+  'ops-room.map-planning.plans': ['create', 'edit', 'execute', 'delete'],
   'ops-room.leaves': ['decide'],
-  'ops-room.waste-map': ['export'],   // 00384/00385
+  'ops-room.waste-map': ['export'], // 00384/00385
   // الشكاوى
   'complaints.karrada-sector': ['create', 'edit'],
   'complaints.zaafaraniya-sector': ['create', 'edit'],
@@ -269,14 +288,29 @@ export function unitKeyForRoute(pathname: string, keys: ReadonlySet<string>): st
 export function buildPermissionCatalog(): PermissionUnit[] {
   const out: PermissionUnit[] = []
   let sort = 0
-  const walk = (portal: Exclude<PortalId, 'public'>, units: readonly SidebarUnit[], parentKey: string | null): void => {
+  const walk = (
+    portal: Exclude<PortalId, 'public'>,
+    units: readonly SidebarUnit[],
+    parentKey: string | null,
+  ): void => {
     for (const u of units) {
       const key = unitKeyFromPath(u.path)
-      out.push({ key, portal, path: u.path, labelKey: u.labelKey, parentKey, actions: ['view', ...(UNIT_ACTIONS[key] ?? [])], sort: sort++ })
+      out.push({
+        key,
+        portal,
+        path: u.path,
+        labelKey: u.labelKey,
+        parentKey,
+        actions: ['view', ...(UNIT_ACTIONS[key] ?? [])],
+        sort: sort++,
+      })
       if (u.children) walk(portal, u.children, key)
     }
   }
-  for (const [portal, units] of Object.entries(PORTAL_UNITS) as [PortalId, readonly SidebarUnit[]][]) {
+  for (const [portal, units] of Object.entries(PORTAL_UNITS) as [
+    PortalId,
+    readonly SidebarUnit[],
+  ][]) {
     if (portal === PORTALS.PUBLIC) continue
     walk(portal, units, null)
   }
@@ -284,26 +318,36 @@ export function buildPermissionCatalog(): PermissionUnit[] {
 }
 
 export const PERMISSION_CATALOG: readonly PermissionUnit[] = buildPermissionCatalog()
-export const PERMISSION_UNIT_KEYS: ReadonlySet<string> = new Set(PERMISSION_CATALOG.map((u) => u.key))
+export const PERMISSION_UNIT_KEYS: ReadonlySet<string> = new Set(
+  PERMISSION_CATALOG.map((u) => u.key),
+)
 
 /**
  * 00350-B — ربط دوال الكتابة المحمية (00291) بوحدة+إجراء: الخادم يرفض الاستدعاء (PERMISSION_DENIED) إن لم يملك المستخدم الإجراء.
  * تُربط فقط الدوال التي يستدعيها دور واحد من وحدة واحدة؛ الدوال المشتركة بين أدوار (سلاسل الموافقات، المواطن، المتعهد…) تبقى على
  * فحوصاتها الأصلية وتُدرج في WRITE_BINDINGS_EXEMPT مع السبب — اختبار عقد يضمن أن كل دالة محمية إمّا مربوطة أو معفاة بسبب.
  */
-export const WRITE_BINDINGS: Readonly<Record<string, readonly [unit: string, action: PermissionAction]>> = {
+export const WRITE_BINDINGS: Readonly<
+  Record<string, readonly [unit: string, action: PermissionAction]>
+> = {
   // الموارد البشرية
   hr_employee_create: ['hr.employees', 'create'],
   hr_employee_terminate: ['hr.recruitment', 'execute'],
   hire_request_complete: ['hr.hire-requests', 'execute'],
-  attendance_edit_hr_apply: ['hr.attendance-edits', 'decide'],   // 00397
-  platform_reset_request: ['it.platform-reset', 'execute'],   // 00398
-  platform_reset_cancel: ['it.platform-reset', 'execute'],   // 00398
+  attendance_edit_hr_apply: ['hr.attendance-edits', 'decide'], // 00397
+  platform_reset_request: ['it.platform-reset', 'execute'], // 00398
+  platform_reset_cancel: ['it.platform-reset', 'execute'], // 00398
   // غرفة العمليات
   supply_request_deliver: ['ops-room.store', 'execute'],
   advance_request_create: ['ops-room.advances', 'create'],
   ops_attendance_confirm: ['ops-room.attendance', 'decide'],
   ops_contractor_month_approve: ['ops-room.contractor-headcounts', 'decide'],
+  map_plan_template_create: ['ops-room.map-planning.plans', 'create'],
+  map_plan_template_update: ['ops-room.map-planning.plans', 'edit'],
+  map_plan_assignment_create: ['ops-room.map-planning.plans', 'create'],
+  map_plan_assignment_cancel: ['ops-room.map-planning.plans', 'delete'],
+  map_plan_day_evaluate: ['ops-room.map-planning.plans', 'execute'],
+  map_plan_day_exception_set: ['ops-room.map-planning.plans', 'edit'],
   // المالية
   advance_deliver: ['finance.advances', 'execute'],
   advance_settle_cash: ['finance.advances', 'execute'],
@@ -311,13 +355,13 @@ export const WRITE_BINDINGS: Readonly<Record<string, readonly [unit: string, act
   finance_payroll_adjust: ['finance.payroll', 'edit'],
   finance_payroll_reconcile: ['finance.payroll', 'execute'],
   finance_treasury_confirm: ['finance.budget', 'decide'],
-  finance_contractor_wages_close: ['finance.contractor-wages', 'decide'],   // مسار الصرف: «اعتماد وإرسال» أجور المتعهدين
-  disbursement_decide: ['admin.disbursements', 'decide'],   // مسار الصرف: قرار المدير المفوض
-  disbursement_pay: ['finance.disbursements', 'execute'],   // مسار الصرف: صرف المالية من القاصة
-  disbursement_resubmit: ['finance.disbursements', 'create'],   // مسار الصرف: إعادة الإرسال بعد الرفض
+  finance_contractor_wages_close: ['finance.contractor-wages', 'decide'], // مسار الصرف: «اعتماد وإرسال» أجور المتعهدين
+  disbursement_decide: ['admin.disbursements', 'decide'], // مسار الصرف: قرار المدير المفوض
+  disbursement_pay: ['finance.disbursements', 'execute'], // مسار الصرف: صرف المالية من القاصة
+  disbursement_resubmit: ['finance.disbursements', 'create'], // مسار الصرف: إعادة الإرسال بعد الرفض
   // التطوير المركزية
-  attendance_manual_activate: ['it.integrations.attendance-manual', 'execute'],   // الحضور اليدوي: تفعيل تعطل بصمة بوابة
-  attendance_manual_deactivate: ['it.integrations.attendance-manual', 'execute'],   // الحضور اليدوي: إيقاف التفعيل وعودة البصمة
+  attendance_manual_activate: ['it.integrations.attendance-manual', 'execute'], // الحضور اليدوي: تفعيل تعطل بصمة بوابة
+  attendance_manual_deactivate: ['it.integrations.attendance-manual', 'execute'], // الحضور اليدوي: إيقاف التفعيل وعودة البصمة
   cold_archive_package_create: ['it.cold-archive', 'create'],
   cold_archive_purge_request: ['it.cold-archive', 'delete'],
   cold_archive_purge_approve: ['it.cold-archive', 'decide'],
@@ -352,28 +396,29 @@ export const WRITE_BINDINGS: Readonly<Record<string, readonly [unit: string, act
   // الإعلام
   media_template_create: ['media.design-templates', 'create'],
   // الآليات المؤجرة (20261203000100–000400)
-  rented_attendance_set_day:  ['ops-room.rented-attendance', 'edit'],
-  rented_discharge_save:      ['ops-room.rented-attendance', 'edit'],
-  rented_month_submit:        ['ops-room.rented-attendance', 'decide'],
-  rented_tax_save:            ['deputy.rented-vehicles', 'edit'],
-  rented_tax_clear:           ['deputy.rented-vehicles', 'edit'],
+  rented_attendance_set_day: ['ops-room.rented-attendance', 'edit'],
+  rented_discharge_save: ['ops-room.rented-attendance', 'edit'],
+  rented_month_submit: ['ops-room.rented-attendance', 'decide'],
+  rented_tax_save: ['deputy.rented-vehicles', 'edit'],
+  rented_tax_clear: ['deputy.rented-vehicles', 'edit'],
   rented_month_decide_deputy: ['deputy.rented-vehicles', 'decide'],
-  rented_salary_save:         ['finance.rented-salaries', 'edit'],
-  rented_month_pay:           ['finance.rented-salaries', 'execute'],
+  rented_salary_save: ['finance.rented-salaries', 'edit'],
+  rented_month_pay: ['finance.rented-salaries', 'execute'],
   // 20261203000820: أسعار الشحنة/الوردية + تعديل عدد الوحدات ليوم بعينه
-  rented_rates_save:          ['finance.rented-salaries', 'edit'],
-  rented_vehicle_rate_save:   ['finance.rented-salaries', 'edit'],
-  rented_vehicle_rate_clear:  ['finance.rented-salaries', 'edit'],
-  rented_daily_rate_save:     ['finance.rented-rates', 'edit'],
-  rented_daily_rate_clear:    ['finance.rented-rates', 'edit'],
-  rented_day_units_set:       ['ops-room.rented-attendance', 'edit'],
-  rented_day_units_release:   ['ops-room.rented-attendance', 'edit'],
-  rented_sync_station_range:  ['ops-room.rented-attendance', 'edit'],
+  rented_rates_save: ['finance.rented-salaries', 'edit'],
+  rented_vehicle_rate_save: ['finance.rented-salaries', 'edit'],
+  rented_vehicle_rate_clear: ['finance.rented-salaries', 'edit'],
+  rented_daily_rate_save: ['finance.rented-rates', 'edit'],
+  rented_daily_rate_clear: ['finance.rented-rates', 'edit'],
+  rented_day_units_set: ['ops-room.rented-attendance', 'edit'],
+  rented_day_units_release: ['ops-room.rented-attendance', 'edit'],
+  rented_sync_station_range: ['ops-room.rented-attendance', 'edit'],
 }
 
 /** دوال محمية غير مربوطة بوحدة واحدة — السبب موثّق (تبقى على فحوصات الدور/السلسلة الأصلية) */
 export const WRITE_BINDINGS_EXEMPT: Readonly<Record<string, string>> = {
-  platform_reset_approve: 'سلسلة موافقات «تصفير المنصة» — المعتمد يتحدد من السلسلة (كلمة سر «اعتماد تصفير») (00398)',
+  platform_reset_approve:
+    'سلسلة موافقات «تصفير المنصة» — المعتمد يتحدد من السلسلة (كلمة سر «اعتماد تصفير») (00398)',
   platform_reset_decide: 'رفض طلب التصفير عبر محرك الموافقات (00398)',
   approval_decide_request: 'سلسلة موافقات — المعتمد يتحدد من السلسلة لا من وحدة',
   hr_leave_decide: 'سلسلة موافقات الإجازات (مدير/عمليات/موارد)',
@@ -409,5 +454,6 @@ export const WRITE_BINDINGS_EXEMPT: Readonly<Record<string, string>> = {
   media_design_complete: 'يُنشأ من فولدر قاطع (وحدتان)',
   citizen_complaint_submit: 'مواطن',
   citizen_chat_request: 'مواطن',
-  manual_att_sheet_save: 'الحضور اليدوي: التفويض داخل الدالة بحسب بوابة التفعيل (app.manual_att_can_record = صلاحية «إنشاء» لوحدة <البوابة>.manual-attendance أو غرفة العمليات/المدير المفوض) — الربط الثابت لا يعبّر عن وحدة تتبدل بالبوابة',
+  manual_att_sheet_save:
+    'الحضور اليدوي: التفويض داخل الدالة بحسب بوابة التفعيل (app.manual_att_can_record = صلاحية «إنشاء» لوحدة <البوابة>.manual-attendance أو غرفة العمليات/المدير المفوض) — الربط الثابت لا يعبّر عن وحدة تتبدل بالبوابة',
 }
