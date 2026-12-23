@@ -51,6 +51,8 @@ const APP_ERROR_AR: Record<string, string> = {
   MAP_PLAN_TEMPLATE_ID_INVALID: 'معرّف القالب غير صالح.',
   MAP_PLAN_TEMPLATE_REQUIRED: 'اختر قالباً محفوظاً لتعديله.',
   MAP_PLAN_TEMPLATE_NOT_FOUND: 'القالب غير موجود أو مؤرشف.',
+  MAP_PLAN_TEMPLATE_HAS_ACTIVE_ASSIGNMENTS:
+    'ألغِ التفعيلات النشطة أو المستقبلية المرتبطة بالقالب قبل أرشفته.',
   MAP_PLAN_ASSIGNMENT_INVALID: 'بيانات التفعيل غير مكتملة.',
   MAP_PLAN_PERIOD_INVALID: 'فترة التفعيل غير صالحة — الحد الأقصى 366 يوماً.',
   MAP_PLAN_ASSIGNEE_TYPE_INVALID: 'نوع الإسناد غير مدعوم.',

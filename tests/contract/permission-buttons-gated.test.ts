@@ -20,6 +20,7 @@ export const UI_SITES: Readonly<Record<string, readonly string[]>> = {
   ops_contractor_month_approve: [P + 'ops-room/pages/ContractorHeadcounts/OpsContractorHeadcountsPage.tsx'],
   map_plan_template_create: [P + 'ops-room/pages/MapPlanning/OpsMapPlansPage.tsx'],
   map_plan_template_update: [P + 'ops-room/pages/MapPlanning/OpsMapPlansPage.tsx'],
+  map_plan_template_archive: [P + 'ops-room/pages/MapPlanning/OpsMapPlansPage.tsx'],
   map_plan_assignment_create: [P + 'ops-room/pages/MapPlanning/OpsMapPlansPage.tsx'],
   map_plan_assignment_cancel: [P + 'ops-room/pages/MapPlanning/OpsMapPlansPage.tsx'],
   map_plan_day_evaluate: [P + 'ops-room/pages/MapPlanning/OpsMapPlansPage.tsx'],

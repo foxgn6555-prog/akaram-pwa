@@ -344,6 +344,7 @@ export const WRITE_BINDINGS: Readonly<
   ops_contractor_month_approve: ['ops-room.contractor-headcounts', 'decide'],
   map_plan_template_create: ['ops-room.map-planning.plans', 'create'],
   map_plan_template_update: ['ops-room.map-planning.plans', 'edit'],
+  map_plan_template_archive: ['ops-room.map-planning.plans', 'delete'],
   map_plan_assignment_create: ['ops-room.map-planning.plans', 'create'],
   map_plan_assignment_cancel: ['ops-room.map-planning.plans', 'delete'],
   map_plan_day_evaluate: ['ops-room.map-planning.plans', 'execute'],
