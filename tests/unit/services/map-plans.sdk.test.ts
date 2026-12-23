@@ -317,6 +317,20 @@ describe('قوالب الخطط', () => {
       }),
     ).rejects.toThrow('MAP_PLAN_SAVE_EMPTY')
   })
+
+  it('يؤرشف القالب باستدعاء RPC مستقل دون حذف نسخه', async () => {
+    respond(null)
+    await expect(mapPlansSdk.archiveTemplate('template-1')).resolves.toBeUndefined()
+    expect(lastCall()).toEqual({
+      fn: 'map_plan_template_archive',
+      args: { p_template_id: 'template-1' },
+    })
+
+    respond(null, { message: 'MAP_PLAN_TEMPLATE_HAS_ACTIVE_ASSIGNMENTS' })
+    await expect(mapPlansSdk.archiveTemplate('template-1')).rejects.toThrow(
+      'MAP_PLAN_TEMPLATE_HAS_ACTIVE_ASSIGNMENTS',
+    )
+  })
 })
 
 describe('إسنادات الخطط', () => {

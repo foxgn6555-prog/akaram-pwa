@@ -355,6 +355,12 @@ export const mapPlansSdk = {
     }
   },
 
+  archiveTemplate(templateId: string): Promise<void> {
+    return sdkVoid(
+      supabase.rpc('map_plan_template_archive' as never, { p_template_id: templateId } as never),
+    )
+  },
+
   async assignments(): Promise<MapPlanAssignment[]> {
     const rows = (await sdkGuard(
       supabase.rpc('map_plan_assignments_list_v2' as never, {} as never),

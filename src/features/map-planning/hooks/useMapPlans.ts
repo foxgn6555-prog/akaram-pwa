@@ -108,6 +108,13 @@ export function useUpdateMapPlanTemplate() {
   )
 }
 
+export function useArchiveMapPlanTemplate() {
+  return usePlanAction(
+    (templateId: string) => mapPlansSdk.archiveTemplate(templateId),
+    'أُرشف القالب مع الاحتفاظ بالتفعيلات والنتائج التاريخية',
+  )
+}
+
 export function useCreateMapPlanAssignment() {
   return usePlanAction(
     (input: {

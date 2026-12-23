@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   AlertTriangle,
+  Archive,
   CalendarDays,
   Check,
   ClipboardCheck,
@@ -29,6 +30,7 @@ import {
   useMapZones,
 } from '@features/map-planning/hooks/useMapPlanning'
 import {
+  useArchiveMapPlanTemplate,
   useCancelMapPlanAssignment,
   useCreateMapPlanAssignment,
   useCreateMapPlanTemplate,
@@ -248,6 +250,7 @@ export default function OpsMapPlansPage() {
 function TemplatesWorkspace({ onOpenActivations }: { onOpenActivations: () => void }) {
   const canCreateTemplate = useCanCall('map_plan_template_create')
   const canUpdateTemplate = useCanCall('map_plan_template_update')
+  const canArchiveTemplate = useCanCall('map_plan_template_archive')
   const canExport = useCanI('ops-room.map-planning.plans', 'export')
   const { data: zones = [], isLoading: zonesLoading } = useMapZones()
   const templatesQuery = useMapPlanTemplates()
@@ -285,6 +288,7 @@ function TemplatesWorkspace({ onOpenActivations }: { onOpenActivations: () => vo
   const mahallasQuery = useMapMahallas(zoneId || null)
   const createTemplate = useCreateMapPlanTemplate()
   const updateTemplate = useUpdateMapPlanTemplate()
+  const archiveTemplateMutation = useArchiveMapPlanTemplate()
 
   useEffect(() => {
     if (!zoneId && zones[0]) setZoneId(zones[0].id)
@@ -445,6 +449,21 @@ function TemplatesWorkspace({ onOpenActivations }: { onOpenActivations: () => vo
         },
       )
     }
+  }
+
+  const archiveSelectedTemplate = () => {
+    if (
+      !templateId ||
+      !selectedTemplate ||
+      !canArchiveTemplate.allowed ||
+      archiveTemplateMutation.isPending
+    )
+      return
+    const confirmed = window.confirm(
+      `أرشفة القالب «${selectedTemplate.name}»؟\n\nسيختفي من قوائم القوالب والتفعيل الجديد، مع الاحتفاظ بالتفعيلات والنتائج السابقة. ألغِ التفعيلات النشطة أو المستقبلية أولاً.`,
+    )
+    if (!confirmed) return
+    archiveTemplateMutation.mutate(templateId, { onSuccess: beginNew })
   }
 
   const exportTemplate = async (format: 'excel' | 'pdf') => {
@@ -837,32 +856,59 @@ function TemplatesWorkspace({ onOpenActivations }: { onOpenActivations: () => vo
                   </p>
                 )}
               </div>
-              <button
-                type="submit"
-                className={PRIMARY_BUTTON}
-                disabled={
-                  savePending ||
-                  !plansAreValid ||
-                  name.trim().length < 2 ||
-                  (isEditing ? !canUpdateTemplate.allowed : !canCreateTemplate.allowed)
-                }
-                title={
-                  isEditing
-                    ? canUpdateTemplate.allowed
-                      ? undefined
-                      : canUpdateTemplate.title
-                    : canCreateTemplate.allowed
-                      ? undefined
-                      : canCreateTemplate.title
-                }
-              >
-                {savePending ? (
-                  <LoaderCircle size={16} className="animate-spin" />
-                ) : (
-                  <Save size={16} />
+              <div className="flex flex-wrap items-center gap-2">
+                {isEditing && (
+                  <button
+                    type="button"
+                    onClick={archiveSelectedTemplate}
+                    className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 text-sm font-black text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={
+                      !selectedTemplate ||
+                      !canArchiveTemplate.allowed ||
+                      archiveTemplateMutation.isPending ||
+                      savePending
+                    }
+                    title={
+                      canArchiveTemplate.allowed
+                        ? 'إخفاء القالب عن التفعيلات الجديدة مع إبقاء سجله التاريخي'
+                        : canArchiveTemplate.title
+                    }
+                  >
+                    {archiveTemplateMutation.isPending ? (
+                      <LoaderCircle size={15} className="animate-spin" />
+                    ) : (
+                      <Archive size={15} />
+                    )}
+                    أرشفة القالب
+                  </button>
                 )}
-                {isEditing ? 'حفظ إصدار جديد' : 'حفظ القالب'}
-              </button>
+                <button
+                  type="submit"
+                  className={PRIMARY_BUTTON}
+                  disabled={
+                    savePending ||
+                    !plansAreValid ||
+                    name.trim().length < 2 ||
+                    (isEditing ? !canUpdateTemplate.allowed : !canCreateTemplate.allowed)
+                  }
+                  title={
+                    isEditing
+                      ? canUpdateTemplate.allowed
+                        ? undefined
+                        : canUpdateTemplate.title
+                      : canCreateTemplate.allowed
+                        ? undefined
+                        : canCreateTemplate.title
+                  }
+                >
+                  {savePending ? (
+                    <LoaderCircle size={16} className="animate-spin" />
+                  ) : (
+                    <Save size={16} />
+                  )}
+                  {isEditing ? 'حفظ إصدار جديد' : 'حفظ القالب'}
+                </button>
+              </div>
             </div>
           </form>
         </section>
