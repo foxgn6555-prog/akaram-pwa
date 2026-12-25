@@ -28,7 +28,7 @@ const emp = (id: string, name: string, over: Partial<ManualSheetEmployee> = {}):
 })
 const sheetOf = (over: Partial<ManualSheet> = {}): ManualSheet => ({
   activation: { id: 'act1', portal: 'transfer-station', portal_label: 'المحطة التحويلية', status: 'active', starts_on: '2026-11-10', ends_on: null, reason: 'عطل الجهاز',
-    branch_id: null, department_id: 'd1', include_sub_departments: true, scope_label: 'قسم المحطة وأقسامه الفرعية' },
+    branch_id: null, department_id: 'd1', job_title_id: null, include_sub_departments: true, scope_label: 'قسم المحطة وأقسامه الفرعية' },
   date: '2026-11-17', today: '2026-11-17', from: '2026-11-10', to: '2026-11-17', lock: null, can_review: false,
   days: [{ date: '2026-11-17', total: 2, entered: 1, pending: 1 }, { date: '2026-11-16', total: 2, entered: 2, pending: 0 }],
   employees: [

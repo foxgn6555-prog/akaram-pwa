@@ -14,7 +14,7 @@ import { useDepartments } from '@features/departments'
 import { useCanCall } from '@features/permissions/my-permissions'
 import { Overlay } from '@features/attendance-edits/components/AttendanceEditShared'
 import {
-  MANUAL_ACTIVATION_STATUS_LABELS, MANUAL_RECORDERS_LIMIT, attendanceManualErrorMessage, baghdadToday, buildDepartmentOptions, describeScope, fmtManualDate, shiftDay,
+  MANUAL_ACTIVATION_STATUS_LABELS, MANUAL_RECORDERS_LIMIT, attendanceManualErrorMessage, baghdadToday, buildDepartmentOptions, buildJobTitleOptions, describeScope, fmtManualDate, shiftDay,
   useManualActivate, useManualActivations, useManualDeactivate, useManualPortalOptions, useManualRecorders, useManualScopePreview, useSetManualRecorders,
   type ManualActivationRow,
 } from '@features/attendance-manual'
@@ -38,6 +38,7 @@ export default function AttendanceManualPage() {
   const [portal, setPortal] = useState('')
   const [branchId, setBranchId] = useState('')
   const [departmentId, setDepartmentId] = useState('')
+  const [jobTitleId, setJobTitleId] = useState('')
   const [includeSub, setIncludeSub] = useState(true)
   const [startsOn, setStartsOn] = useState(today)
   const [reason, setReason] = useState('')
@@ -46,10 +47,11 @@ export default function AttendanceManualPage() {
   const [stopping, setStopping] = useState<ManualActivationRow | null>(null)
   const [managingRecorders, setManagingRecorders] = useState<ManualActivationRow | null>(null)
 
-  const scope = useMemo(() => ({ branchId: branchId || null, departmentId: departmentId || null, includeSub }), [branchId, departmentId, includeSub])
+  const scope = useMemo(() => ({ branchId: branchId || null, departmentId: departmentId || null, jobTitleId: jobTitleId || null, includeSub }), [branchId, departmentId, jobTitleId, includeSub])
   const hasScope = !!scope.branchId || !!scope.departmentId
   const preview = useManualScopePreview(scope, true)
   const deptOptions = useMemo(() => buildDepartmentOptions(departments), [departments])
+  const jobTitleOptions = useMemo(() => buildJobTitleOptions(departments), [departments])
   const activeBranches = useMemo(() => branches.filter((b) => b.is_active), [branches])
   const portalOpt = (options.data ?? []).find((o) => o.portal === portal) ?? null
 
@@ -64,12 +66,12 @@ export default function AttendanceManualPage() {
   const previewReady = !!preview.data && !preview.isFetching && !preview.isError
   const emptyScope = previewReady && preview.data!.employees === 0
   const ready = !!portal && hasScope && startOk && reasonOk && previewReady && !emptyScope
-  const scopeText = describeScope(scope, branches, departments)
+  const scopeText = describeScope(scope, branches, departments, jobTitleOptions)
 
-  const resetForm = () => { setPortal(''); setBranchId(''); setDepartmentId(''); setIncludeSub(true); setStartsOn(today); setReason(''); setRecorderAccounts([]); setConfirmOpen(false) }
+  const resetForm = () => { setPortal(''); setBranchId(''); setDepartmentId(''); setJobTitleId(''); setIncludeSub(true); setStartsOn(today); setReason(''); setRecorderAccounts([]); setConfirmOpen(false) }
   const doActivate = () => {
     if (!ready) return
-    activate.mutate({ portal, branchId: scope.branchId, departmentId: scope.departmentId, includeSub, reason, startsOn, recorderUserIds: recorderAccounts.map((account) => account.id) }, {
+    activate.mutate({ portal, branchId: scope.branchId, departmentId: scope.departmentId, jobTitleId: scope.jobTitleId, includeSub, reason, startsOn, recorderUserIds: recorderAccounts.map((account) => account.id) }, {
       onSuccess: resetForm,
       onError: () => setConfirmOpen(false),
     })
@@ -129,7 +131,7 @@ export default function AttendanceManualPage() {
           </div>
 
           <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/50 p-3">
-            <p className="text-xs font-bold text-slate-700">النطاق (فرع و/أو قسم)</p>
+            <p className="text-xs font-bold text-slate-700">النطاق (فرع و/أو قسم، ومسمّى اختياري)</p>
             <label className="block text-[11px] text-slate-500">الفرع
               <select className={fieldCls} value={branchId} onChange={(e) => setBranchId(e.target.value)} aria-label="الفرع" data-testid="am-branch">
                 <option value="">— بلا تقييد بفرع —</option>
@@ -140,6 +142,12 @@ export default function AttendanceManualPage() {
               <select className={fieldCls} value={departmentId} onChange={(e) => setDepartmentId(e.target.value)} aria-label="القسم" data-testid="am-department">
                 <option value="">— بلا تقييد بقسم —</option>
                 {deptOptions.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+              </select>
+            </label>
+            <label className="block text-[11px] text-slate-500">المسمّى الوظيفي (اختياري)
+              <select className={fieldCls} value={jobTitleId} onChange={(e) => setJobTitleId(e.target.value)} aria-label="المسمّى الوظيفي" data-testid="am-job-title">
+                <option value="">— كل المسميات —</option>
+                {jobTitleOptions.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
               </select>
             </label>
             {departmentId && (
@@ -179,7 +187,7 @@ export default function AttendanceManualPage() {
                   <MiniStat title="متعهدون (يُدفعون بالأعداد)" value={preview.data.contractors} testId="am-prev-contractors" />
                 </div>
                 {preview.data.sample.length > 0 && <p className="leading-relaxed text-slate-600" data-testid="am-prev-sample">منهم: {preview.data.sample.join('، ')}{preview.data.employees > preview.data.sample.length ? ` … و${preview.data.employees - preview.data.sample.length} آخرين` : ''}</p>}
-                {emptyScope && <Banner tone="rose" role="alert" testId="am-prev-empty">لا يوجد موظفون في هذا النطاق (ببصمة أو بلا بصمة) — اختر فرعاً أو قسماً فيه موظفون.</Banner>}
+                {emptyScope && <Banner tone="rose" role="alert" testId="am-prev-empty">لا يوجد موظفون في هذا التقاطع (ببصمة أو بلا بصمة) — عدّل خيارات النطاق.</Banner>}
                 {preview.data.overlapping.length > 0 && (
                   <Banner tone="amber" testId="am-prev-overlap">
                     يتقاطع مع تفعيل ساريٍ: {preview.data.overlapping.map((o) => o.portal_label).join('، ')}. يمكن المتابعة؛ يسجّل الكشف أيٌّ من البوابتين، ويُعدّ اليوم مكتملاً متى سُجّل الموظف مرة.

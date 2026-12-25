@@ -50,6 +50,10 @@ insert into public.departments (id, name, code, parent_id) values
   ('a7000000-0000-4000-8000-0000000000d3', 'a7 أخرى', 'A7O', null),
   ('a7000000-0000-4000-8000-0000000000d4', 'a7 فارغ', 'A7E', null)
 on conflict (id) do nothing;
+insert into public.departments (id, name, code, parent_id, is_job_title) values
+  ('a7000000-0000-4000-8000-0000000000d5', 'a7 سائق', 'A7JT1', 'a7000000-0000-4000-8000-0000000000d1', true),
+  ('a7000000-0000-4000-8000-0000000000d6', 'a7 إداري', 'A7JT2', 'a7000000-0000-4000-8000-0000000000d2', true)
+on conflict (id) do nothing;
 
 -- شفتان: أ (يومي كل الأيام) وب (يوم راحة هو يوم أمس)
 do $$ declare d1 date := app.hr_local_date(now()) - 1; rest smallint := extract(dow from app.hr_local_date(now()) - 1)::int; wd smallint[]; begin
@@ -72,6 +76,12 @@ insert into public.employees (id, user_id, employee_number, full_name, hire_date
   ('a7000000-0000-4000-8000-0000000000e7', null, 'A7-7', 'a7 راحة أمس', '2024-01-01', 'A707', 'a7000000-0000-4000-8000-0000000000d1', 'a7000000-0000-4000-8000-0000000000b1'),
   ('a7000000-0000-4000-8000-0000000000e8', null, 'A7-8', 'a7 فرع فقط', '2024-01-01', 'A708', null, 'a7000000-0000-4000-8000-0000000000b1')
 on conflict (id) do nothing;
+-- مسميان وظيفيان حقيقيان: d5 يشمل S/E1/E3/E4/E7 والمتعهد E6؛ d6 يشمل E2 في القسم الفرعي.
+update public.employees set job_title_id = case
+  when employee_number in ('A7-S', 'A7-1', 'A7-3', 'A7-4', 'A7-6', 'A7-7') then 'a7000000-0000-4000-8000-0000000000d5'::uuid
+  when employee_number = 'A7-2' then 'a7000000-0000-4000-8000-0000000000d6'::uuid
+  else null end
+ where employee_number like 'A7-%';
 insert into public.employee_shift_assignments (employee_id, shift_id, effective_from)
   select e.id, case when e.employee_number = 'A7-7' then 'a7000000-0000-4000-8000-0000000000a2'::uuid else 'a7000000-0000-4000-8000-0000000000a1'::uuid end, '2024-01-01'
     from public.employees e where e.employee_number like 'A7-%' and e.employee_number <> 'A7-4';
@@ -91,7 +101,9 @@ end $$;
 
 -- ═══ A) التفعيل: الصلاحية والتحقق ═══
 do $$ declare t date := app.hr_local_date(now()); i int;
-        d1 uuid := 'a7000000-0000-4000-8000-0000000000d1'; b1 uuid := 'a7000000-0000-4000-8000-0000000000b1'; j jsonb; act uuid; n_before int;
+        d1 uuid := 'a7000000-0000-4000-8000-0000000000d1'; b1 uuid := 'a7000000-0000-4000-8000-0000000000b1';
+        jt1 uuid := 'a7000000-0000-4000-8000-0000000000d5'; jt2 uuid := 'a7000000-0000-4000-8000-0000000000d6';
+        j jsonb; act uuid; n_before int;
 begin
   -- A1: غير التقنية ممنوعة (غرفة العمليات، الموارد، مشرف البوابة نفسه، المدير المفوض)
   foreach i in array array[2, 3, 4, 7] loop
@@ -131,6 +143,18 @@ begin
   assert (j ->> 'employees')::int = 8, 'A3 الفرع كله (S,E1,E2,E3,E4,E5,E7,E8): ' || j::text;
   j := public.attendance_manual_scope_preview(b1, d1, true);
   assert (j ->> 'employees')::int = 6, 'A3 تقاطع الفرع والقسم: ' || j::text;
+  -- المسمّى مرشح مستقل بمعرّف departments.id: d5 يضيّق d1 إلى S/E1/E3/E4/E7 ويستثني المتعهد E6 من عدّ الموظفين.
+  j := public.attendance_manual_scope_preview(null, d1, true, jt1);
+  assert (j ->> 'employees')::int = 5 and (j ->> 'no_pin')::int = 1 and (j ->> 'contractors')::int = 1
+     and not exists (select 1 from jsonb_array_elements_text(j -> 'sample') as n(name) where n.name = 'a7 موظف ثانٍ'), 'A3 المسمّى UUID يضيّق القسم: ' || j::text;
+  j := public.attendance_manual_scope_preview(b1, d1, true, jt1);
+  assert (j ->> 'employees')::int = 5, 'A3 الفرع ∩ القسم ∩ المسمّى: ' || j::text;
+  j := public.attendance_manual_scope_preview(null, d1, true, jt2);
+  assert (j ->> 'employees')::int = 1, 'A3 مسمّى آخر في القسم نفسه له مجموعة موظفين مستقلة: ' || j::text;
+  perform pg_temp.expect_error(format($q$ select public.attendance_manual_scope_preview(null, null, true, %L::uuid) $q$, jt1), 'ATT_MANUAL_SCOPE_REQUIRED');
+  perform pg_temp.expect_error(format($q$ select public.attendance_manual_scope_preview(null, %L::uuid, true, null) $q$, jt1), 'ATT_MANUAL_SCOPE_INVALID');
+  perform pg_temp.expect_error(format($q$ select public.attendance_manual_activate('transfer-station', null, %L::uuid, true, 'سبب كافٍ', %L::date, '{}'::uuid[], null) $q$, jt1, t), 'ATT_MANUAL_SCOPE_INVALID');
+  perform pg_temp.expect_error(format($q$ select public.attendance_manual_activate('transfer-station', null, null, true, 'سبب كافٍ', %L::date, '{}'::uuid[], %L::uuid) $q$, t, jt1), 'ATT_MANUAL_SCOPE_REQUIRED');
   -- A3ب: خيارات التفعيل: 17 بوابة، واقتراح قسم/فرع موظف حساب بوابة المحطة (حساب واحد بدور transfer_station)
   j := public.attendance_manual_portal_options();
   assert jsonb_array_length(j) = 17 and not exists (select 1 from jsonb_array_elements(j) o where o ->> 'portal' in ('employee', 'public')), 'A3ب 17 بوابة قابلة للتفعيل: ' || jsonb_array_length(j);
@@ -138,6 +162,54 @@ begin
             from jsonb_array_elements(j) o where o ->> 'portal' = 'transfer-station'), 'A3ب اقتراح النطاق من موظف حساب البوابة';
   raise notice 'A1-A3 ✅ الصلاحية والتحقق والمعاينة وخيارات التفعيل';
 end $$;
+
+-- A3ج: تفعيل تجريبي معزول للمسمّى؛ التراجع إلى savepoint يمنع أثره في اختبارات A4–H.
+savepoint attendance_manual_job_title_scope;
+select pg_temp.as_user('a7000000-0000-4000-8000-000000000001');
+create temp table a7_job_title_ctx as
+  select public.attendance_manual_activate(
+    'transfer-station', null, 'a7000000-0000-4000-8000-0000000000d1'::uuid, true,
+    'اختبار نطاق المسمّى', app.hr_local_date(now()), '{}'::uuid[], 'a7000000-0000-4000-8000-0000000000d5'::uuid) as j;
+do $$ declare
+  t date := app.hr_local_date(now());
+  jt1 uuid := 'a7000000-0000-4000-8000-0000000000d5';
+  jt2 uuid := 'a7000000-0000-4000-8000-0000000000d6';
+  e1 uuid := 'a7000000-0000-4000-8000-0000000000e1';
+  e2 uuid := 'a7000000-0000-4000-8000-0000000000e2';
+  e6 uuid := 'a7000000-0000-4000-8000-0000000000e6';
+  act uuid := ((select ctx.j from a7_job_title_ctx ctx) ->> 'id')::uuid;
+  j jsonb; row_j jsonb; n int;
+begin
+  j := (select ctx.j from a7_job_title_ctx ctx);
+  assert (j ->> 'employees')::int = 5 and j ->> 'job_title_id' = jt1::text, 'A3ج التفعيل يحفظ معرّف المسمّى ويعدّ موظفيه فقط: ' || j::text;
+  assert (select job_title_id = jt1 from public.attendance_manual_activations where id = act), 'A3ج المسمّى مخزّن في سجل التفعيل';
+  assert app.manual_att_in_scope(e1, t, act) and app.manual_att_in_scope(e6, t, act)
+     and not app.manual_att_in_scope(e2, t, act), 'A3ج وقف البصمة يطابق المسمّى ويشمل نطاق المتعهد فقط';
+  assert app.manual_att_blocks_auto(e1, t) and not app.manual_att_blocks_auto(e2, t)
+     and app.manual_att_stopped(e6, t) and not app.manual_att_blocks_auto(e6, t), 'A3ج محرك الحضور وأجور المتعهد يتبعان المسمّى';
+  select count(*) into n from app.manual_att_sheet_rows(act, t);
+  assert n = 5 and exists (select 1 from app.manual_att_sheet_rows(act, t) where employee_id = e1)
+     and not exists (select 1 from app.manual_att_sheet_rows(act, t) where employee_id = e2), 'A3ج كشف اليوم يضيّق القائمة إلى d5';
+  select count(*) into n from app.manual_att_pending_days(t, t, act);
+  assert n = 4, 'A3ج الأيام المعلّقة تشمل ذوي الشفت من المسمّى فقط: ' || n;
+  select x into row_j from jsonb_array_elements(public.attendance_manual_scope_preview(null, 'a7000000-0000-4000-8000-0000000000d1'::uuid, true, jt1) -> 'overlapping') x;
+  assert row_j ->> 'id' = act::text and jsonb_array_length(public.attendance_manual_scope_preview(null, 'a7000000-0000-4000-8000-0000000000d1'::uuid, true, jt2) -> 'overlapping') = 0,
+    'A3ج تنبيه التقاطع يتبع مرشح المسمّى';
+  perform pg_temp.as_user('a7000000-0000-4000-8000-000000000002');
+  j := public.manual_att_sheet_get(act, t);
+  assert (j -> 'activation' ->> 'job_title_id') = jt1::text and (j -> 'activation' ->> 'scope_label') like '%a7 سائق%'
+     and jsonb_array_length(j -> 'employees') = 5 and not exists (select 1 from jsonb_array_elements(j -> 'employees') e where e ->> 'id' = e2::text),
+     'A3ج بيانات الكشف تعرض معرّف المسمّى وتصفية الموظفين: ' || j::text;
+  j := (select x from jsonb_array_elements(public.manual_att_my_activations()) x where x ->> 'id' = act::text);
+  assert j ->> 'job_title_id' = jt1::text and j ->> 'scope_label' like '%a7 سائق%', 'A3ج تفعيلاتي تعرض المسمّى ونطاقه: ' || j::text;
+  perform pg_temp.as_user('a7000000-0000-4000-8000-000000000001');
+  j := (select x from jsonb_array_elements(public.attendance_manual_list(true)) x where x ->> 'id' = act::text);
+  assert (j ->> 'employees')::int = 5 and j ->> 'job_title_id' = jt1::text, 'A3ج قائمة IT وعدّادها على المسمّى: ' || j::text;
+  j := public.attendance_manual_deactivate(act, t - 1, 'تراجع اختبار المسمّى');
+  assert (j ->> 'reevaluated_days')::int = 6, 'A3ج إعادة الاحتساب عند الإيقاف لا تتسع لمسمّيات أخرى: ' || j::text;
+  raise notice 'A3ج ✅ المسمّى يتقاطع مع الفرع/القسم ويطابق المعاينة والكشف والاحتساب والإيقاف';
+end $$;
+rollback to savepoint attendance_manual_job_title_scope;
 
 -- A4: التفعيل الحقيقي (التقنية) — يبدأ قبل يومين، ثم كل ما يلي عليه
 -- 20261118150000: صلاحية الكشف صارت على مستوى الحساب (attendance_manual_recorders) لا الدور؛

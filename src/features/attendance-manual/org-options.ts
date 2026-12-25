@@ -2,6 +2,19 @@
 import type { Department } from '@features/departments'
 
 export interface DepartmentOption { id: string; label: string; depth: number }
+export interface JobTitleOption { id: string; name: string; label: string }
+
+/** المسميات الوظيفية الفعّالة، بهويتها المستقلة عن عقدة القسم */
+export function buildJobTitleOptions(departments: readonly Department[]): JobTitleOption[] {
+  const byId = new Map(departments.map((d) => [d.id, d]))
+  return departments
+    .filter((d) => d.is_active && d.is_job_title)
+    .map((d) => {
+      const parent = d.parent_id ? byId.get(d.parent_id) : undefined
+      return { id: d.id, name: d.name, label: parent ? `${d.name} — ${parent.name}` : d.name }
+    })
+    .sort((a, b) => a.label.localeCompare(b.label, 'ar'))
+}
 
 /** أقسام الهيكل مرتّبة كشجرة (الأب ثم أبناؤه) بإزاحة العمق؛ تُستبعد المسمّيات الوظيفية وغير الفعّالة */
 export function buildDepartmentOptions(departments: readonly Department[]): DepartmentOption[] {
@@ -32,15 +45,18 @@ export function buildDepartmentOptions(departments: readonly Department[]): Depa
 
 /** وصف النطاق المختار للعرض قبل التفعيل */
 export function describeScope(
-  s: { branchId: string | null; departmentId: string | null; includeSub: boolean },
+  s: { branchId: string | null; departmentId: string | null; jobTitleId?: string | null; includeSub: boolean },
   branches: readonly { id: string; name: string }[],
   departments: readonly { id: string; name: string }[],
+  jobTitles: readonly JobTitleOption[] = [],
 ): string {
   const parts: string[] = []
   const b = s.branchId ? branches.find((x) => x.id === s.branchId) : null
   const d = s.departmentId ? departments.find((x) => x.id === s.departmentId) : null
+  const title = s.jobTitleId ? jobTitles.find((x) => x.id === s.jobTitleId) : null
   if (s.branchId) parts.push(`فرع ${b?.name ?? '…'}`)
   if (s.departmentId) parts.push(`قسم ${d?.name ?? '…'}${s.includeSub ? ' وأقسامه الفرعية' : ' (بلا فروعه)'}`)
+  if (s.jobTitleId) parts.push(`مسمى ${title?.label ?? '…'}`)
   return parts.join(' ∩ ')
 }
 

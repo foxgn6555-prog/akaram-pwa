@@ -23,6 +23,8 @@ beforeEach(() => { rpc.mockReset(); rpc.mockResolvedValue({ data: { ok: true }, 
 describe('رسائل الأخطاء العربية', () => {
   it('رمز الوحدة ⇒ رسالته، ورمز HR العام ⇒ رسالة HR، والمجهول ⇒ النص كما هو', () => {
     expect(attendanceManualErrorMessage(new Error('ATT_MANUAL_DUPLICATE_ACTIVE'))).toBe(ATTENDANCE_MANUAL_ERROR_MESSAGES.ATT_MANUAL_DUPLICATE_ACTIVE)
+    expect(attendanceManualErrorMessage(new Error('ATT_MANUAL_SCOPE_INVALID'))).toContain('المسمّى الوظيفي')
+    expect(attendanceManualErrorMessage(new Error('ATT_MANUAL_SCOPE_EMPTY'))).toContain('ببصمة أو بلا بصمة')
     expect(attendanceManualErrorMessage(new Error('ATT_MANUAL_RECORDER_PORTAL_ROLE_REQUIRED'))).toContain('دور')
     expect(attendanceManualErrorMessage(new Error('ATT_MANUAL_RECORDERS_TOO_MANY'))).toContain('5')
     expect(attendanceManualErrorMessage(new Error('boom HR_MONTH_LOCKED x'))).toBe(HR_ERROR_MESSAGES.HR_MONTH_LOCKED)
@@ -78,10 +80,10 @@ describe('رسائل الأخطاء العربية', () => {
 describe('ربط معاملات الدوال', () => {
   it('activate: يُقصّ السبب ويحوّل الفارغ إلى null ويرسل حسابات التسجيل المحددة', async () => {
     expect(MANUAL_RECORDERS_LIMIT).toBe(5)
-    await attendanceManual.activate({ portal: 'transfer-station', branchId: '', departmentId: 'd1', includeSub: true, reason: '  عطل الجهاز  ', startsOn: '', recorderUserIds: ['u1', 'u2'] })
-    expect(rpc).toHaveBeenCalledWith('attendance_manual_activate', { p_portal: 'transfer-station', p_branch: null, p_department: 'd1', p_include_sub: true, p_reason: 'عطل الجهاز', p_starts_on: null, p_recorders: ['u1', 'u2'] })
-    await attendanceManual.activate({ portal: 'hr', branchId: 'b1', departmentId: null, includeSub: false, reason: 'سبب', startsOn: '2026-11-10', recorderUserIds: [] })
-    expect(rpc).toHaveBeenLastCalledWith('attendance_manual_activate', { p_portal: 'hr', p_branch: 'b1', p_department: null, p_include_sub: false, p_reason: 'سبب', p_starts_on: '2026-11-10', p_recorders: [] })
+    await attendanceManual.activate({ portal: 'transfer-station', branchId: '', departmentId: 'd1', jobTitleId: 'jt1', includeSub: true, reason: '  عطل الجهاز  ', startsOn: '', recorderUserIds: ['u1', 'u2'] })
+    expect(rpc).toHaveBeenCalledWith('attendance_manual_activate', { p_portal: 'transfer-station', p_branch: null, p_department: 'd1', p_include_sub: true, p_job_title: 'jt1', p_reason: 'عطل الجهاز', p_starts_on: null, p_recorders: ['u1', 'u2'] })
+    await attendanceManual.activate({ portal: 'hr', branchId: 'b1', departmentId: null, jobTitleId: null, includeSub: false, reason: 'سبب', startsOn: '2026-11-10', recorderUserIds: [] })
+    expect(rpc).toHaveBeenLastCalledWith('attendance_manual_activate', { p_portal: 'hr', p_branch: 'b1', p_department: null, p_include_sub: false, p_job_title: null, p_reason: 'سبب', p_starts_on: '2026-11-10', p_recorders: [] })
   })
 
   it('deactivate / list / recorders / setRecorders / myActivations / sheet / saveSheet / pendingSummary / monthCounts / portalOptions / scopePreview', async () => {
@@ -107,8 +109,8 @@ describe('ربط معاملات الدوال', () => {
     expect(rpc).toHaveBeenLastCalledWith('attendance_manual_month_counts', { p_month: '2026-11-01' })
     await attendanceManual.portalOptions()
     expect(rpc).toHaveBeenLastCalledWith('attendance_manual_portal_options', {})
-    await attendanceManual.scopePreview({ branchId: null, departmentId: 'd1', includeSub: true })
-    expect(rpc).toHaveBeenLastCalledWith('attendance_manual_scope_preview', { p_branch: null, p_department: 'd1', p_include_sub: true })
+    await attendanceManual.scopePreview({ branchId: null, departmentId: 'd1', jobTitleId: 'jt1', includeSub: true })
+    expect(rpc).toHaveBeenLastCalledWith('attendance_manual_scope_preview', { p_branch: null, p_department: 'd1', p_include_sub: true, p_job_title: 'jt1' })
   })
 
   it('خطأ الخادم يُرمى كما هو (تعرضه الخطافات رسالةً عربية)', async () => {
@@ -119,8 +121,8 @@ describe('ربط معاملات الدوال', () => {
   it('أسماء الدوال المستدعاة موجودة فعلاً في الترحيل (لا خطأ إملائي بين الواجهة والقاعدة)', async () => {
     const sql = readFileSync(join(process.cwd(), 'supabase/migrations/20261118130000_attendance_manual_mode.sql'), 'utf8')
     await Promise.all([
-      attendanceManual.portalOptions(), attendanceManual.scopePreview({ branchId: 'b', departmentId: null, includeSub: true }),
-      attendanceManual.activate({ portal: 'hr', branchId: 'b', departmentId: null, includeSub: true, reason: 'سبب', startsOn: null, recorderUserIds: [] }), attendanceManual.deactivate('a', null, null),
+      attendanceManual.portalOptions(), attendanceManual.scopePreview({ branchId: 'b', departmentId: null, jobTitleId: null, includeSub: true }),
+      attendanceManual.activate({ portal: 'hr', branchId: 'b', departmentId: null, jobTitleId: null, includeSub: true, reason: 'سبب', startsOn: null, recorderUserIds: [] }), attendanceManual.deactivate('a', null, null),
       attendanceManual.list(), attendanceManual.myActivations(), attendanceManual.sheet('a', null), attendanceManual.saveSheet('a', '2026-11-17', [], null),
       attendanceManual.pendingSummary('2026-11-01'), attendanceManual.monthCounts('2026-11-01'),
     ])

@@ -17,7 +17,7 @@ export const attendanceManualKeys = {
   all: ['attendance-manual'] as const,
   portalOptions: () => [...attendanceManualKeys.all, 'portal-options'] as const,
   recorders: (id: string) => [...attendanceManualKeys.all, 'recorders', id] as const,
-  preview: (s: ManualScopeArgs) => [...attendanceManualKeys.all, 'preview', s.branchId ?? '', s.departmentId ?? '', s.includeSub] as const,
+  preview: (s: ManualScopeArgs) => [...attendanceManualKeys.all, 'preview', s.branchId ?? '', s.departmentId ?? '', s.jobTitleId ?? '', s.includeSub] as const,
   list: (onlyActive: boolean) => [...attendanceManualKeys.all, 'list', onlyActive] as const,
   sheet: (id: string, date: string | null) => [...attendanceManualKeys.all, 'sheet', id, date ?? 'latest'] as const,
 }

@@ -35,7 +35,7 @@ const NOW = new Date('2026-11-17T09:00:00Z')   // اليوم في بغداد: 20
 const TODAY = '2026-11-17'
 
 const row = (id: string, over: Partial<ManualActivationRow> = {}): ManualActivationRow => ({
-  id, portal: 'transfer-station', portal_label: 'المحطة التحويلية', status: 'active', branch_id: null, department_id: 'd1', include_sub_departments: true,
+  id, portal: 'transfer-station', portal_label: 'المحطة التحويلية', status: 'active', branch_id: null, department_id: 'd1', job_title_id: null, include_sub_departments: true,
   scope_label: 'قسم المحطة التحويلية وأقسامه الفرعية', starts_on: '2026-11-10', ends_on: null, reason: 'عطل الجهاز', activated_by_name: 'مهندس الشبكة', activated_at: '2026-11-10T06:00:00Z',
   ended_by_name: null, ended_at: null, end_note: null, employees: 12, entries: 30, pending_days: 4, pending_dates: 2, ...over,
 })
@@ -102,6 +102,31 @@ describe('تفعيل جديد', () => {
     expect(branches).toEqual(['— بلا تقييد بفرع —', 'الفرع الرئيسي'])
   })
 
+  it('قائمة المسمّيات الوظيفية مستقلة وتستخدم معرّف المسمّى، لا يظهر المسمّى في قائمة القسم', async () => {
+    renderPage()
+    await screen.findByRole('option', { name: /الموارد البشرية — 2 حساب/ })
+    expect(within(screen.getByTestId('am-job-title')).getAllByRole('option').map((o) => o.textContent))
+      .toEqual(['— كل المسميات —', 'سائق — المحطة التحويلية'])
+    change('am-job-title', 'd3')
+    expect(screen.getByTestId('am-department')).toHaveValue('')
+    expect(h.preview).not.toHaveBeenCalled()
+    expect(screen.getByTestId('am-activate')).toBeDisabled()
+    change('am-branch', 'b1')
+    change('am-department', 'd1')
+    change('am-portal', 'transfer-station')
+    change('am-reason', 'عطل جهاز البصمة منذ الصباح')
+    await waitFor(() => expect(h.preview).toHaveBeenCalledWith({ branchId: 'b1', departmentId: 'd1', jobTitleId: 'd3', includeSub: true }))
+    await screen.findByTestId('am-prev-employees')
+    fireEvent.click(screen.getByTestId('am-activate'))
+    expect(screen.getByTestId('am-confirm')).toHaveTextContent('مسمى سائق — المحطة التحويلية')
+    fireEvent.click(screen.getByTestId('am-confirm-activate'))
+    await waitFor(() => expect(h.activate).toHaveBeenCalledWith({
+      portal: 'transfer-station', branchId: 'b1', departmentId: 'd1', jobTitleId: 'd3', includeSub: true,
+      reason: 'عطل جهاز البصمة منذ الصباح', startsOn: TODAY, recorderUserIds: [],
+    }))
+    await waitFor(() => expect(screen.getByTestId('am-job-title')).toHaveValue(''))
+  })
+
   it('اختيار بوابة يعرض اقتراح أقسام موظفيها؛ النقر على الاقتراح يضبط القسم ويشغّل المعاينة بالنطاق الصحيح', async () => {
     renderPage()
     await screen.findByRole('option', { name: /المحطة التحويلية — 5 حساب/ })
@@ -111,14 +136,14 @@ describe('تفعيل جديد', () => {
     expect(screen.getByTestId('am-department')).toHaveValue('d1')
     expect(screen.getByTestId('am-branch')).toHaveValue('')
     expect(screen.getByTestId('am-sug-dept-d1')).toHaveAttribute('aria-pressed', 'true')
-    await waitFor(() => expect(h.preview).toHaveBeenCalledWith({ branchId: null, departmentId: 'd1', includeSub: true }))
+    await waitFor(() => expect(h.preview).toHaveBeenCalledWith({ branchId: null, departmentId: 'd1', jobTitleId: null, includeSub: true }))
     expect(await screen.findByTestId('am-preview')).toHaveTextContent('قسم المحطة التحويلية وأقسامه الفرعية')
     expect([stat('am-prev-employees'), stat('am-prev-nopin'), stat('am-prev-contractors')]).toEqual(['12', '2', '3'])
     expect(screen.getByTestId('am-prev-sample')).toHaveTextContent('منهم: أحمد، بسام، جاسم … و9 آخرين')
     // اقتراح الفرع يستبدل القسم (نطاق واحد مقترَح في كل مرة)
     fireEvent.click(screen.getByTestId('am-sug-branch-b1'))
     expect(screen.getByTestId('am-branch')).toHaveValue('b1'); expect(screen.getByTestId('am-department')).toHaveValue('')
-    await waitFor(() => expect(h.preview).toHaveBeenCalledWith({ branchId: 'b1', departmentId: null, includeSub: true }))
+    await waitFor(() => expect(h.preview).toHaveBeenCalledWith({ branchId: 'b1', departmentId: null, jobTitleId: null, includeSub: true }))
   })
 
   it('بوابة بلا اقتراحات (لا موظفين بأقسام) لا تعرض الاقتراحات، ويبقى الاختيار اليدوي', async () => {
@@ -135,7 +160,7 @@ describe('تفعيل جديد', () => {
     change('am-department', 'd1')
     expect(screen.getByTestId('am-include-sub')).toBeChecked()
     fireEvent.click(screen.getByTestId('am-include-sub'))
-    await waitFor(() => expect(h.preview).toHaveBeenCalledWith({ branchId: null, departmentId: 'd1', includeSub: false }))
+    await waitFor(() => expect(h.preview).toHaveBeenCalledWith({ branchId: null, departmentId: 'd1', jobTitleId: null, includeSub: false }))
     expect(await screen.findByTestId('am-preview')).toHaveTextContent('قسم المحطة التحويلية (بلا فروعه)')
   })
 
@@ -176,7 +201,7 @@ describe('تفعيل جديد', () => {
     renderPage()
     await screen.findByRole('option', { name: /المحطة التحويلية — 5 حساب/ })
     change('am-portal', 'transfer-station'); change('am-department', 'd1'); change('am-reason', 'عطل الجهاز')
-    expect(await screen.findByTestId('am-prev-empty')).toHaveTextContent('لا يوجد موظفون في هذا النطاق')
+    expect(await screen.findByTestId('am-prev-empty')).toHaveTextContent('لا يوجد موظفون في هذا التقاطع')
     expect(screen.getByTestId('am-activate')).toBeDisabled()
   })
 
@@ -214,7 +239,7 @@ describe('تفعيل جديد', () => {
     expect(dlg).toHaveTextContent('المتعهدون في النطاق يُدفعون من الأعداد')
     expect(h.activate).not.toHaveBeenCalled()
     fireEvent.click(screen.getByTestId('am-confirm-activate'))
-    await waitFor(() => expect(h.activate).toHaveBeenCalledWith({ portal: 'transfer-station', branchId: null, departmentId: 'd1', includeSub: true, reason: 'عطل جهاز البصمة منذ الصباح', startsOn: TODAY, recorderUserIds: [] }))
+    await waitFor(() => expect(h.activate).toHaveBeenCalledWith({ portal: 'transfer-station', branchId: null, departmentId: 'd1', jobTitleId: null, includeSub: true, reason: 'عطل جهاز البصمة منذ الصباح', startsOn: TODAY, recorderUserIds: [] }))
     await waitFor(() => expect(screen.queryByTestId('am-confirm')).toBeNull())
     await waitFor(() => expect(screen.getByTestId('am-portal')).toHaveValue(''))
     expect(screen.getByTestId('am-reason')).toHaveValue('')
@@ -255,7 +280,7 @@ describe('تفعيل جديد', () => {
     expect(screen.getByTestId('am-confirm')).toHaveTextContent('1 حساب')
     fireEvent.click(screen.getByTestId('am-confirm-activate'))
     await waitFor(() => expect(h.activate).toHaveBeenCalledWith({
-      portal: 'transfer-station', branchId: null, departmentId: 'd1', includeSub: true,
+      portal: 'transfer-station', branchId: null, departmentId: 'd1', jobTitleId: null, includeSub: true,
       reason: 'عطل جهاز البصمة منذ الصباح', startsOn: TODAY, recorderUserIds: ['station-user'],
     }))
   })
@@ -263,7 +288,7 @@ describe('تفعيل جديد', () => {
   it('إلغاء «الأقسام الفرعية» يُرسَل كما اختاره المستخدم (لا قيمة ثابتة)', async () => {
     renderPage(); await fillValid()
     fireEvent.click(screen.getByTestId('am-include-sub'))
-    await waitFor(() => expect(h.preview).toHaveBeenCalledWith({ branchId: null, departmentId: 'd1', includeSub: false }))
+    await waitFor(() => expect(h.preview).toHaveBeenCalledWith({ branchId: null, departmentId: 'd1', jobTitleId: null, includeSub: false }))
     await screen.findByTestId('am-prev-employees')
     fireEvent.click(screen.getByTestId('am-activate'))
     expect(screen.getByTestId('am-confirm')).toHaveTextContent('بلا فروعه')

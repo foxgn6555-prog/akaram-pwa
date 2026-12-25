@@ -19,7 +19,7 @@ import { useMyPermissionsStore } from '@features/permissions/my-permissions'
 import type { ManualMyActivation } from '@sdk/attendance-manual.sdk'
 
 const act = (portal: string, over: Partial<ManualMyActivation> = {}): ManualMyActivation => ({
-  id: `a-${portal}`, portal, portal_label: portal, status: 'active', starts_on: '2026-11-10', ends_on: null, pending: 0, scope_label: 'قسم', ...over,
+  id: `a-${portal}`, portal, portal_label: portal, status: 'active', starts_on: '2026-11-10', ends_on: null, job_title_id: null, pending: 0, scope_label: 'قسم', ...over,
 })
 const units = (portal: string): SidebarUnit[] => [
   { path: `/${portal}`, labelKey: 'nav.home', icon: 'home' },
