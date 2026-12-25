@@ -1,6 +1,6 @@
 /**
  * SDK «الحضور اليدوي البديل عند تعطل جهاز البصمة»:
- *   · التفعيل والإيقاف: التطوير المركزية فقط — بوابة × نطاق يختاره المُفعِّل من الهيكل التنظيمي (فرع و/أو قسم وأقسامه الفرعية).
+ *   · التفعيل والإيقاف: التطوير المركزية فقط — بوابة × فرع و/أو قسم وأقسامه الفرعية، مع مسمّى وظيفي اختياري مستقل كتقاطع إضافي.
  *   · الكشف اليومي حاضر/غائب: تسجّله حسابات فوّضتها التطوير المركزية على التفعيل (وغرفة العمليات افتراضياً)؛ اليوم بلا كشف «بانتظار الكشف».
  *   · الملخصات: الأيام المعلّقة (تمنع اعتماد حضورية الشهر) وعدد الأيام اليدوية لكل موظف.
  * الإيقاف منطقي: البصمات تُخزَّن ولا تُحتسب في أيام التفعيل، ولا يُمَس الجهاز ولا تسجيل موظفيه؛ وتعود البصمة بالإيقاف.
@@ -37,8 +37,8 @@ export const ATTENDANCE_MANUAL_ERROR_MESSAGES: Record<string, string> = {
   ATT_MANUAL_NOT_FOUND: 'التفعيل غير موجود',
   ATT_MANUAL_PORTAL_INVALID: 'هذه البوابة لا تدعم الحضور اليدوي',
   ATT_MANUAL_SCOPE_REQUIRED: 'اختر فرعاً أو قسماً من الهيكل التنظيمي',
-  ATT_MANUAL_SCOPE_INVALID: 'الفرع أو القسم المختار غير موجود أو مؤرشف',
-  ATT_MANUAL_SCOPE_EMPTY: 'لا موظفين ببصمة في هذا النطاق — لا حاجة لحضور يدوي له',
+  ATT_MANUAL_SCOPE_INVALID: 'الفرع أو القسم أو المسمّى الوظيفي المختار غير موجود أو غير فعّال',
+  ATT_MANUAL_SCOPE_EMPTY: 'لا يوجد موظفون في التقاطع المحدد (ببصمة أو بلا بصمة) — عدّل خيارات النطاق',
   ATT_MANUAL_REASON_REQUIRED: 'اكتب سبب التفعيل (3 أحرف على الأقل)',
   ATT_MANUAL_START_INVALID: 'تاريخ البدء يجب أن يكون اليوم أو أحد الأيام الـ31 الماضية',
   ATT_MANUAL_DUPLICATE_ACTIVE: 'يوجد تفعيل ساري لهذه البوابة بالنطاق نفسه — أوقفه أولاً أو اختر نطاقاً آخر',
@@ -71,14 +71,14 @@ export interface ManualScopeSuggestion { id: string; name: string; employees: nu
 /** بوابة قابلة للتفعيل مع عدد أصحاب حساباتها واقتراح النطاق من قسم/فرع موظفيهم */
 export interface ManualPortalOption { portal: string; label: string; holders: number; departments: ManualScopeSuggestion[]; branches: ManualScopeSuggestion[] }
 
-export interface ManualScopeArgs { branchId: string | null; departmentId: string | null; includeSub: boolean }
+export interface ManualScopeArgs { branchId: string | null; departmentId: string | null; jobTitleId: string | null; includeSub: boolean }
 export interface ManualScopePreview {
   employees: number; no_pin: number; contractors: number; sample: string[]
   overlapping: { id: string; portal: string; portal_label: string }[]
 }
 export const MANUAL_RECORDERS_LIMIT = 5
 export interface ManualActivateArgs extends ManualScopeArgs { portal: string; reason: string; startsOn: string | null; recorderUserIds: string[] }
-export interface ManualActivateResult { id: string; portal: string; starts_on: string; employees: number; cleared_auto_days: number; other_active: { id: string; portal: string }[] }
+export interface ManualActivateResult { id: string; portal: string; job_title_id: string | null; starts_on: string; employees: number; cleared_auto_days: number; other_active: { id: string; portal: string }[] }
 export interface ManualActivationRecorder {
   user_id: string; name: string; email: string | null; roles: string[]; granted_by_name: string | null; granted_at: string
 }
@@ -88,7 +88,7 @@ export interface ManualDeactivateResult { id: string; ends_on: string; reevaluat
 /** صف قائمة التفعيلات لتقنية المعلومات */
 export interface ManualActivationRow {
   id: string; portal: string; portal_label: string; status: ManualActivationStatus
-  branch_id: string | null; department_id: string | null; include_sub_departments: boolean; scope_label: string
+  branch_id: string | null; department_id: string | null; job_title_id: string | null; include_sub_departments: boolean; scope_label: string
   starts_on: string; ends_on: string | null; reason: string
   activated_by_name: string | null; activated_at: string; ended_by_name: string | null; ended_at: string | null; end_note: string | null
   employees: number; entries: number; pending_days: number; pending_dates: number
@@ -96,7 +96,7 @@ export interface ManualActivationRow {
 /** تفعيل يحق لي تسجيل كشفه (مصدر ظهور الصفحة في القائمة الجانبية) */
 export interface ManualMyActivation {
   id: string; portal: string; portal_label: string; status: ManualActivationStatus
-  starts_on: string; ends_on: string | null; pending: number; scope_label: string
+  starts_on: string; ends_on: string | null; job_title_id: string | null; pending: number; scope_label: string
 }
 
 export interface ManualSheetEmployee {
@@ -108,7 +108,7 @@ export interface ManualSheetDay { date: string; total: number; entered: number; 
 export interface ManualSheet {
   activation: {
     id: string; portal: string; portal_label: string; status: ManualActivationStatus; starts_on: string; ends_on: string | null; reason: string
-    branch_id: string | null; department_id: string | null; include_sub_departments: boolean; scope_label: string
+    branch_id: string | null; department_id: string | null; job_title_id: string | null; include_sub_departments: boolean; scope_label: string
   }
   /** غائبة (null) حين لا يوجد يوم داخل نافذة التسجيل */
   date: string | null
@@ -133,7 +133,7 @@ export interface ManualPendingSummary {
 export interface ManualMonthCount { employee_id: string; days: number; present: number; absent: number }
 
 const rpc = <T,>(fn: string, args?: Record<string, unknown>) => sdkGuard(supabase.rpc(fn, (args ?? {}) as never)) as Promise<T>
-const scopeArgs = (s: ManualScopeArgs) => ({ p_branch: s.branchId || null, p_department: s.departmentId || null, p_include_sub: s.includeSub })
+const scopeArgs = (s: ManualScopeArgs) => ({ p_branch: s.branchId || null, p_department: s.departmentId || null, p_include_sub: s.includeSub, p_job_title: s.jobTitleId || null })
 
 export const attendanceManual = {
   /** التطوير: البوابات القابلة للتفعيل واقتراح نطاقها */

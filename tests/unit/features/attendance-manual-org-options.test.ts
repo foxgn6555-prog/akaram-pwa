@@ -1,6 +1,6 @@
 /** الحضور اليدوي — اختيار النطاق من الهيكل التنظيمي: شجرة الأقسام، وصف النطاق، وتواريخ بغداد */
 import { describe, expect, it } from 'vitest'
-import { baghdadToday, buildDepartmentOptions, describeScope, shiftDay } from '@features/attendance-manual/org-options'
+import { baghdadToday, buildDepartmentOptions, buildJobTitleOptions, describeScope, shiftDay } from '@features/attendance-manual/org-options'
 import type { Department } from '@features/departments'
 
 const d = (id: string, name: string, parent: string | null = null, over: Partial<Department> = {}): Department => ({ id, name, code: id, parent_id: parent, is_active: true, ...over })
@@ -50,6 +50,23 @@ describe('buildDepartmentOptions', () => {
   it('قائمة فارغة ⇒ فارغة', () => { expect(buildDepartmentOptions([])).toEqual([]) })
 })
 
+describe('buildJobTitleOptions', () => {
+  it('يعرض المسميات الوظيفية الفعّالة كخيارات مستقلة ويحتفظ بمعرّفها الحقيقي', () => {
+    const out = buildJobTitleOptions([
+      d('d1', 'النقل'),
+      d('j2', 'سائق', 'd1', { is_job_title: true }),
+      d('j1', 'إداري', 'd1', { is_job_title: true }),
+      d('j3', 'قديم', 'd1', { is_job_title: true, is_active: false }),
+      d('d2', 'فرع', null, { is_job_title: true }),
+    ])
+    expect(out).toEqual([
+      { id: 'j1', name: 'إداري', label: 'إداري — النقل' },
+      { id: 'j2', name: 'سائق', label: 'سائق — النقل' },
+      { id: 'd2', name: 'فرع', label: 'فرع' },
+    ])
+  })
+})
+
 describe('describeScope', () => {
   const branches = [{ id: 'b1', name: 'الفرع الرئيسي' }]
   const depts = [{ id: 'd1', name: 'النقل' }]
@@ -58,6 +75,11 @@ describe('describeScope', () => {
     expect(describeScope({ branchId: null, departmentId: 'd1', includeSub: false }, branches, depts)).toBe('قسم النقل (بلا فروعه)')
     expect(describeScope({ branchId: 'b1', departmentId: null, includeSub: true }, branches, depts)).toBe('فرع الفرع الرئيسي')
     expect(describeScope({ branchId: 'b1', departmentId: 'd1', includeSub: true }, branches, depts)).toBe('فرع الفرع الرئيسي ∩ قسم النقل وأقسامه الفرعية')
+  })
+  it('المسمّى يُضاف كتقاطع مستقل عن القسم', () => {
+    const titles = buildJobTitleOptions([d('d1', 'النقل'), d('j1', 'سائق', 'd1', { is_job_title: true })])
+    expect(describeScope({ branchId: 'b1', departmentId: 'd1', jobTitleId: 'j1', includeSub: true }, branches, depts, titles))
+      .toBe('فرع الفرع الرئيسي ∩ قسم النقل وأقسامه الفرعية ∩ مسمى سائق — النقل')
   })
   it('معرّف غير معروف ⇒ علامة حذف لا انهيار؛ بلا نطاق ⇒ نص فارغ', () => {
     expect(describeScope({ branchId: 'zz', departmentId: null, includeSub: true }, branches, depts)).toBe('فرع …')

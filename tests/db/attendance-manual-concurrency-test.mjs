@@ -71,7 +71,7 @@ await admin.query(`select set_config('app.dedup_window_seconds', '0', false)`);
 const today = String(await one(`select app.hr_local_date(now())::text`));
 const dayBefore = String(await one(`select (app.hr_local_date(now()) - 1)::text`));
 const entries = (...pairs) => JSON.stringify(pairs.map(([n, st]) => ({ employee_id: E(n), status: st })));
-const activate = (c, dept, start = dayBefore) => c.query(`select public.attendance_manual_activate('transfer-station', null, $1::uuid, true, 'تعطل جهاز اختبار التزامن', $2::date) as r`, [dept, start]);
+const activate = (c, dept, start = dayBefore) => c.query(`select public.attendance_manual_activate('transfer-station', null, $1::uuid, true, 'تعطل جهاز اختبار التزامن', $2::date, $3::uuid[]) as r`, [dept, start, [GATE]]);
 
 // ── a) تفعيلان متزامنان لنطاق واحد
 let ACT;
