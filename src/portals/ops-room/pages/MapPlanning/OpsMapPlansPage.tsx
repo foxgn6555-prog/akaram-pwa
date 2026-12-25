@@ -47,6 +47,8 @@ import {
 import { listPlanDays, summarizePlanPeriod } from '@features/map-planning/plan-metrics'
 import {
   filterPlanItems,
+  filterPlanItemsByZone,
+  groupPlanItemsByZone,
   PLAN_OUTCOME_PRESENTATION,
   planOutcomePresentation,
   summarizePlanItems,
@@ -57,6 +59,7 @@ import type {
   MapPlanAssigneeType,
   MapPlanAssignment,
   MapPlanItemInput,
+  MapPlanTemplatePlan,
   MapPlanTemplatePlanInput,
 } from '@sdk/map-plans.sdk'
 import {
@@ -150,6 +153,40 @@ function assignmentStatus(assignment: MapPlanAssignment, today: string) {
   if (assignment.startsOn > today) return { label: 'قادمة', tone: 'bg-blue-50 text-blue-700' }
   if (assignment.endsOn < today) return { label: 'منتهية', tone: 'bg-slate-100 text-slate-600' }
   return { label: 'مفعّلة', tone: 'bg-emerald-50 text-emerald-700' }
+}
+
+type AssignmentStatusFilter = 'all' | 'active' | 'cancelled'
+
+function summarizeTemplatePlanZones(plan: MapPlanTemplatePlan) {
+  const zones = new Map<
+    string,
+    {
+      zoneId: string
+      zoneCode: string
+      zoneName: string
+      places: number
+      streets: number
+      alleys: number
+    }
+  >()
+
+  for (const item of plan.items) {
+    const key = item.zone_id || `${item.zone_code}:${item.zone_name}`
+    const zone = zones.get(key) ?? {
+      zoneId: key,
+      zoneCode: item.zone_code,
+      zoneName: item.zone_name,
+      places: 0,
+      streets: 0,
+      alleys: 0,
+    }
+    zone.places += 1
+    if (item.place_kind === 'street') zone.streets += 1
+    else zone.alleys += 1
+    zones.set(key, zone)
+  }
+
+  return [...zones.values()].sort((a, b) => a.zoneCode.localeCompare(b.zoneCode, 'ar'))
 }
 
 function MetricCard({
@@ -1151,7 +1188,12 @@ function ActivationWorkspace({
   const setException = useSetMapPlanException()
 
   const [selectedTemplateId, setSelectedTemplateId] = useState('')
+  const [resultsTemplateOverride, setResultsTemplateOverride] = useState<string | null>(null)
   const [selectedPlanId, setSelectedPlanId] = useState('')
+  const [assignmentSearch, setAssignmentSearch] = useState('')
+  const [assignmentStatusFilter, setAssignmentStatusFilter] =
+    useState<AssignmentStatusFilter>('all')
+  const [assignmentTemplateFilter, setAssignmentTemplateFilter] = useState('all')
   const [assigneeType, setAssigneeType] = useState<AssignableType>('vehicle')
   const [assigneeId, setAssigneeId] = useState('')
   const [vehicleSearch, setVehicleSearch] = useState('')
@@ -1170,6 +1212,7 @@ function ActivationWorkspace({
   const [selectedResultId, setSelectedResultId] = useState<string | null>(null)
   const [exceptionDrafts, setExceptionDrafts] = useState<Record<string, string>>({})
   const [itemSearch, setItemSearch] = useState('')
+  const [itemZoneFilter, setItemZoneFilter] = useState('all')
   const [itemOutcomeFilter, setItemOutcomeFilter] = useState<PlanDetailOutcomeFilter>('all')
   const [itemPlaceKindFilter, setItemPlaceKindFilter] = useState<PlanDetailPlaceKind>('all')
   const [exporting, setExporting] = useState<'excel' | 'pdf' | null>(null)
@@ -1263,12 +1306,64 @@ function ActivationWorkspace({
     setCancelReason('')
     setExceptionDrafts({})
     setItemSearch('')
+    setItemZoneFilter('all')
     setItemOutcomeFilter('all')
     setItemPlaceKindFilter('all')
   }, [assignments, selectedAssignmentId, yesterday])
 
   const selectedAssignment =
     assignments.find((item) => item.assignmentId === selectedAssignmentId) ?? null
+  const resultsTemplateId =
+    resultsTemplateOverride ?? selectedAssignment?.templateId ?? templates[0]?.templateId ?? null
+  const resultsTemplateQuery = useMapPlanTemplate(mode === 'results' ? resultsTemplateId : null)
+  const resultsTemplate = resultsTemplateQuery.data
+  const resultsTemplateAssignments = useMemo(
+    () =>
+      resultsTemplate
+        ? assignments.filter((assignment) => assignment.templateId === resultsTemplate.templateId)
+        : [],
+    [assignments, resultsTemplate],
+  )
+  const resultsTemplateZoneCount = useMemo(
+    () =>
+      resultsTemplate
+        ? new Set(resultsTemplate.plans.flatMap((plan) => plan.items.map((item) => item.zone_id)))
+            .size
+        : 0,
+    [resultsTemplate],
+  )
+  const currentVersionActivePlanCount = useMemo(
+    () =>
+      new Set(
+        resultsTemplateAssignments
+          .filter(
+            (assignment) =>
+              assignment.versionId === resultsTemplate?.versionId && assignment.status === 'active',
+          )
+          .map((assignment) => assignment.planId),
+      ).size,
+    [resultsTemplate?.versionId, resultsTemplateAssignments],
+  )
+  const assignmentTemplates = useMemo(() => {
+    const byId = new Map<string, string>()
+    for (const assignment of assignments) {
+      if (!byId.has(assignment.templateId)) byId.set(assignment.templateId, assignment.templateName)
+    }
+    return [...byId.entries()].sort((a, b) => a[1].localeCompare(b[1], 'ar'))
+  }, [assignments])
+  const visibleAssignments = useMemo(() => {
+    if (mode !== 'results') return assignments
+    const query = assignmentSearch.trim().toLocaleLowerCase('ar')
+    return assignments.filter((assignment) => {
+      if (assignmentStatusFilter !== 'all' && assignment.status !== assignmentStatusFilter)
+        return false
+      if (assignmentTemplateFilter !== 'all' && assignment.templateId !== assignmentTemplateFilter)
+        return false
+      if (!query) return true
+      const searchable = `${assignment.templateName} ${assignment.planName} ${assignment.assigneeName} ${assignment.assigneeNumber ?? ''} ${assignment.vehicleName ?? ''} ${assignment.vehicleDb ?? ''}`
+      return searchable.toLocaleLowerCase('ar').includes(query)
+    })
+  }, [assignmentSearch, assignmentStatusFilter, assignmentTemplateFilter, assignments, mode])
   const dailyResultsQuery = useMapPlanDailyResults(selectedAssignmentId, reportFrom, reportTo)
   const dailyResults = useMemo(() => dailyResultsQuery.data ?? [], [dailyResultsQuery.data])
   const detailResult = dailyResults.find((result) => result.resultId === selectedResultId) ?? null
@@ -1327,15 +1422,33 @@ function ActivationWorkspace({
     () => summarizePlanItems(dailyItems, detailResultState),
     [dailyItems, detailResultState],
   )
+  const dailyZoneGroups = useMemo(
+    () =>
+      groupPlanItemsByZone(dailyItems).map((group) => ({
+        key: group.key,
+        zoneCode: group.zoneCode,
+        zoneName: group.zoneName,
+        counts: summarizePlanItems(group.items, detailResultState),
+      })),
+    [dailyItems, detailResultState],
+  )
+  const zoneScopedItems = useMemo(
+    () => filterPlanItemsByZone(dailyItems, itemZoneFilter),
+    [dailyItems, itemZoneFilter],
+  )
+  const zoneScopedCounts = useMemo(
+    () => summarizePlanItems(zoneScopedItems, detailResultState),
+    [zoneScopedItems, detailResultState],
+  )
   const visibleDetails = useMemo(
     () =>
-      filterPlanItems(dailyItems, {
+      filterPlanItems(zoneScopedItems, {
         resultState: detailResultState,
         outcome: itemOutcomeFilter,
         placeKind: itemPlaceKindFilter,
         search: itemSearch,
       }),
-    [dailyItems, detailResultState, itemOutcomeFilter, itemPlaceKindFilter, itemSearch],
+    [zoneScopedItems, detailResultState, itemOutcomeFilter, itemPlaceKindFilter, itemSearch],
   )
 
   const assigneeOptions =
@@ -1432,6 +1545,315 @@ function ActivationWorkspace({
 
   return (
     <div className="space-y-4">
+      {mode === 'results' && (
+        <section className={`${PANEL} overflow-hidden`} data-testid="map-plan-results-overview">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="max-w-2xl">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-black text-blue-800 ring-1 ring-blue-100">
+                <MapPin size={12} /> نظرة على الخطط والمناطق
+              </span>
+              <h2 className="mt-2 text-lg font-black text-slate-950">خطط القالب الحالي</h2>
+              <p className="mt-1 text-xs leading-5 text-slate-600">
+                هذا ملخص لتعريفات الخطط ومناطقها في الإصدار الحالي. الحفظ لا ينشئ تفعيلًا؛ النتائج
+                الفعلية تظهر لكل تفعيل محفوظ، ولا يوجد تفعيل جماعي من هذه الصفحة.
+              </p>
+            </div>
+            <label
+              className="block min-w-64 text-xs font-black text-slate-700 sm:min-w-80"
+              htmlFor="map-plan-results-template"
+            >
+              القالب الذي تريد استعراضه
+              <select
+                id="map-plan-results-template"
+                className={INPUT}
+                value={resultsTemplateId ?? ''}
+                onChange={(event) => setResultsTemplateOverride(event.target.value || null)}
+              >
+                <option value="">اختر قالبًا</option>
+                {resultsTemplateId &&
+                  !templates.some((template) => template.templateId === resultsTemplateId) && (
+                    <option value={resultsTemplateId}>
+                      {resultsTemplate?.name ??
+                        selectedAssignment?.templateName ??
+                        'قالب مرتبط بالتفعيل'}
+                      {' · من سجل التفعيل'}
+                    </option>
+                  )}
+                {templates.map((template) => (
+                  <option key={template.templateId} value={template.templateId}>
+                    {template.name} · إصدار {template.currentVersion} · {template.planCount} خطط
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          {templatesQuery.isLoading ? (
+            <div className="mt-4 flex items-center gap-2 rounded-xl bg-slate-50 p-4 text-xs font-bold text-slate-500">
+              <LoaderCircle size={15} className="animate-spin" /> تحميل القوالب…
+            </div>
+          ) : templatesQuery.isError && templates.length === 0 ? (
+            <div
+              className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-rose-50 p-4 text-xs font-bold text-rose-800"
+              role="alert"
+            >
+              <span>تعذّر تحميل قائمة القوالب.</span>
+              <button
+                type="button"
+                className={SMALL_BUTTON}
+                onClick={() => void templatesQuery.refetch()}
+              >
+                <RefreshCw size={13} /> إعادة المحاولة
+              </button>
+            </div>
+          ) : !resultsTemplateId ? (
+            <div className="mt-4 rounded-xl bg-slate-50 p-4 text-xs text-slate-600">
+              لا توجد قوالب متاحة للاستعراض.
+            </div>
+          ) : resultsTemplateQuery.isLoading ? (
+            <div className="mt-4 flex items-center gap-2 rounded-xl bg-slate-50 p-4 text-xs font-bold text-slate-500">
+              <LoaderCircle size={15} className="animate-spin" /> تحميل الخطط ومناطقها…
+            </div>
+          ) : resultsTemplateQuery.isError ? (
+            <div
+              className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-rose-50 p-4 text-xs font-bold text-rose-800"
+              role="alert"
+            >
+              <span>تعذّر تحميل تفاصيل القالب.</span>
+              <button
+                type="button"
+                className={SMALL_BUTTON}
+                onClick={() => void resultsTemplateQuery.refetch()}
+              >
+                <RefreshCw size={13} /> إعادة المحاولة
+              </button>
+            </div>
+          ) : !resultsTemplate ? (
+            <div className="mt-4 rounded-xl bg-slate-50 p-4 text-xs text-slate-600">
+              لا توجد تفاصيل متاحة لهذا القالب.
+            </div>
+          ) : (
+            <>
+              <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+                <MetricCard
+                  label="الإصدار الحالي"
+                  value={numberFormat.format(resultsTemplate.versionNo)}
+                  note={resultsTemplate.name}
+                  tone="blue"
+                />
+                <MetricCard
+                  label="الخطط المحفوظة"
+                  value={numberFormat.format(resultsTemplate.plans.length)}
+                  note="كل خطة مستقلة عن الأخرى"
+                  tone="slate"
+                />
+                <MetricCard
+                  label="إجمالي الأماكن"
+                  value={numberFormat.format(resultsTemplate.itemCount)}
+                  note="ضمن الإصدار الحالي"
+                  tone="green"
+                />
+                <MetricCard
+                  label="المناطق / الزونات"
+                  value={numberFormat.format(resultsTemplateZoneCount)}
+                  note="مجموع الزونات الفعلية في الخطط"
+                  tone="amber"
+                />
+                <MetricCard
+                  label="خطط بتفعيل غير ملغى بهذه النسخة"
+                  value={numberFormat.format(currentVersionActivePlanCount)}
+                  note={`من ${numberFormat.format(resultsTemplate.plans.length)} خطة`}
+                  tone={currentVersionActivePlanCount > 0 ? 'green' : 'rose'}
+                />
+              </div>
+
+              {selectedAssignment &&
+                selectedAssignment.templateId !== resultsTemplate.templateId && (
+                  <div
+                    className="mt-3 flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5 text-xs leading-5 text-blue-950"
+                    role="status"
+                  >
+                    <MapPin size={15} className="mt-0.5 shrink-0" /> تستعرض الآن قالب «
+                    {resultsTemplate.name}»، بينما سجل التقرير المحدد أدناه يخص «
+                    {selectedAssignment.templateName} · {selectedAssignment.planName}». تغيير القالب
+                    هنا لا يغيّر التفعيل أو تفاصيل النتائج المحددة.
+                  </div>
+                )}
+
+              {selectedAssignment &&
+                selectedAssignment.templateId === resultsTemplate.templateId &&
+                selectedAssignment.versionNo !== resultsTemplate.versionNo && (
+                  <div
+                    className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-950"
+                    role="status"
+                  >
+                    <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+                    التقرير المحدد محفوظ على الإصدار{' '}
+                    {numberFormat.format(selectedAssignment.versionNo)}؛ القالب المعروض الآن على
+                    الإصدار {numberFormat.format(resultsTemplate.versionNo)}. تعديل القالب لا يغيّر
+                    خطة التفعيل أو نتائجه التاريخية.
+                  </div>
+                )}
+
+              <div className="mt-4 grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+                {resultsTemplate.plans.map((plan, index) => {
+                  const zones = summarizeTemplatePlanZones(plan)
+                  const currentAssignments = resultsTemplateAssignments.filter(
+                    (assignment) =>
+                      assignment.versionId === resultsTemplate.versionId &&
+                      assignment.planId === plan.planId,
+                  )
+                  const olderNameMatches = resultsTemplateAssignments.filter(
+                    (assignment) =>
+                      assignment.versionId !== resultsTemplate.versionId &&
+                      assignment.planName.trim().toLocaleLowerCase('ar') ===
+                        plan.name.trim().toLocaleLowerCase('ar'),
+                  )
+                  const hasActiveCurrentAssignment = currentAssignments.some(
+                    (assignment) => assignment.status === 'active',
+                  )
+
+                  return (
+                    <article
+                      key={plan.planId}
+                      className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-slate-50/80 p-4 shadow-sm"
+                      data-testid="map-plan-results-overview-card"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-blue-100 text-xs font-black text-blue-900">
+                          {numberFormat.format(index + 1)}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-1 text-[10px] font-black ${
+                            hasActiveCurrentAssignment
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : currentAssignments.length > 0
+                                ? 'bg-slate-100 text-slate-700'
+                                : 'bg-amber-50 text-amber-800'
+                          }`}
+                        >
+                          {hasActiveCurrentAssignment
+                            ? 'لها تفعيل غير ملغى'
+                            : currentAssignments.length > 0
+                              ? 'تفعيل تاريخي فقط'
+                              : 'لا يوجد تفعيل لهذا الإصدار'}
+                        </span>
+                      </div>
+                      <h3
+                        className="mt-3 truncate text-sm font-black text-slate-950"
+                        title={plan.name}
+                      >
+                        {plan.name}
+                      </h3>
+                      <p className="mt-1 text-[11px] font-semibold text-slate-500">
+                        {numberFormat.format(plan.itemCount)} مكان ·{' '}
+                        {numberFormat.format(zones.length)} زون
+                      </p>
+
+                      <div className="mt-3 space-y-2">
+                        {zones.length === 0 ? (
+                          <p className="rounded-xl bg-amber-50 px-3 py-2 text-[10px] font-bold text-amber-800">
+                            لا توجد مناطق محفوظة ضمن هذه الخطة.
+                          </p>
+                        ) : (
+                          zones.map((zone) => (
+                            <div
+                              key={zone.zoneId}
+                              className="rounded-xl border border-slate-200 bg-white px-3 py-2"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <span className="text-xs font-black text-slate-800">
+                                  {zone.zoneCode} · {zone.zoneName}
+                                </span>
+                                <span className="shrink-0 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-black text-blue-800">
+                                  {numberFormat.format(zone.places)} مكان
+                                </span>
+                              </div>
+                              <p className="mt-1 text-[10px] font-semibold text-slate-500">
+                                {numberFormat.format(zone.streets)} شارع ·{' '}
+                                {numberFormat.format(zone.alleys)} زقاق
+                              </p>
+                            </div>
+                          ))
+                        )}
+                      </div>
+
+                      <div className="mt-3 border-t border-slate-200 pt-3">
+                        {currentAssignments.length > 0 ? (
+                          <div className="space-y-1.5">
+                            {currentAssignments.slice(0, 3).map((assignment) => {
+                              const status = assignmentStatus(assignment, today)
+                              const selected = selectedAssignmentId === assignment.assignmentId
+                              return (
+                                <button
+                                  key={assignment.assignmentId}
+                                  type="button"
+                                  aria-pressed={selected}
+                                  onClick={() => {
+                                    setSelectedAssignmentId(assignment.assignmentId)
+                                    setResultsTemplateOverride(resultsTemplate.templateId)
+                                    setAssignmentTemplateFilter(resultsTemplate.templateId)
+                                    onOpenResults(assignment.assignmentId)
+                                  }}
+                                  className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-right ring-1 transition ${
+                                    selected
+                                      ? 'bg-blue-50 ring-blue-300'
+                                      : 'bg-white ring-slate-200 hover:bg-blue-50'
+                                  }`}
+                                >
+                                  <span className="min-w-0 truncate text-[10px] font-bold text-slate-700">
+                                    {assignment.assigneeName}
+                                    {assignment.vehicleDb ? ` · DB ${assignment.vehicleDb}` : ''}
+                                  </span>
+                                  <span
+                                    className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-black ${status.tone}`}
+                                  >
+                                    {status.label}
+                                    {selected ? ' · التقرير المحدد' : ' · نتائج'}
+                                  </span>
+                                </button>
+                              )
+                            })}
+                            {currentAssignments.length > 3 && (
+                              <p className="text-[10px] font-semibold text-slate-500">
+                                و{numberFormat.format(currentAssignments.length - 3)} تفعيلات أخرى؛
+                                استخدم البحث في القائمة أدناه.
+                              </p>
+                            )}
+                          </div>
+                        ) : olderNameMatches.length > 0 ? (
+                          <div className="space-y-1 rounded-xl bg-amber-50 px-3 py-2 text-[10px] leading-5 text-amber-900">
+                            <strong>تفعيلات بالاسم نفسه من إصدارات أقدم:</strong>
+                            {olderNameMatches.slice(0, 3).map((assignment) => (
+                              <span key={assignment.assignmentId} className="block">
+                                إصدار {numberFormat.format(assignment.versionNo)} ·{' '}
+                                {assignment.assigneeName}
+                                {assignment.vehicleDb ? ` · DB ${assignment.vehicleDb}` : ''} ·{' '}
+                                {assignmentStatus(assignment, today).label}
+                              </span>
+                            ))}
+                            {olderNameMatches.length > 3 && (
+                              <span className="block text-amber-800">
+                                و{numberFormat.format(olderNameMatches.length - 3)} تفعيلات أقدم؛
+                                راجع القائمة أدناه.
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="rounded-xl bg-slate-100 px-3 py-2 text-[10px] font-bold text-slate-600">
+                            محفوظة في القالب فقط؛ لم تُفعّل بعد.
+                          </p>
+                        )}
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
       <div
         className={`grid gap-4 ${mode === 'activation' ? 'xl:grid-cols-[minmax(0,1fr)_minmax(330px,0.75fr)]' : 'grid-cols-1'}`}
       >
@@ -1701,9 +2123,95 @@ function ActivationWorkspace({
               )}
             </div>
             <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-black text-slate-600">
-              {numberFormat.format(assignments.length)}
+              {mode === 'results'
+                ? `${numberFormat.format(visibleAssignments.length)} / ${numberFormat.format(assignments.length)}`
+                : numberFormat.format(assignments.length)}
             </span>
           </div>
+          {mode === 'results' && (
+            <div className="mb-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_190px_220px]">
+              <label
+                className="block text-[10px] font-black text-slate-600"
+                htmlFor="map-plan-assignment-search"
+              >
+                بحث في التفعيلات
+                <span className="relative block">
+                  <Search size={14} className="absolute right-3 top-3 text-slate-400" />
+                  <input
+                    id="map-plan-assignment-search"
+                    className={`${INPUT} pr-9`}
+                    value={assignmentSearch}
+                    onChange={(event) => setAssignmentSearch(event.target.value)}
+                    placeholder="قالب، خطة، آلية أو رقم DB"
+                  />
+                </span>
+              </label>
+              <label
+                className="block text-[10px] font-black text-slate-600"
+                htmlFor="map-plan-assignment-status"
+              >
+                حالة التفعيل
+                <select
+                  id="map-plan-assignment-status"
+                  className={INPUT}
+                  value={assignmentStatusFilter}
+                  onChange={(event) =>
+                    setAssignmentStatusFilter(event.target.value as AssignmentStatusFilter)
+                  }
+                >
+                  <option value="all">كل الحالات</option>
+                  <option value="active">غير ملغاة</option>
+                  <option value="cancelled">ملغاة</option>
+                </select>
+              </label>
+              <label
+                className="block text-[10px] font-black text-slate-600"
+                htmlFor="map-plan-assignment-template"
+              >
+                القالب
+                <select
+                  id="map-plan-assignment-template"
+                  className={INPUT}
+                  value={assignmentTemplateFilter}
+                  onChange={(event) => setAssignmentTemplateFilter(event.target.value)}
+                >
+                  <option value="all">كل القوالب</option>
+                  {assignmentTemplates.map(([templateId, templateName]) => (
+                    <option key={templateId} value={templateId}>
+                      {templateName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
+          {mode === 'results' && selectedAssignment && (
+            <div
+              className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-blue-50 px-3 py-2 text-[10px] leading-5 text-blue-950"
+              role="status"
+            >
+              <span>
+                التقرير المعروض يخص «{selectedAssignment.templateName} ·{' '}
+                {selectedAssignment.planName} · {selectedAssignment.assigneeName}»؛ المرشحات تصفّي
+                القائمة فقط ولا تغيّر التقرير المحدد.
+              </span>
+              {!visibleAssignments.some(
+                (assignment) => assignment.assignmentId === selectedAssignment.assignmentId,
+              ) && (
+                <button
+                  type="button"
+                  className="shrink-0 font-black underline"
+                  onClick={() => {
+                    setAssignmentSearch('')
+                    setAssignmentStatusFilter('all')
+                    setAssignmentTemplateFilter('all')
+                  }}
+                >
+                  إظهار التفعيل المحدد
+                </button>
+              )}
+            </div>
+          )}
           {assignmentsQuery.isLoading ? (
             <div className="flex items-center gap-2 p-2 text-xs text-slate-500">
               <LoaderCircle size={14} className="animate-spin" /> تحميل التفعيلات…
@@ -1716,6 +2224,21 @@ function ActivationWorkspace({
             <div className="rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500">
               لا توجد تفعيلات. اختر قالباً وآلية أو سائقاً لإنشاء أول تفعيل.
             </div>
+          ) : visibleAssignments.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5 text-center text-xs text-slate-600">
+              لا توجد تفعيلات تطابق البحث والمرشحات المحددة.
+              <button
+                type="button"
+                className="mr-2 font-black text-blue-700 underline"
+                onClick={() => {
+                  setAssignmentSearch('')
+                  setAssignmentStatusFilter('all')
+                  setAssignmentTemplateFilter('all')
+                }}
+              >
+                مسح المرشحات
+              </button>
+            </div>
           ) : (
             <div
               className={
@@ -1724,7 +2247,7 @@ function ActivationWorkspace({
                   : 'max-h-80 space-y-2 overflow-auto'
               }
             >
-              {assignments.map((assignment) => {
+              {visibleAssignments.map((assignment) => {
                 const status = assignmentStatus(assignment, today)
                 const selected = selectedAssignmentId === assignment.assignmentId
                 return (
@@ -1736,7 +2259,11 @@ function ActivationWorkspace({
                       type="button"
                       onClick={() => {
                         setSelectedAssignmentId(assignment.assignmentId)
-                        if (mode === 'results') onOpenResults(assignment.assignmentId)
+                        if (mode === 'results') {
+                          setResultsTemplateOverride(assignment.templateId)
+                          setAssignmentTemplateFilter(assignment.templateId)
+                          onOpenResults(assignment.assignmentId)
+                        }
                       }}
                       aria-pressed={selected}
                       className="w-full text-right"
@@ -2127,6 +2654,7 @@ function ActivationWorkspace({
                               onClick={() => {
                                 setSelectedResultId(result.resultId)
                                 setItemSearch('')
+                                setItemZoneFilter('all')
                                 setItemOutcomeFilter('all')
                                 setItemPlaceKindFilter('all')
                                 setExceptionDrafts({})
@@ -2270,7 +2798,73 @@ function ActivationWorkspace({
                 </div>
               )}
               {!dailyItemsQuery.isLoading && !dailyItemsQuery.isError && (
-                <div className="map-plan-print-hide space-y-2 border-b border-slate-100 px-3 py-3">
+                <div className="map-plan-print-hide space-y-3 border-b border-slate-100 px-3 py-3">
+                  <div>
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="text-[11px] font-black text-slate-700">
+                        توزيع الأماكن حسب الزون
+                      </h4>
+                      <span className="text-[10px] font-semibold text-slate-400">
+                        اختر زوناً لتصفية جدول التفاصيل
+                      </span>
+                    </div>
+                    <div
+                      className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4"
+                      role="group"
+                      aria-label="تصفية تفاصيل الخطة حسب الزون"
+                      data-testid="map-plan-filter-zone"
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={itemZoneFilter === 'all'}
+                        data-testid="map-plan-filter-zone-all"
+                        onClick={() => setItemZoneFilter('all')}
+                        className={`rounded-xl border p-3 text-right transition ${
+                          itemZoneFilter === 'all'
+                            ? 'border-blue-300 bg-blue-50 ring-1 ring-blue-100'
+                            : 'border-slate-200 bg-white hover:bg-slate-50'
+                        }`}
+                      >
+                        <span className="block text-[10px] font-bold text-slate-500">النطاق</span>
+                        <span className="mt-0.5 block text-xs font-black text-slate-900">
+                          كل الزونات
+                        </span>
+                        <span className="mt-1 block text-[10px] font-semibold text-slate-500">
+                          {numberFormat.format(detailItemCounts.total)} مكان
+                        </span>
+                      </button>
+                      {dailyZoneGroups.map((zone) => {
+                        const selected = itemZoneFilter === zone.key
+                        return (
+                          <button
+                            key={zone.key}
+                            type="button"
+                            aria-pressed={selected}
+                            data-testid={`map-plan-filter-zone-${zone.zoneCode}`}
+                            onClick={() => setItemZoneFilter(zone.key)}
+                            className={`rounded-xl border p-3 text-right transition ${
+                              selected
+                                ? 'border-blue-300 bg-blue-50 ring-1 ring-blue-100'
+                                : 'border-slate-200 bg-white hover:bg-slate-50'
+                            }`}
+                          >
+                            <span className="block text-[10px] font-bold text-slate-500">
+                              {zone.zoneCode}
+                            </span>
+                            <span className="mt-0.5 block truncate text-xs font-black text-slate-900">
+                              {zone.zoneName}
+                            </span>
+                            <span className="mt-1 block text-[10px] font-semibold leading-4 text-slate-500">
+                              {numberFormat.format(zone.counts.total)} مكان
+                              {detailResult.state === 'complete'
+                                ? ` · ${numberFormat.format(zone.counts.confirmed)} مؤكدة · ${numberFormat.format(zone.counts.notVisited)} لم تُزر`
+                                : ` · ${numberFormat.format(zone.counts.unknown)} غير معلوم`}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
                   <div
                     className="flex flex-wrap items-center gap-1.5"
                     role="group"
@@ -2278,28 +2872,28 @@ function ActivationWorkspace({
                   >
                     {(
                       [
-                        { value: 'all', label: 'كل الخطة', count: detailItemCounts.total },
+                        { value: 'all', label: 'كل الخطة', count: zoneScopedCounts.total },
                         {
                           value: 'visited',
                           label: 'رُصدت لها زيارة',
-                          count: detailItemCounts.visited,
+                          count: zoneScopedCounts.visited,
                         },
                         {
                           value: 'confirmed',
                           label: 'مؤكدة',
-                          count: detailItemCounts.confirmed,
+                          count: zoneScopedCounts.confirmed,
                         },
                         {
                           value: 'uncertain',
                           label: 'غير مؤكدة',
-                          count: detailItemCounts.uncertain,
+                          count: zoneScopedCounts.uncertain,
                         },
                         {
                           value: 'not_visited',
                           label: 'لم تُزر',
-                          count: detailItemCounts.notVisited,
+                          count: zoneScopedCounts.notVisited,
                         },
-                        { value: 'unknown', label: 'غير معلوم', count: detailItemCounts.unknown },
+                        { value: 'unknown', label: 'غير معلوم', count: zoneScopedCounts.unknown },
                       ] as const
                     ).map(({ value, label, count }) => {
                       const active = itemOutcomeFilter === value
@@ -2368,6 +2962,7 @@ function ActivationWorkspace({
                       </button>
                     ))}
                     {(itemSearch ||
+                      itemZoneFilter !== 'all' ||
                       itemOutcomeFilter !== 'all' ||
                       itemPlaceKindFilter !== 'all') && (
                       <button
@@ -2375,6 +2970,7 @@ function ActivationWorkspace({
                         className="mr-auto text-[10px] font-bold text-blue-700 underline"
                         onClick={() => {
                           setItemSearch('')
+                          setItemZoneFilter('all')
                           setItemOutcomeFilter('all')
                           setItemPlaceKindFilter('all')
                         }}
@@ -2403,12 +2999,16 @@ function ActivationWorkspace({
               ) : visibleDetails.length === 0 ? (
                 <div className="space-y-2 p-5 text-center text-xs text-slate-500">
                   <p>لا توجد عناصر مطابقة للبحث أو التصفية المحددة.</p>
-                  {(itemSearch || itemOutcomeFilter !== 'all' || itemPlaceKindFilter !== 'all') && (
+                  {(itemSearch ||
+                    itemZoneFilter !== 'all' ||
+                    itemOutcomeFilter !== 'all' ||
+                    itemPlaceKindFilter !== 'all') && (
                     <button
                       type="button"
                       className="font-bold text-blue-700 underline"
                       onClick={() => {
                         setItemSearch('')
+                        setItemZoneFilter('all')
                         setItemOutcomeFilter('all')
                         setItemPlaceKindFilter('all')
                       }}

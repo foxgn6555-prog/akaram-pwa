@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   effectivePlanOutcome,
   filterPlanItems,
+  filterPlanItemsByZone,
+  groupPlanItemsByZone,
+  planDetailZoneKey,
   planOutcomePresentation,
   summarizePlanItems,
   type PlanDetailFilterableItem,
@@ -113,5 +116,28 @@ describe('map plan daily detail presentation', () => {
         search: 'M-02',
       }).map((item) => item.placeCode),
     ).toEqual(['ALY-03'])
+  })
+
+  it('groups daily details by zone and scopes the zone filter without changing all-zone results', () => {
+    const groups = groupPlanItemsByZone(items)
+    expect(
+      groups.map(({ zoneCode, zoneName, items: zoneItems }) => [
+        zoneCode,
+        zoneName,
+        zoneItems.length,
+      ]),
+    ).toEqual([
+      ['ARK-01', 'الكرادة', 2],
+      ['ARK-02', 'الجادرية', 2],
+    ])
+
+    const firstItem = items[0]
+    if (!firstItem) throw new Error('Expected a fixture detail item')
+    const selectedZone = planDetailZoneKey(firstItem)
+    expect(filterPlanItemsByZone(items, selectedZone).map((item) => item.placeCode)).toEqual([
+      'ALY-01',
+      'STR-02',
+    ])
+    expect(filterPlanItemsByZone(items, 'all')).toEqual(items)
   })
 })
