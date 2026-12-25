@@ -23,6 +23,44 @@ export interface PlanItemOutcomeCounts {
   visited: number
 }
 
+export interface PlanDetailZoneGroup<T extends PlanDetailFilterableItem> {
+  key: string
+  zoneCode: string
+  zoneName: string
+  items: T[]
+}
+
+export function planDetailZoneKey(item: Pick<PlanDetailFilterableItem, 'zoneCode' | 'zoneName'>) {
+  return `${item.zoneCode}\u0000${item.zoneName}`
+}
+
+export function groupPlanItemsByZone<T extends PlanDetailFilterableItem>(
+  items: readonly T[],
+): PlanDetailZoneGroup<T>[] {
+  const groups = new Map<string, PlanDetailZoneGroup<T>>()
+  for (const item of items) {
+    const key = planDetailZoneKey(item)
+    const group = groups.get(key) ?? {
+      key,
+      zoneCode: item.zoneCode,
+      zoneName: item.zoneName,
+      items: [],
+    }
+    group.items.push(item)
+    groups.set(key, group)
+  }
+  return [...groups.values()].sort((a, b) => a.zoneCode.localeCompare(b.zoneCode, 'ar'))
+}
+
+export function filterPlanItemsByZone<T extends PlanDetailFilterableItem>(
+  items: readonly T[],
+  zoneKey: string,
+): T[] {
+  return zoneKey === 'all'
+    ? [...items]
+    : items.filter((item) => planDetailZoneKey(item) === zoneKey)
+}
+
 export const PLAN_OUTCOME_PRESENTATION: Readonly<
   Record<
     MapPlanItemOutcome,

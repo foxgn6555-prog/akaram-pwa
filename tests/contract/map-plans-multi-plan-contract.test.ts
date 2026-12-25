@@ -90,6 +90,19 @@ describe('multi-plan company map planning', () => {
     }
   })
 
+  it('improves results discovery while keeping activation a separate single-plan action', () => {
+    expect(page).toContain('data-testid="map-plan-results-overview"')
+    expect(page).toContain('map-plan-assignment-search')
+    expect(page).toContain('map-plan-assignment-status')
+    expect(page).toContain('map-plan-assignment-template')
+    expect(page).toContain('data-testid="map-plan-filter-zone"')
+    expect(page).toContain('groupPlanItemsByZone')
+    expect(page).toContain('filterPlanItemsByZone')
+    expect(page).toContain('ولا يوجد تفعيل جماعي من هذه الصفحة')
+    expect(page).toContain('سيُفعّل «{selectedPlan.name}» فقط')
+    expect(page).toContain("mode === 'activation' && (")
+  })
+
   it('exports complete template and plan-scoped result reports and supports printable views', () => {
     for (const exportName of [
       'exportMapPlanTemplateExcel',
