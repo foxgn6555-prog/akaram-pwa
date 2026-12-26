@@ -33,6 +33,12 @@ describe('وارد الموافقات في البوابات', () => {
       expect(r?.element, portal.id).toBeTruthy()
       const rel = portal.id === 'admin-ops' || portal.id === 'field-ops' ? 'requests' : 'approvals'
       const units = PORTAL_UNITS[portal.id]
+      if (portal.id === 'baghdad-amanah') {
+        // بوابة خرائط مستقلة بلا صندوق موافقات أو إجراءات اعتماد؛ مسار approvals داخلها 404.
+        expect(units.some((u) => u.path.endsWith('/approvals') || u.children?.some((c) => c.path.endsWith('/approvals'))), portal.id).toBe(false)
+        expect(portal.allowedRoles).toEqual(['baghdad_amanah'])
+        continue
+      }
       expect(units.some((u) => u.path === `/${portal.id}/${rel}` || u.children?.some((c) => c.path === `/${portal.id}/${rel}`)), portal.id).toBe(true)
       expect(portal.allowedRoles.length).toBeGreaterThan(0)
     }

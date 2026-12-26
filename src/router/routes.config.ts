@@ -25,6 +25,7 @@ import { customRoutes as complaintsRoutes } from '@portals/complaints/routes'
 import { customRoutes as mediaRoutes } from '@portals/media/routes'
 import { customRoutes as centralGarageRoutes } from '@portals/central-garage/routes'
 import { customRoutes as followUpRoutes } from '@portals/follow-up/routes'
+import { customRoutes as baghdadAmanahRoutes } from '@portals/baghdad-amanah/routes'
 
 // ── Public ──
 const LoginPage = lazy(() => import('@portals/public/pages/Login/LoginPage'))
@@ -52,6 +53,7 @@ const ComplaintsPortal = lazy(() => import('@portals/complaints/ComplaintsPortal
 const MediaPortal = lazy(() => import('@portals/media/MediaPortal'))
 const CentralGaragePortal = lazy(() => import('@portals/central-garage/CentralGaragePortal'))
 const FollowUpPortal = lazy(() => import('@portals/follow-up/FollowUpPortal'))
+const BaghdadAmanahPortal = lazy(() => import('@portals/baghdad-amanah/BaghdadAmanahPortal'))
 
 export interface PortalRouteConfig {
   portal: string
@@ -154,6 +156,11 @@ export const PORTAL_ROUTES: readonly PortalRouteConfig[] = [
     portal: PORTALS.FOLLOW_UP, path: '/follow-up', shell: FollowUpPortal,
     allowedRoles: ['follow_up'],
     children: buildPortalRoutes(PORTALS.FOLLOW_UP, followUpRoutes),
+  },
+  {
+    portal: PORTALS.BAGHDAD_AMANAH, path: '/baghdad-amanah', shell: BaghdadAmanahPortal,
+    allowedRoles: ['baghdad_amanah'],
+    children: buildPortalRoutes(PORTALS.BAGHDAD_AMANAH, baghdadAmanahRoutes),
   },
 ] as const
 

@@ -30,15 +30,17 @@ const collect = (routes: RouteObject[], out: RouteObject[] = []): RouteObject[] 
   return out
 }
 const flat = (units: readonly SidebarUnit[]): SidebarUnit[] => units.flatMap((u) => [u, ...(u.children ?? [])])
-const NOT_COVERED: PortalId[] = [PORTALS.PUBLIC, PORTALS.EMPLOYEE]
+const NOT_COVERED: PortalId[] = [PORTALS.PUBLIC, PORTALS.EMPLOYEE, PORTALS.BAGHDAD_AMANAH]
 
 describe('الوحدة العامة /<portal>/manual-attendance', () => {
-  it('17 بوابة بلا تكرار، تستثني العامة وبوابة المتعهد (يُدفع بالأعداد لا بالكشف)', () => {
+  it('17 بوابة بلا تكرار، تستثني العامة والمتعهد وبوابة الخرائط الخارجية (يُدفع بالأعداد لا بالكشف)', () => {
     expect(MANUAL_ATTENDANCE_PORTALS).toHaveLength(17)
     expect(new Set(MANUAL_ATTENDANCE_PORTALS).size).toBe(17)
     for (const p of NOT_COVERED) expect(MANUAL_ATTENDANCE_PORTALS).not.toContain(p)
-    // كل بوابة ذات دور فعلي (غير العامة) ما عدا بوابة المتعهد مشمولة — بوابة جديدة تُنسى هنا ستُكتشف
-    const expected = (Object.keys(PORTAL_ROLE) as Array<keyof typeof PORTAL_ROLE>).filter((p) => p !== PORTALS.EMPLOYEE)
+    // كل بوابة موظفين مشمولة؛ أمانة بغداد بوابة خرائط خارجية بلا وحدة حضور يدوية.
+    const expected = (Object.keys(PORTAL_ROLE) as Array<keyof typeof PORTAL_ROLE>).filter((p) =>
+      p !== PORTALS.EMPLOYEE && p !== PORTALS.BAGHDAD_AMANAH,
+    )
     expect([...MANUAL_ATTENDANCE_PORTALS].sort()).toEqual([...expected].sort())
   })
 
@@ -83,7 +85,7 @@ describe('الوحدة العامة /<portal>/manual-attendance', () => {
     }
   })
 
-  it('لا مسار للكشف في العامة وبوابة المتعهد', () => {
+  it('لا مسار للكشف في العامة أو بوابة المتعهد أو أمانة بغداد', () => {
     for (const p of NOT_COVERED) {
       const found = collect(buildPortalRoutes(p, [])).filter((r) => r.path === MANUAL_ATTENDANCE_SEGMENT)
       expect(found, p).toHaveLength(0)

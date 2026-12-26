@@ -9,6 +9,7 @@ import { buildPortalRoutes } from '@router/unit-routes'
 import { PORTAL_UNITS } from '@config/portals.config'
 import { PORTALS } from '@lib/constants/portals.constants'
 import { customRoutes as itCustomRoutes } from '@portals/it/routes'
+import { customRoutes as baghdadAmanahRoutes } from '@portals/baghdad-amanah/routes'
 
 function flattenPaths(routes: RouteObject[]): { paths: Set<string>; hasIndex: boolean } {
   const paths = new Set<string>()
@@ -38,12 +39,22 @@ const ALL_PORTALS = [
   PORTALS.EXECUTIVE,
   PORTALS.DEPUTY,
   PORTALS.OPS_ROOM,
+  PORTALS.OPS_ROOM_MANAGER,
   PORTALS.COMPLAINTS,
+  PORTALS.MEDIA,
+  PORTALS.CENTRAL_GARAGE,
+  PORTALS.FOLLOW_UP,
+  PORTALS.BAGHDAD_AMANAH,
 ] as const
 
 describe('⚓ الانحدار: كل روابط الشريط الجانبي لها صفحات', () => {
   for (const portal of ALL_PORTALS) {
-    const custom = portal === PORTALS.IT ? itCustomRoutes : []
+    const custom =
+      portal === PORTALS.IT
+        ? itCustomRoutes
+        : portal === PORTALS.BAGHDAD_AMANAH
+          ? baghdadAmanahRoutes
+          : []
 
     it(`بوابة ${portal}: كل مسارات PORTAL_UNITS مغطاة`, () => {
       const routes = buildPortalRoutes(portal, custom)
@@ -58,7 +69,9 @@ describe('⚓ الانحدار: كل روابط الشريط الجانبي له
 
       for (const rel of sidebarPaths) {
         // 00280: التغطية إما بمسار حرفي أو بمسار مخصص بمعامل يطابقه (devops/git ← devops/:slug)
-        const byParam = [...paths].some((p) => p.includes(':') && matchPath({ path: p, end: true }, '/' + rel) !== null)
+        const byParam = [...paths].some(
+          (p) => p.includes(':') && matchPath({ path: p, end: true }, '/' + rel) !== null,
+        )
         const covered = rel === '' ? hasIndex || paths.has('') : paths.has(rel) || byParam
         expect(covered, `الشريط يعلن /${portal}/${rel} بلا صفحة`).toBe(true)
       }
@@ -78,7 +91,12 @@ describe('⚓ الانحدار: كل روابط الشريط الجانبي له
 
   it('كل البوابات: لا وحدة بلا تغطية حتى مع تعدد الصفحات الفرعية', () => {
     for (const portal of ALL_PORTALS) {
-      const custom = portal === PORTALS.IT ? itCustomRoutes : []
+      const custom =
+        portal === PORTALS.IT
+          ? itCustomRoutes
+          : portal === PORTALS.BAGHDAD_AMANAH
+            ? baghdadAmanahRoutes
+            : []
       const units = (PORTAL_UNITS[portal] ?? []).flatMap((u) => [u, ...(u.children ?? [])])
       const routes = buildPortalRoutes(portal, custom)
       const { paths, hasIndex } = flattenPaths(routes)

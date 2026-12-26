@@ -19,6 +19,7 @@ export const PORTALS = {
   MEDIA: 'media',
   CENTRAL_GARAGE: 'central-garage',
   FOLLOW_UP: 'follow-up',
+  BAGHDAD_AMANAH: 'baghdad-amanah',
 } as const
 
 export type PortalId = (typeof PORTALS)[keyof typeof PORTALS]
@@ -54,6 +55,7 @@ export const PORTAL_DEFINITIONS: readonly PortalDefinition[] = [
   { id: PORTALS.CENTRAL_GARAGE, path: '/central-garage', allowedRoles: ['central_garage_officer'], colorVar: '--portal-central-garage' },
   // 00259: بوابة المتابعة (متابعة العمال/الحاويات في نطاق مناطق أو قاطع كامل)
   { id: PORTALS.FOLLOW_UP, path: '/follow-up', allowedRoles: ['follow_up'], colorVar: '--portal-follow-up' },
+  { id: PORTALS.BAGHDAD_AMANAH, path: '/baghdad-amanah', allowedRoles: ['baghdad_amanah'], colorVar: '--portal-baghdad-amanah' },
 ] as const
 
 /**

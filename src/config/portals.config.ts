@@ -147,6 +147,12 @@ export const portalThemes: Record<PortalId, PortalTheme> = {
     colorVar: '--portal-follow-up',
     themeClass: 'portal-follow-up',
   },
+  [PORTALS.BAGHDAD_AMANAH]: {
+    label: 'أمانة بغداد',
+    icon: 'map-pin',
+    colorVar: '--portal-baghdad-amanah',
+    themeClass: 'portal-baghdad-amanah',
+  },
 }
 
 /** وحدات كل بوابة (قبل إضافة وحدة الحضور اليدوي العامة) */
@@ -821,10 +827,38 @@ const BASE_PORTAL_UNITS: Record<PortalId, readonly SidebarUnit[]> = {
     { path: '/follow-up/workers', labelKey: 'nav.follow_up_workers', icon: 'users' },
     { path: '/follow-up/approvals', labelKey: 'nav.approval_tasks', icon: 'check-square' },
   ],
+
+  // بوابة أمانة بغداد — تخطيط جغرافي مستقل، عرض فقط للمحرر، بلا واجهة تعديل
+  [PORTALS.BAGHDAD_AMANAH]: [
+    { path: '/baghdad-amanah', labelKey: 'nav.dashboard', icon: 'home', exact: true },
+    {
+      path: '/baghdad-amanah/map-planning',
+      labelKey: 'nav.map_editor',
+      icon: 'map-pin',
+      exact: true,
+      children: [
+        {
+          path: '/baghdad-amanah/map-planning/visits',
+          labelKey: 'nav.amanah_map_visits',
+          icon: 'activity',
+        },
+        {
+          path: '/baghdad-amanah/map-planning/coverage',
+          labelKey: 'nav.amanah_map_coverage',
+          icon: 'globe',
+        },
+        {
+          path: '/baghdad-amanah/map-planning/approved-alley-report',
+          labelKey: 'nav.amanah_map_approved_report',
+          icon: 'file-text',
+        },
+      ],
+    },
+  ],
 }
 
 /**
- * الحضور اليدوي البديل عند تعطل جهاز البصمة: صفحة واحدة عامة تُبنى مرة وتُضاف لكل بوابة تملك موظفين (كل البوابات عدا العامة وبوابة المتعهد).
+ * الحضور اليدوي البديل عند تعطل جهاز البصمة: صفحة عامة تُضاف لبوابات الموظفين، باستثناء العامة والمتعهد وبوابة الخرائط الخارجية.
  * تظهر في الشريط الجانبي فقط ما دام للبوابة تفعيل ساريٍ أو كشف ناقص (features/attendance-manual) — الوحدة نفسها ثابتة في كتالوج الصلاحيات.
  */
 export const MANUAL_ATTENDANCE_SEGMENT = 'manual-attendance'
