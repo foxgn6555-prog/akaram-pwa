@@ -1,4 +1,4 @@
-/** الأدوار النظامية — mirror لقيد CHECK في 00003 + توسعة 00035 (7 بوابات جديدة) */
+/** الأدوار النظامية — mirror لقيد CHECK في قاعدة البيانات */
 export const ROLES = {
   EMPLOYEE: 'employee',
   HR_OFFICER: 'hr_officer',
@@ -18,11 +18,12 @@ export const ROLES = {
   MEDIA_OFFICER: 'media_officer',
   CENTRAL_GARAGE_OFFICER: 'central_garage_officer',
   FOLLOW_UP: 'follow_up',
+  BAGHDAD_AMANAH: 'baghdad_amanah',
 } as const
 
 export type Role = (typeof ROLES)[keyof typeof ROLES]
 
-/** أولوية الدور الأساسي في JWT — mirror لـ app.custom_access_token_hook (محدّث في 00371) */
+/** أولوية الدور الأساسي في JWT — mirror لـ app.custom_access_token_hook */
 export const ROLE_PRIORITY: readonly Role[] = [
   ROLES.IT_ADMIN,
   ROLES.SUPER_ADMIN,
@@ -30,6 +31,7 @@ export const ROLE_PRIORITY: readonly Role[] = [
   ROLES.DEPUTY_DIRECTOR,
   ROLES.OPS_ROOM,
   ROLES.OPS_ROOM_MANAGER,
+  ROLES.BAGHDAD_AMANAH,
   ROLES.FINANCE_OFFICER,
   ROLES.HR_OFFICER,
   ROLES.ADMIN_OPS,
@@ -64,4 +66,5 @@ export const ROLE_LABELS: Readonly<Record<Role, string>> = {
   media_officer: 'مسؤول الإعلام',
   central_garage_officer: 'مسؤول الكراج المركزي',
   follow_up: 'المتابعة',
+  baghdad_amanah: 'أمانة بغداد',
 } as const

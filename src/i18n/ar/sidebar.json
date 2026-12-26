@@ -205,7 +205,10 @@
     "map_vehicle_visits": "زيارات الآليات",
     "complaints_guidance": "دليل موظف الشكاوى",
     "media_designs": "التصاميم",
-    "map_grouped_report": "الأزقة المزارة (المعتمد)"
+    "map_grouped_report": "الأزقة المزارة (المعتمد)",
+    "amanah_map_visits": "زيارات الشوارع والأزقة",
+    "amanah_map_coverage": "تغطية الشوارع والأزقة",
+    "amanah_map_approved_report": "الأزقة المزارة المعتمدة"
   },
   "sections": {
     "main": "القائمة الرئيسية",

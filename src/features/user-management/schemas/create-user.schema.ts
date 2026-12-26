@@ -35,6 +35,7 @@ export const createSuperAdminSchema = z
         'media_officer',
         'central_garage_officer',
         'follow_up',
+        'baghdad_amanah',
       ],
       { message: 'اختر دوراً للمستخدم' },
     ),

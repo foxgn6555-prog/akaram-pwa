@@ -74,13 +74,14 @@ describe('الإعداد في portals.config', () => {
     expect(MANUAL_ATTENDANCE_PORTALS).toHaveLength(17)
     expect(MANUAL_ATTENDANCE_PORTALS).not.toContain(PORTALS.PUBLIC)
     expect(MANUAL_ATTENDANCE_PORTALS).not.toContain(PORTALS.EMPLOYEE)   // بوابة المتعهد: يُدفع بالأعداد لا بالكشف
+    expect(MANUAL_ATTENDANCE_PORTALS).not.toContain(PORTALS.BAGHDAD_AMANAH) // بوابة خرائط خارجية بلا حضور يدوي
     for (const p of MANUAL_ATTENDANCE_PORTALS) {
       const list = PORTAL_UNITS[p]
       const manual = list.filter((u) => isManualAttendancePath(u.path))
       expect(manual.map((u) => u.path), p).toEqual([`/${p}/${MANUAL_ATTENDANCE_SEGMENT}`])
       expect(list[list.length - 1]!.path, p).toBe(`/${p}/${MANUAL_ATTENDANCE_SEGMENT}`)
     }
-    for (const p of [PORTALS.PUBLIC, PORTALS.EMPLOYEE]) expect(PORTAL_UNITS[p].some((u) => isManualAttendancePath(u.path)), p).toBe(false)
+    for (const p of [PORTALS.PUBLIC, PORTALS.EMPLOYEE, PORTALS.BAGHDAD_AMANAH]) expect(PORTAL_UNITS[p].some((u) => isManualAttendancePath(u.path)), p).toBe(false)
   })
 
   it('بوابة التطوير: صفحة التفعيل ضمن التكاملات (وليست وحدة عامة)', () => {

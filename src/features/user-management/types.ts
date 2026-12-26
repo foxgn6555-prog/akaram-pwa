@@ -21,4 +21,5 @@ export const ASSIGNABLE_ROLES: readonly Role[] = [
   'media_officer',
   'central_garage_officer',
   'follow_up',
+  'baghdad_amanah',
 ] as const

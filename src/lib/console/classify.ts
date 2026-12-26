@@ -324,6 +324,7 @@ const PORTAL_AR: Record<PortalId, string> = {
   media: 'بوابة الإعلام',
   'central-garage': 'الكراج المركزي',
   'follow-up': 'بوابة المتابعة',
+  'baghdad-amanah': 'أمانة بغداد',
 }
 
 export function portalFromPath(pathOrUrl: string | null | undefined): PortalId | 'unknown' {

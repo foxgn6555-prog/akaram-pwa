@@ -57,6 +57,7 @@ export const PORTAL_ROLE: Readonly<Record<Exclude<PortalId, 'public'>, Role>> = 
   [PORTALS.MEDIA]: 'media_officer',
   [PORTALS.CENTRAL_GARAGE]: 'central_garage_officer',
   [PORTALS.FOLLOW_UP]: 'follow_up',
+  [PORTALS.BAGHDAD_AMANAH]: 'baghdad_amanah',
 }
 
 /**
@@ -256,6 +257,11 @@ export const UNIT_ACTIONS: Readonly<Record<string, readonly PermissionAction[]>>
   // المتابعة
   'follow-up.containers': ['edit'],
   'follow-up.workers': ['edit'],
+  // أمانة بغداد: العرض والتصدير فقط؛ لا تُعرّف أي دالة كتابة لهذا الدور
+  'baghdad-amanah.map-planning': ['export'],
+  'baghdad-amanah.map-planning.visits': ['export'],
+  'baghdad-amanah.map-planning.coverage': ['export'],
+  'baghdad-amanah.map-planning.approved-alley-report': ['export'],
 }
 
 export interface PermissionUnit {
