@@ -345,6 +345,13 @@ export const APPROVED_ALLEY_EXPORT_COLUMNS: readonly AmanahExportColumn<BaghdadA
       value: (row) => row.driver_name,
     },
     {
+      header: 'نوع الآلية',
+      key: 'vehicle_category_label',
+      width: 18,
+      align: 'center',
+      value: (row) => row.vehicle_category_label ?? 'غير محدد',
+    },
+    {
       header: 'رقم المحلة',
       key: 'mahalla_number',
       width: 13,
@@ -423,10 +430,11 @@ export const APPROVED_ALLEY_EXPORT_PRESETS: readonly AmanahExportPreset[] = [
   {
     id: 'formal',
     label: 'تقرير رسمي مختصر',
-    hint: 'التاريخ والآلية والسائق والمحلة وأرقام الأزقة والمجاميع',
+    hint: 'التاريخ والآلية ونوعها والسائق والمحلة وأرقام الأزقة والمجاميع',
     keys: [
       'placeday',
       'db_number',
+      'vehicle_category_label',
       'driver_name',
       'mahalla_number',
       'mahalla_name',

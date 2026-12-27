@@ -171,11 +171,12 @@ export default function BaghdadAmanahApprovedAlleyReportPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1000px] text-right text-xs">
+            <table className="w-full min-w-[1120px] text-right text-xs">
               <thead className="bg-slate-50 text-[11px] font-black text-slate-600">
                 <tr>
                   <th className="p-3">اليوم</th>
                   <th className="p-3">الآلية / السائق</th>
+                  <th className="p-3">نوع الآلية</th>
                   <th className="p-3">المحلة</th>
                   <th className="p-3">أرقام الأزقة</th>
                   <th className="p-3">عدد الأزقة</th>
@@ -198,6 +199,7 @@ export default function BaghdadAmanahApprovedAlleyReportPage() {
                         {row.driver_name ?? 'السائق غير محدد'}
                       </p>
                     </td>
+                    <td className="p-3 font-bold">{row.vehicle_category_label ?? 'غير محدد'}</td>
                     <td className="p-3">
                       <p className="font-black">{row.mahalla_number ?? row.mahalla_code ?? '—'}</p>
                       <p className="mt-0.5 text-[10px] text-slate-500">
