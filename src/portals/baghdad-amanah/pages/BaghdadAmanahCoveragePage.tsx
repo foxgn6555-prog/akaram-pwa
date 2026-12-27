@@ -1,16 +1,16 @@
 import { useMemo, useState } from 'react'
-import { Download } from 'lucide-react'
 import { ExecPageHeader } from '@components/executive/ExecPageHeader'
-import { PERMISSION_DENIED_TITLE, useCanI } from '@features/permissions/my-permissions'
+import { useCanI } from '@features/permissions/my-permissions'
 import {
   useBaghdadAmanahCoverage,
   useBaghdadAmanahCoverageRollup,
   useBaghdadAmanahZones,
 } from '@features/baghdad-amanah-map/hooks'
 import type { BaghdadAmanahCoverageRow, BaghdadAmanahPlaceKind } from '@sdk/baghdad-amanah-map.sdk'
-import { downloadCsv } from '../lib/download-csv'
+import { COVERAGE_EXPORT_COLUMNS, COVERAGE_EXPORT_PRESETS } from '../lib/export-columns'
 import { inclusiveDayCount, todayBaghdad } from '../lib/date-range'
 import { formatDuration, PLACE_KIND_LABEL } from '../lib/presentation'
+import { AmanahExportMenu } from '../components/AmanahExportMenu'
 
 type KindFilter = 'all' | BaghdadAmanahPlaceKind
 type StateFilter = 'all' | 'visited' | 'not-visited'
@@ -47,40 +47,20 @@ export default function BaghdadAmanahCoveragePage() {
     })
   }, [places, search, state])
 
-  const exportCoverage = () => {
-    if (!canExport || filtered.length === 0) return
-    downloadCsv(
-      `baghdad-amanah-coverage-${activeZone?.code ?? 'zone'}-${from}-${to}.csv`,
-      [
-        {
-          header: 'نوع المكان',
-          value: (row: BaghdadAmanahCoverageRow) => PLACE_KIND_LABEL[row.place_kind],
-        },
-        { header: 'الكود', value: (row: BaghdadAmanahCoverageRow) => row.place_code },
-        { header: 'الاسم', value: (row: BaghdadAmanahCoverageRow) => row.place_name },
-        { header: 'المحلة', value: (row: BaghdadAmanahCoverageRow) => row.mahalla_code },
-        {
-          header: 'الحالة',
-          value: (row: BaghdadAmanahCoverageRow) =>
-            !row.visited ? 'لم تُزر' : row.confirmed ? 'مؤكدة' : 'غير مؤكدة',
-        },
-        { header: 'الزيارات', value: (row: BaghdadAmanahCoverageRow) => row.visits_count },
-        { header: 'الأيام المزارة', value: (row: BaghdadAmanahCoverageRow) => row.days_visited },
-        { header: 'الآليات', value: (row: BaghdadAmanahCoverageRow) => row.vehicles_count },
-        {
-          header: 'المكوث',
-          value: (row: BaghdadAmanahCoverageRow) => formatDuration(row.total_dwell_seconds),
-        },
-        { header: 'الطول (م)', value: (row: BaghdadAmanahCoverageRow) => row.length_m },
-        { header: 'العرض (م)', value: (row: BaghdadAmanahCoverageRow) => row.width_m },
-      ],
-      filtered,
-    )
-  }
-
   const rangeDays = inclusiveDayCount(from, to)
   const invalidRange = rangeDays === null
   const periodTooLong = rangeDays !== null && rangeDays > 93
+  const totalRow = useMemo(
+    () => ({
+      place_code: `الإجمالي · ${filtered.length}`,
+      coverage_state: `${filtered.filter((row) => row.confirmed).length} مؤكدة · ${filtered.filter((row) => row.visited && !row.confirmed).length} غير مؤكدة`,
+      uncertain_visits: filtered.reduce((sum, row) => sum + row.uncertain_visits, 0),
+      visits_count: filtered.reduce((sum, row) => sum + row.visits_count, 0),
+      total_dwell_seconds: filtered.reduce((sum, row) => sum + row.total_dwell_seconds, 0),
+      length_m: filtered.reduce((sum, row) => sum + row.length_m, 0),
+    }),
+    [filtered],
+  )
 
   return (
     <div className="mx-auto max-w-7xl space-y-4" dir="rtl" data-testid="baghdad-amanah-coverage">
@@ -89,16 +69,19 @@ export default function BaghdadAmanahCoveragePage() {
         title="التغطية"
         subtitle={`${activeZone?.name ?? 'اختر الزون'} · ${from} ← ${to}`}
         actions={
-          <button
-            type="button"
-            onClick={exportCoverage}
-            disabled={!canExport || periodTooLong || invalidRange || filtered.length === 0}
-            title={!canExport ? PERMISSION_DENIED_TITLE : undefined}
-            className="inline-flex h-9 items-center gap-2 rounded-xl bg-white px-3 text-xs font-black text-cyan-900 shadow disabled:cursor-not-allowed disabled:opacity-50"
-            data-testid="amanah-coverage-export"
-          >
-            <Download size={15} /> تصدير CSV
-          </button>
+          <AmanahExportMenu
+            testId="amanah-coverage-export"
+            canExport={canExport}
+            disabled={zonesLoading || placesQuery.isLoading || periodTooLong || invalidRange}
+            columns={COVERAGE_EXPORT_COLUMNS}
+            rows={filtered}
+            title={`تقرير تغطية أمانة بغداد — ${activeZone?.name ?? 'الزون'}`}
+            sheetName="التغطية"
+            fileBase={`baghdad-amanah-coverage-${activeZone?.code ?? 'zone'}-${from}-${to}`}
+            meta={`${activeZone?.name ?? '—'} · ${from} ← ${to} · ${kind === 'all' ? 'كل الأماكن' : PLACE_KIND_LABEL[kind]} · ${state === 'all' ? 'كل الحالات' : state === 'visited' ? 'المزارة' : 'غير المزارة'}`}
+            totalRow={totalRow}
+            presets={COVERAGE_EXPORT_PRESETS}
+          />
         }
       />
 

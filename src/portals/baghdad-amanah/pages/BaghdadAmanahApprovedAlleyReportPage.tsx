@@ -1,15 +1,15 @@
-import { useDeferredValue, useState } from 'react'
-import { Download, FileCheck2 } from 'lucide-react'
+import { useDeferredValue, useMemo, useState } from 'react'
+import { FileCheck2 } from 'lucide-react'
 import { ExecPageHeader } from '@components/executive/ExecPageHeader'
-import { PERMISSION_DENIED_TITLE, useCanI } from '@features/permissions/my-permissions'
+import { useCanI } from '@features/permissions/my-permissions'
 import {
   useBaghdadAmanahApprovedAlleyReport,
   useBaghdadAmanahZones,
 } from '@features/baghdad-amanah-map/hooks'
-import type { BaghdadAmanahApprovedAlleyRow } from '@sdk/baghdad-amanah-map.sdk'
-import { downloadCsv } from '../lib/download-csv'
+import { APPROVED_ALLEY_EXPORT_COLUMNS, APPROVED_ALLEY_EXPORT_PRESETS } from '../lib/export-columns'
 import { inclusiveDayCount, todayBaghdad, yesterdayBaghdad } from '../lib/date-range'
 import { formatDuration } from '../lib/presentation'
+import { AmanahExportMenu } from '../components/AmanahExportMenu'
 
 export default function BaghdadAmanahApprovedAlleyReportPage() {
   const { data: zones = [], isLoading: zonesLoading } = useBaghdadAmanahZones()
@@ -31,39 +31,15 @@ export default function BaghdadAmanahApprovedAlleyReportPage() {
   const rangeTooLong = rangeDays !== null && rangeDays > 32
   const visitCount = rows.reduce((sum, row) => sum + row.visits_count, 0)
   const alleyCount = rows.reduce((sum, row) => sum + row.alleys_count, 0)
-
-  const exportReport = () => {
-    if (!canExport || rows.length === 0) return
-    downloadCsv(
-      `baghdad-amanah-approved-alleys-${activeZone?.code ?? 'zone'}-${from}-${to}.csv`,
-      [
-        { header: 'اليوم', value: (row: BaghdadAmanahApprovedAlleyRow) => row.placeday },
-        { header: 'الزون', value: (row: BaghdadAmanahApprovedAlleyRow) => row.zone_code },
-        { header: 'رقم الآلية', value: (row: BaghdadAmanahApprovedAlleyRow) => row.db_number },
-        { header: 'اسم الآلية', value: (row: BaghdadAmanahApprovedAlleyRow) => row.vehicle_name },
-        { header: 'السائق', value: (row: BaghdadAmanahApprovedAlleyRow) => row.driver_name },
-        {
-          header: 'رقم المحلة',
-          value: (row: BaghdadAmanahApprovedAlleyRow) => row.mahalla_number ?? row.mahalla_code,
-        },
-        { header: 'المحلة', value: (row: BaghdadAmanahApprovedAlleyRow) => row.mahalla_name },
-        {
-          header: 'أرقام الأزقة',
-          value: (row: BaghdadAmanahApprovedAlleyRow) => row.alley_numbers,
-        },
-        { header: 'أسماء الأزقة', value: (row: BaghdadAmanahApprovedAlleyRow) => row.alley_names },
-        { header: 'عدد الأزقة', value: (row: BaghdadAmanahApprovedAlleyRow) => row.alleys_count },
-        {
-          header: 'عدد الزيارات المعتمدة',
-          value: (row: BaghdadAmanahApprovedAlleyRow) => row.visits_count,
-        },
-        {
-          header: 'المكوث',
-          value: (row: BaghdadAmanahApprovedAlleyRow) => formatDuration(row.total_dwell_seconds),
-        },
-      ],
-      rows,
-    )
+  const totalDwellSeconds = useMemo(
+    () => rows.reduce((sum, row) => sum + row.total_dwell_seconds, 0),
+    [rows],
+  )
+  const totalRow = {
+    placeday: `الإجمالي · ${rows.length}`,
+    alleys_count: alleyCount,
+    visits_count: visitCount,
+    total_dwell_seconds: totalDwellSeconds,
   }
 
   return (
@@ -75,18 +51,21 @@ export default function BaghdadAmanahApprovedAlleyReportPage() {
       <ExecPageHeader
         icon="file-text"
         title="الأزقة المزارة المعتمدة"
-        subtitle="تجميع حسب الآلية واليوم والمحلة؛ يعتمد الخادم الزيارات المؤكدة فقط ويستبعد الأماكن غير النشطة."
+        subtitle="تجميع حسب الآلية واليوم والمحلة؛ يعتمد الخادم الزيارات المؤكدة فقط ويستبعد الأماكن غير النشطة. تصدير CSV أو Excel احترافي أو PDF مع اختيار الأعمدة."
         actions={
-          <button
-            type="button"
-            onClick={exportReport}
-            disabled={!canExport || rangeTooLong || invalidRange || rows.length === 0}
-            title={!canExport ? PERMISSION_DENIED_TITLE : undefined}
-            className="inline-flex h-9 items-center gap-2 rounded-xl bg-white px-3 text-xs font-black text-cyan-900 shadow disabled:cursor-not-allowed disabled:opacity-50"
-            data-testid="amanah-approved-report-export"
-          >
-            <Download size={15} /> تصدير CSV
-          </button>
+          <AmanahExportMenu
+            testId="amanah-approved-report-export"
+            canExport={canExport}
+            disabled={zonesLoading || isLoading || rangeTooLong || invalidRange}
+            columns={APPROVED_ALLEY_EXPORT_COLUMNS}
+            rows={rows}
+            title={`الأزقة المزارة المعتمدة — ${activeZone?.name ?? 'الزون'}`}
+            sheetName="الأزقة المعتمدة"
+            fileBase={`baghdad-amanah-approved-alleys-${activeZone?.code ?? 'zone'}-${from}-${to}`}
+            meta={`${activeZone?.name ?? '—'} · ${from} ← ${to} · ${deferredMahalla ? `المحلة ${deferredMahalla}` : 'كل المحلات'} · ${rows.length} تجميع`}
+            totalRow={totalRow}
+            presets={APPROVED_ALLEY_EXPORT_PRESETS}
+          />
         }
       />
 

@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { MapContainer, Polyline, Tooltip, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
-import { Download, Layers3, Search } from 'lucide-react'
+import { Layers3, Search } from 'lucide-react'
 import { ExecPageHeader } from '@components/executive/ExecPageHeader'
 import MapTiles, { MapThemeToggle, useInjectMapThemeStyle } from '@features/map-theme/MapTiles'
 import { MAP_MAX_ZOOM } from '@features/map-theme/map-theme'
-import { PERMISSION_DENIED_TITLE, useCanI } from '@features/permissions/my-permissions'
+import { useCanI } from '@features/permissions/my-permissions'
 import { useMapTheme } from '@features/map-theme/useMapTheme'
 import { useBaghdadAmanahPlaces, useBaghdadAmanahZones } from '@features/baghdad-amanah-map/hooks'
-import { downloadCsv } from '../lib/download-csv'
+import { PLACE_EXPORT_COLUMNS, PLACE_EXPORT_PRESETS } from '../lib/export-columns'
 import { PLACE_KIND_LABEL } from '../lib/presentation'
+import { AmanahExportMenu } from '../components/AmanahExportMenu'
 import type { BaghdadAmanahPlace, BaghdadAmanahPlaceKind } from '@sdk/baghdad-amanah-map.sdk'
 
 const KIND_COLOR: Record<NonNullable<BaghdadAmanahPlace['street_kind']>, string> = {
@@ -64,30 +65,10 @@ export default function BaghdadAmanahMapEditorPage() {
   const boundsPoints = useMemo(() => shownPlaces.flatMap((place) => place.path), [shownPlaces])
   const selected = shownPlaces.find((place) => place.place_id === selectedId) ?? null
   const center = boundsPoints[0] ?? DEFAULT_CENTER
-
-  const exportPlaces = () => {
-    if (!canExport || shownPlaces.length === 0) return
-    downloadCsv(
-      `baghdad-amanah-map-${activeZone?.code ?? 'zone'}.csv`,
-      [
-        { header: 'النوع', value: (row: BaghdadAmanahPlace) => PLACE_KIND_LABEL[row.place_kind] },
-        { header: 'الكود', value: (row: BaghdadAmanahPlace) => row.place_code },
-        { header: 'الاسم', value: (row: BaghdadAmanahPlace) => row.place_name },
-        {
-          header: 'المحلة',
-          value: (row: BaghdadAmanahPlace) => row.mahalla_name ?? row.mahalla_code,
-        },
-        { header: 'الطول (م)', value: (row: BaghdadAmanahPlace) => row.length_m },
-        { header: 'العرض (م)', value: (row: BaghdadAmanahPlace) => row.width_m },
-        { header: 'تصنيف الشارع', value: (row: BaghdadAmanahPlace) => row.street_kind },
-        {
-          header: 'المسار (خط العرض، خط الطول)',
-          value: (row: BaghdadAmanahPlace) => row.path.map((point) => point.join(' ')).join(' | '),
-        },
-      ],
-      shownPlaces,
-    )
-  }
+  const totalLengthMeters = useMemo(
+    () => shownPlaces.reduce((sum, place) => sum + place.length_m, 0),
+    [shownPlaces],
+  )
 
   return (
     <div
@@ -98,20 +79,27 @@ export default function BaghdadAmanahMapEditorPage() {
       <ExecPageHeader
         icon="map-pin"
         title="محرّر الخريطة"
-        subtitle="عرض وتصفية وتصدير بيانات الخريطة. أدوات تعديل الشوارع والأزقة غير متاحة في هذه البوابة."
+        subtitle="عرض وتصفية بيانات الخريطة وتصديرها CSV أو Excel احترافي أو PDF حسب الأعمدة المختارة. أدوات تعديل الشوارع والأزقة غير متاحة في هذه البوابة."
         actions={
           <>
             <MapThemeToggle theme={theme} onToggle={toggleTheme} testId="amanah-map-theme-toggle" />
-            <button
-              type="button"
-              onClick={exportPlaces}
-              disabled={!canExport || shownPlaces.length === 0}
-              className="inline-flex h-9 items-center gap-2 rounded-xl bg-white px-3 text-xs font-black text-cyan-900 shadow disabled:cursor-not-allowed disabled:opacity-50"
-              data-testid="amanah-map-export"
-              title={!canExport ? PERMISSION_DENIED_TITLE : undefined}
-            >
-              <Download size={15} /> تصدير المعروض CSV
-            </button>
+            <AmanahExportMenu
+              testId="amanah-map-export"
+              canExport={canExport}
+              disabled={zonesLoading || placesQuery.isLoading}
+              columns={PLACE_EXPORT_COLUMNS}
+              rows={shownPlaces}
+              title={`خريطة أمانة بغداد — ${activeZone?.name ?? 'كل الزونات'}`}
+              sheetName="الخريطة"
+              fileBase={`baghdad-amanah-map-${activeZone?.code ?? 'zone'}`}
+              meta={`${activeZone?.name ?? '—'} · ${kind === 'all' ? 'الشوارع والأزقة' : PLACE_KIND_LABEL[kind]} · ${shownPlaces.length} مكاناً`}
+              totalRow={{
+                place_kind: 'الإجمالي',
+                place_code: `الإجمالي · ${shownPlaces.length}`,
+                length_m: totalLengthMeters,
+              }}
+              presets={PLACE_EXPORT_PRESETS}
+            />
           </>
         }
       />

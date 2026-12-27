@@ -12,7 +12,9 @@ const read = (path: string): string => readFileSync(join(process.cwd(), path), '
 const migration = read('supabase/migrations/20261225000100_baghdad_amanah_map_portal.sql')
 const hooks = read('src/features/baghdad-amanah-map/hooks.ts')
 const editor = read('src/portals/baghdad-amanah/pages/BaghdadAmanahMapEditorPage.tsx')
+const visits = read('src/portals/baghdad-amanah/pages/BaghdadAmanahVisitsPage.tsx')
 const coverage = read('src/portals/baghdad-amanah/pages/BaghdadAmanahCoveragePage.tsx')
+const exportMenu = read('src/portals/baghdad-amanah/components/AmanahExportMenu.tsx')
 const approvedAlleyReport = read(
   'src/portals/baghdad-amanah/pages/BaghdadAmanahApprovedAlleyReportPage.tsx',
 )
@@ -75,8 +77,32 @@ describe('بوابة أمانة بغداد — تسجيل مستقل', () => {
       expect(coverage, `التغطية: ${forbidden}`).not.toContain(forbidden)
     }
     expect(editor).toContain('MapTiles theme={theme}')
-    expect(editor).toContain('تصدير المعروض CSV')
-    expect(coverage).toContain('تصدير CSV')
+    for (const page of [editor, visits, coverage, approvedAlleyReport]) {
+      expect(page).toContain('AmanahExportMenu')
+    }
+  })
+
+  it('تربط كل صفحة بيانات تصديرها بالصفوف المعروضة بعد تطبيق مرشحاتها', () => {
+    expect(editor).toContain('rows={shownPlaces}')
+    expect(visits).toContain('rows={visits}')
+    expect(coverage).toContain('rows={filtered}')
+    expect(approvedAlleyReport).toContain('rows={rows}')
+    for (const page of [editor, visits, coverage, approvedAlleyReport]) {
+      expect(page).toContain('canExport={canExport}')
+    }
+    expect(exportMenu).toContain('const enabled = canExport && !disabled && rows.length > 0')
+  })
+
+  it('توفّر صيغ CSV وExcel الاحترافي وPDF مع اختيار الأعمدة من مصدر موحّد', () => {
+    expect(exportMenu).toContain('CSV — ملف بيانات')
+    expect(exportMenu).toContain('Excel احترافي (.xlsx)')
+    expect(exportMenu).toContain('PDF للطباعة والمشاركة')
+    expect(exportMenu).toContain('buildExcelReport')
+    expect(exportMenu).toContain('exportTablePdf')
+    expect(exportMenu).toContain('downloadCsv')
+    expect(exportMenu).toContain('type="checkbox"')
+    expect(exportMenu).toContain('resolveAmanahExportColumns')
+    expect(exportMenu).toContain('rowsPerPage: 20')
   })
 })
 
@@ -107,8 +133,15 @@ describe('أمان قراءات الخريطة في قاعدة البيانات'
   it('يفرض حدود الفترة الشاملة في الاستعلامات والـRPCs', () => {
     expect(hooks).toContain('isInclusiveRangeWithin(from, to, 93)')
     expect(hooks).toContain('isInclusiveRangeWithin(from, to, 32)')
-    expect(coverage).toContain('disabled={!canExport || periodTooLong || invalidRange')
-    expect(approvedAlleyReport).toContain('disabled={!canExport || rangeTooLong || invalidRange')
+    expect(coverage).toContain(
+      'disabled={zonesLoading || placesQuery.isLoading || periodTooLong || invalidRange}',
+    )
+    expect(coverage).toContain('canExport={canExport}')
+    expect(approvedAlleyReport).toContain(
+      'disabled={zonesLoading || isLoading || rangeTooLong || invalidRange}',
+    )
+    expect(approvedAlleyReport).toContain('canExport={canExport}')
+    expect(exportMenu).toContain('const enabled = canExport && !disabled && rows.length > 0')
     expect(migration.match(/p_to - p_from > 92/g)).toHaveLength(2)
     expect(migration).toContain('p_to - p_from > 31')
   })

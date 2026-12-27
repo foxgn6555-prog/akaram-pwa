@@ -1,14 +1,9 @@
 import { useMemo, useState } from 'react'
-import { Download } from 'lucide-react'
 import { ExecPageHeader } from '@components/executive/ExecPageHeader'
-import { PERMISSION_DENIED_TITLE, useCanI } from '@features/permissions/my-permissions'
+import { useCanI } from '@features/permissions/my-permissions'
 import { useBaghdadAmanahVisits, useBaghdadAmanahZones } from '@features/baghdad-amanah-map/hooks'
-import type {
-  BaghdadAmanahPlaceKind,
-  BaghdadAmanahVisit,
-  BaghdadAmanahVisitStatus,
-} from '@sdk/baghdad-amanah-map.sdk'
-import { downloadCsv } from '../lib/download-csv'
+import type { BaghdadAmanahPlaceKind, BaghdadAmanahVisitStatus } from '@sdk/baghdad-amanah-map.sdk'
+import { VISIT_EXPORT_COLUMNS, VISIT_EXPORT_PRESETS } from '../lib/export-columns'
 import { todayBaghdad } from '../lib/date-range'
 import {
   formatDuration,
@@ -16,6 +11,7 @@ import {
   PLACE_KIND_LABEL,
   VISIT_STATUS_LABEL,
 } from '../lib/presentation'
+import { AmanahExportMenu } from '../components/AmanahExportMenu'
 
 type KindFilter = 'all' | BaghdadAmanahPlaceKind
 type StatusFilter = 'all' | BaghdadAmanahVisitStatus
@@ -48,29 +44,10 @@ export default function BaghdadAmanahVisitsPage() {
     [visits],
   )
 
-  const exportVisits = () => {
-    if (!canExport || visits.length === 0) return
-    downloadCsv(
-      `baghdad-amanah-visits-${activeZone?.code ?? 'zone'}-${day}.csv`,
-      [
-        { header: 'اليوم', value: (row: BaghdadAmanahVisit) => row.placeday },
-        {
-          header: 'نوع المكان',
-          value: (row: BaghdadAmanahVisit) => PLACE_KIND_LABEL[row.place_kind],
-        },
-        { header: 'الكود', value: (row: BaghdadAmanahVisit) => row.place_code },
-        { header: 'الاسم', value: (row: BaghdadAmanahVisit) => row.place_name },
-        { header: 'الحالة', value: (row: BaghdadAmanahVisit) => VISIT_STATUS_LABEL[row.status] },
-        { header: 'رقم الآلية', value: (row: BaghdadAmanahVisit) => row.db_number },
-        { header: 'اسم الآلية', value: (row: BaghdadAmanahVisit) => row.vehicle_name },
-        { header: 'السائق', value: (row: BaghdadAmanahVisit) => row.driver_name },
-        { header: 'وقت الدخول', value: (row: BaghdadAmanahVisit) => formatTime(row.entered_at) },
-        { header: 'وقت الخروج', value: (row: BaghdadAmanahVisit) => formatTime(row.exited_at) },
-        { header: 'المكوث', value: (row: BaghdadAmanahVisit) => formatDuration(row.dwell_seconds) },
-      ],
-      visits,
-    )
-  }
+  const totalDwellSeconds = useMemo(
+    () => visits.reduce((sum, visit) => sum + (visit.dwell_seconds ?? 0), 0),
+    [visits],
+  )
 
   return (
     <div className="mx-auto max-w-7xl space-y-4" dir="rtl" data-testid="baghdad-amanah-visits">
@@ -79,16 +56,23 @@ export default function BaghdadAmanahVisitsPage() {
         title="الزيارات"
         subtitle={`${counts.confirmed} مؤكدة · ${counts.uncertain} غير مؤكدة · ${day}`}
         actions={
-          <button
-            type="button"
-            onClick={exportVisits}
-            disabled={!canExport || visits.length === 0}
-            title={!canExport ? PERMISSION_DENIED_TITLE : undefined}
-            className="inline-flex h-9 items-center gap-2 rounded-xl bg-white px-3 text-xs font-black text-cyan-900 shadow disabled:cursor-not-allowed disabled:opacity-50"
-            data-testid="amanah-visits-export"
-          >
-            <Download size={15} /> تصدير CSV
-          </button>
+          <AmanahExportMenu
+            testId="amanah-visits-export"
+            canExport={canExport}
+            disabled={zonesLoading || isLoading}
+            columns={VISIT_EXPORT_COLUMNS}
+            rows={visits}
+            title={`سجل زيارات أمانة بغداد — ${activeZone?.name ?? 'الزون'}`}
+            sheetName="الزيارات"
+            fileBase={`baghdad-amanah-visits-${activeZone?.code ?? 'zone'}-${day}`}
+            meta={`${activeZone?.name ?? '—'} · ${day} · ${kind === 'all' ? 'كل الأماكن' : PLACE_KIND_LABEL[kind]} · ${status === 'all' ? 'كل الحالات' : VISIT_STATUS_LABEL[status]}`}
+            totalRow={{
+              placeday: `الإجمالي · ${visits.length}`,
+              status: `${counts.confirmed} مؤكدة · ${counts.uncertain} غير مؤكدة`,
+              dwell_seconds: totalDwellSeconds,
+            }}
+            presets={VISIT_EXPORT_PRESETS}
+          />
         }
       />
 

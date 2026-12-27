@@ -10,7 +10,14 @@
  * يُتّخذ قبله يُختبر، وهذا ما يكسر التقارير فعلاً.
  */
 import { describe, expect, it } from 'vitest'
-import { cellText, columnWidths, ellipsize, pageSlices, textAnchor } from '@lib/export/table-pdf'
+import {
+  cellText,
+  chunkRows,
+  columnWidths,
+  ellipsize,
+  pageSlices,
+  textAnchor,
+} from '@lib/export/table-pdf'
 
 describe('cellText — العرض الموحّد للفراغ', () => {
   it('الفراغات الثلاثة كلها «—» لا فراغ صامت', () => {
@@ -103,6 +110,19 @@ describe('pageSlices — تقطيع الصفحات', () => {
   it('ارتفاع صفر لا ينفجر ويُنتج صفحة واحدة', () => {
     const slices = pageSlices(0, 1236)
     expect(slices).toHaveLength(1)
+  })
+})
+
+describe('chunkRows — تقطيع تقرير كبير إلى صفحات محدودة الارتفاع', () => {
+  it('يحافظ على كل الصفوف وترتيبها دون تكرار أو فقد', () => {
+    const rows = Array.from({ length: 53 }, (_, index) => index)
+    const chunks = chunkRows(rows, 20)
+    expect(chunks.map((chunk) => chunk.length)).toEqual([20, 20, 13])
+    expect(chunks.flat()).toEqual(rows)
+  })
+
+  it('يضمن حجماً أدنى موجباً عند إدخال حد غير صالح', () => {
+    expect(chunkRows([1, 2, 3], 0)).toEqual([[1], [2], [3]])
   })
 })
 
