@@ -22,7 +22,14 @@ import EmployeeDocumentsPage, { daysLeftLabel, expiringDocsSpec } from '@portals
 import { exportToExcel } from '@features/hr/lib/hrExcel'
 import { DOC_TYPE_LABELS } from '@features/hr/types'
 
-const iso = (offsetDays: number) => { const d = new Date(); d.setDate(d.getDate() + offsetDays); return d.toISOString().slice(0, 10) }
+const iso = (offsetDays: number) => {
+  const d = new Date()
+  d.setDate(d.getDate() + offsetDays)
+  const year = d.getFullYear()
+  const month = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
 const doc = (type: string, expires: string | null, id = type) => ({ id, employee_id: 'e1', doc_type: type, title: null, storage_path: `e1/${type}.jpg`, mime_type: 'image/jpeg', size_bytes: 1, created_at: '2026-01-01', issued_on: null, expires_on: expires })
 
 describe('00389-أ · لوحة المستمسكات', () => {
@@ -40,19 +47,23 @@ describe('00389-أ · لوحة المستمسكات', () => {
     expect(expiryBadge('2027-03-01', today)).toMatchObject({ tone: 'emerald' })
   })
   it('تعديل التواريخ: زر الحفظ يُفعَّل عند التغيير ويُمنع إن كان الانتهاء قبل الإصدار، ويستدعي الحفظ بالقيم', () => {
-    h.docs = [doc('driving_license', iso(5))]
+    const expiresSoon = iso(5)
+    const issuedAfterExpiry = iso(10)
+    const issuedBeforeExpiry = iso(-365)
+    const expiresLater = iso(365)
+    h.docs = [doc('driving_license', expiresSoon)]
     render(<DocumentsPanel employeeId="e1" />)
     expect(screen.getByTestId('doc-badge-driving_license').textContent).toContain('تنتهي خلال 5 يوم')
     const save = screen.getByTestId('doc-dates-save-driving_license') as HTMLButtonElement
     expect(save.disabled).toBe(true)
-    fireEvent.change(screen.getByTestId('doc-issued-driving_license'), { target: { value: '2027-01-01' } })
-    expect(save.disabled).toBe(true)   // الانتهاء (بعد 5 أيام) قبل الإصدار 2027
+    fireEvent.change(screen.getByTestId('doc-issued-driving_license'), { target: { value: issuedAfterExpiry } })
+    expect(save.disabled).toBe(true)   // الإصدار بعد تاريخ الانتهاء الحالي
     expect(screen.getByTestId('doc-dates-driving_license').textContent).toContain('الانتهاء قبل الإصدار')
-    fireEvent.change(screen.getByTestId('doc-issued-driving_license'), { target: { value: '2025-01-01' } })
-    fireEvent.change(screen.getByTestId('doc-expires-driving_license'), { target: { value: '2028-01-01' } })
+    fireEvent.change(screen.getByTestId('doc-issued-driving_license'), { target: { value: issuedBeforeExpiry } })
+    fireEvent.change(screen.getByTestId('doc-expires-driving_license'), { target: { value: expiresLater } })
     expect(save.disabled).toBe(false)
     fireEvent.click(save)
-    expect(h.setDates).toHaveBeenCalledWith(expect.objectContaining({ issuedOn: '2025-01-01', expiresOn: '2028-01-01', doc: expect.objectContaining({ id: 'driving_license' }) }))
+    expect(h.setDates).toHaveBeenCalledWith(expect.objectContaining({ issuedOn: issuedBeforeExpiry, expiresOn: expiresLater, doc: expect.objectContaining({ id: 'driving_license' }) }))
   })
   it('للقراءة فقط: لا حقول تعديل، تُعرض التواريخ نصًا', () => {
     h.docs = [{ ...doc('passport', '2027-05-01'), issued_on: '2019-05-01' }]
