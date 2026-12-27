@@ -15,6 +15,11 @@ const editor = read('src/portals/baghdad-amanah/pages/BaghdadAmanahMapEditorPage
 const visits = read('src/portals/baghdad-amanah/pages/BaghdadAmanahVisitsPage.tsx')
 const coverage = read('src/portals/baghdad-amanah/pages/BaghdadAmanahCoveragePage.tsx')
 const exportMenu = read('src/portals/baghdad-amanah/components/AmanahExportMenu.tsx')
+const exportColumns = read('src/portals/baghdad-amanah/lib/export-columns.ts')
+const approvedAlleySdk = read('src/services/baghdad-amanah-map.sdk.ts')
+const approvedAlleyCategoryMigration = read(
+  'supabase/migrations/20261227000100_baghdad_amanah_approved_vehicle_category.sql',
+)
 const approvedAlleyReport = read(
   'src/portals/baghdad-amanah/pages/BaghdadAmanahApprovedAlleyReportPage.tsx',
 )
@@ -91,6 +96,28 @@ describe('بوابة أمانة بغداد — تسجيل مستقل', () => {
       expect(page).toContain('canExport={canExport}')
     }
     expect(exportMenu).toContain('const enabled = canExport && !disabled && rows.length > 0')
+  })
+
+  it('يُرجع تصنيف الآلية من الفئات الحية ويعرضه في الجدول والتصدير', () => {
+    expect(approvedAlleyCategoryMigration).toContain(
+      'drop function if exists public.baghdad_amanah_approved_alley_report',
+    )
+    expect(approvedAlleyCategoryMigration).toContain(
+      'vehicle_category text, vehicle_category_label text',
+    )
+    expect(approvedAlleyCategoryMigration).toContain(
+      'left join public.vehicle_categories vc on vc.code = g.vehicle_category',
+    )
+    expect(approvedAlleyCategoryMigration).toContain('g.vehicle_category, vc.label')
+    expect(approvedAlleyCategoryMigration).toContain('perform app.baghdad_amanah_require_reader()')
+    expect(approvedAlleyCategoryMigration).toContain(
+      'grant execute on function public.baghdad_amanah_approved_alley_report',
+    )
+    expect(approvedAlleySdk).toContain('vehicle_category_label: string | null')
+    expect(approvedAlleyReport).toContain('<th className="p-3">نوع الآلية</th>')
+    expect(approvedAlleyReport).toContain("row.vehicle_category_label ?? 'غير محدد'")
+    expect(exportColumns).toContain("header: 'نوع الآلية'")
+    expect(exportColumns).toContain("key: 'vehicle_category_label'")
   })
 
   it('توفّر صيغ CSV وExcel الاحترافي وPDF مع اختيار الأعمدة من مصدر موحّد', () => {

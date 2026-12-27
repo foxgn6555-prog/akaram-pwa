@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  APPROVED_ALLEY_EXPORT_COLUMNS,
+  APPROVED_ALLEY_EXPORT_PRESETS,
+} from '@portals/baghdad-amanah/lib/export-columns'
+import type { BaghdadAmanahApprovedAlleyRow } from '@sdk/baghdad-amanah-map.sdk'
+import {
   buildAmanahExportRows,
   resolveAmanahExportColumns,
   safeAmanahFileBase,
@@ -46,6 +51,21 @@ describe('تصدير بوابة أمانة بغداد', () => {
     expect(
       selectAmanahTotalRow({ code: 'الإجمالي', visits: 3, hidden: 'not exported' }, resolved),
     ).toEqual({ visits: 3 })
+  })
+
+  it('يُظهر نوع الآلية الحالي في التقرير والتصدير الرسمي مع بديل عند غياب التصنيف', () => {
+    const categoryColumn = APPROVED_ALLEY_EXPORT_COLUMNS.find(
+      (column) => column.key === 'vehicle_category_label',
+    )
+    const row = {
+      vehicle_category: 'compactor_large',
+      vehicle_category_label: 'كابسة كبيرة',
+    } as BaghdadAmanahApprovedAlleyRow
+
+    expect(categoryColumn?.header).toBe('نوع الآلية')
+    expect(categoryColumn?.value(row)).toBe('كابسة كبيرة')
+    expect(categoryColumn?.value({ ...row, vehicle_category_label: null })).toBe('غير محدد')
+    expect(APPROVED_ALLEY_EXPORT_PRESETS[0]?.keys).toContain('vehicle_category_label')
   })
 
   it('ينظّف اسم الملف من محارف المسارات مع الإبقاء على الاسم العربي', () => {

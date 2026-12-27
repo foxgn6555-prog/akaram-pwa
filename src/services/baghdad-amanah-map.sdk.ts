@@ -89,6 +89,8 @@ export interface BaghdadAmanahApprovedAlleyRow {
   db_number: string | null
   vehicle_name: string | null
   driver_name: string | null
+  vehicle_category: string | null
+  vehicle_category_label: string | null
   mahalla_code: string | null
   mahalla_number: string | null
   mahalla_name: string | null
