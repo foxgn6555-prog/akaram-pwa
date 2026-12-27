@@ -10,6 +10,24 @@ export const VISIT_STATUS_LABEL: Record<BaghdadAmanahVisitStatus, string> = {
   uncertain: 'غير مؤكدة',
 }
 
+export const STREET_KIND_LABEL: Record<'primary' | 'secondary' | 'tertiary' | 'local', string> = {
+  primary: 'رئيسي',
+  secondary: 'ثانوي',
+  tertiary: 'فرعي',
+  local: 'محلي',
+}
+
+export function formatDateTime(value: string | null | undefined): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  return new Intl.DateTimeFormat('ar-IQ-u-nu-latn', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+    timeZone: 'Asia/Baghdad',
+  }).format(date)
+}
+
 export function formatDuration(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined) return '—'
   const value = Math.max(0, Math.round(seconds))

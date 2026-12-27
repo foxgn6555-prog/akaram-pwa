@@ -38,6 +38,8 @@ export interface PdfTableOptions {
   accent?: string
   /** تسمية الجهة أسفل العنوان (تُترك فارغة للتقارير الرسمية) */
   company?: string | null
+  /** عدد الصفوف لكل صفحة عند التقارير الكبيرة؛ يعيد رسم العنوان ورأس الجدول لكل صفحة. */
+  rowsPerPage?: number
 }
 
 /** الألوان — مطابقة لهوية الشاشة كي لا يبدو الملف من نظام آخر */
@@ -80,11 +82,7 @@ export function textAnchor(
  * قصر النص على عرض الخلية بإضافة «…».
  * نقيّة: بلا هذا القصر يخرج النص فوق العمود المجاور أو يُقصّ في المنتصف.
  */
-export function ellipsize(
-  text: string,
-  maxWidth: number,
-  measure: (t: string) => number,
-): string {
+export function ellipsize(text: string, maxWidth: number, measure: (t: string) => number): string {
   let out = text
   while (out.length > 1 && measure(out) > maxWidth) out = `${out.slice(0, -2)}…`
   return out
@@ -96,10 +94,7 @@ export function ellipsize(
  * نقيّة وقابلة للاختبار: نسبة خاطئة تُخرج جدولاً منكمشاً في نصف الصفحة
  * أو أعمدة تُقصّ خارجها. لا تعتمد على canvas، فتُختبر بلا متصفّح.
  */
-export function columnWidths(
-  columns: readonly { width?: number }[],
-  tableW = 1180,
-): number[] {
+export function columnWidths(columns: readonly { width?: number }[], tableW = 1180): number[] {
   const weights = columns.map((c) => c.width ?? 100)
   const totalWeight = weights.reduce((a, b) => a + b, 0)
   if (totalWeight === 0) return columns.map(() => tableW / Math.max(1, columns.length))
@@ -125,6 +120,16 @@ export function pageSlices(
     out.push({ y0, h: Math.min(sliceHpx, canvasHeight - y0) })
   }
   return out
+}
+
+/** Split long reports into bounded canvases so large result sets cannot exceed browser canvas limits. */
+export function chunkRows<Row>(rows: readonly Row[], rowsPerPage: number): Row[][] {
+  const size = Number.isFinite(rowsPerPage) ? Math.max(1, Math.floor(rowsPerPage)) : 1
+  const chunks: Row[][] = []
+  for (let offset = 0; offset < rows.length; offset += size) {
+    chunks.push(rows.slice(offset, offset + size))
+  }
+  return chunks
 }
 
 /**
@@ -202,11 +207,7 @@ function renderTableCanvas(opts: PdfTableOptions): HTMLCanvasElement {
    * «لم تُزر» أو «مؤكد» — نفس اصطلاح الشاشة. التلوين لا يُخترع هنا،
    * بل يُمرَّر عبر `key` معروف في الصف.
    */
-  const drawRow = (
-    row: Record<string, unknown>,
-    bg: string,
-    opts2: { colorKey?: string } = {},
-  ) => {
+  const drawRow = (row: Record<string, unknown>, bg: string, opts2: { colorKey?: string } = {}) => {
     let x = tableW + pad
     if (bg !== C.white) {
       c.fillStyle = bg
@@ -266,6 +267,121 @@ function renderTableCanvas(opts: PdfTableOptions): HTMLCanvasElement {
   return canvas
 }
 
+/** One bounded, self-contained page: Arabic shaping stays in canvas without allocating one giant report canvas. */
+function renderPagedTableCanvas(
+  opts: PdfTableOptions,
+  pageRows: readonly Record<string, unknown>[],
+  rowOffset: number,
+  pageIndex: number,
+  pageCount: number,
+): HTMLCanvasElement {
+  const scale = 2
+  const pad = 28
+  const rowH = 30
+  const headH = 34
+  const titleH = 118
+  const footerH = 46
+  const isLastPage = pageIndex === pageCount - 1
+  const totalRow = isLastPage ? opts.totalRow : undefined
+  const summaryH = totalRow ? rowH : 0
+  const tableW = 1180
+  const colW = columnWidths(opts.columns, tableW)
+  const canvas = document.createElement('canvas')
+  canvas.width = (tableW + pad * 2) * scale
+  canvas.height = (titleH + headH + pageRows.length * rowH + summaryH + footerH) * scale
+
+  const c = canvas.getContext('2d')
+  if (!c) throw new Error('PDF_CANVAS_FAILED')
+  c.scale(scale, scale)
+  c.fillStyle = C.white
+  c.fillRect(0, 0, canvas.width, canvas.height)
+  c.direction = 'rtl'
+  c.textBaseline = 'middle'
+
+  const accent = opts.accent ?? '#005F8D'
+  if (opts.company) {
+    c.fillStyle = accent
+    c.font = FONT(13, '900')
+    c.textAlign = 'right'
+    c.fillText(opts.company, tableW + pad - 4, 30)
+  }
+  c.fillStyle = accent
+  c.font = FONT(21, '900')
+  c.textAlign = 'right'
+  c.fillText(opts.title, tableW + pad - 4, opts.company ? 58 : 44)
+  if (opts.meta) {
+    c.fillStyle = C.muted
+    c.font = FONT(11.5)
+    c.fillText(opts.meta, tableW + pad - 4, opts.company ? 84 : 72)
+  }
+  c.fillStyle = accent
+  c.fillRect(pad, titleH - 14, tableW, 2)
+
+  let y = titleH
+  c.fillStyle = accent
+  c.fillRect(pad, y, tableW, headH)
+  c.fillStyle = C.white
+  c.font = FONT(11, '900')
+  c.textAlign = 'center'
+  let x = tableW + pad
+  opts.columns.forEach((column, index) => {
+    const width = colW[index] ?? 0
+    x -= width
+    const text = ellipsize(column.header, width - 8, (value) => c.measureText(value).width)
+    c.fillText(text, x + width / 2, y + headH / 2)
+  })
+  y += headH
+
+  const drawRow = (row: Record<string, unknown>, background: string) => {
+    let columnX = tableW + pad
+    if (background !== C.white) {
+      c.fillStyle = background
+      c.fillRect(pad, y, tableW, rowH)
+    }
+    opts.columns.forEach((column, index) => {
+      const width = colW[index] ?? 0
+      columnX -= width
+      const anchor = textAnchor(column.align, columnX, width)
+      const text = ellipsize(
+        cellText(row[column.key]),
+        width - 8,
+        (value) => c.measureText(value).width,
+      )
+      c.fillStyle = C.ink
+      c.font = FONT(10)
+      c.textAlign = anchor.textAlign
+      c.fillText(text, anchor.tx, y + rowH / 2)
+    })
+    c.strokeStyle = C.line
+    c.beginPath()
+    c.moveTo(pad, y + rowH)
+    c.lineTo(tableW + pad, y + rowH)
+    c.stroke()
+    y += rowH
+  }
+
+  pageRows.forEach((row, index) => {
+    drawRow(row, (rowOffset + index) % 2 === 0 ? C.white : C.alt)
+  })
+  if (totalRow) drawRow(totalRow, C.total)
+
+  const stamp = new Date().toLocaleString('ar-IQ-u-nu-latn', {
+    timeZone: 'Asia/Baghdad',
+    dateStyle: 'short',
+    timeStyle: 'short',
+  })
+  const pageLabel = pageCount > 1 ? ` · صفحة ${pageIndex + 1} من ${pageCount}` : ''
+  c.fillStyle = C.muted
+  c.font = FONT(9.5, '400')
+  c.textAlign = 'right'
+  c.fillText(
+    `أُنشئ آلياً — ${stamp} · ${opts.rows.length} صفّاً${pageLabel}`,
+    tableW + pad - 4,
+    y + 24,
+  )
+  return canvas
+}
+
 /**
  * يبني PDF من الجدول ويُعيده كـBlob — بلا تنزيل.
  * الفصل مقصود: الاختبارات تفحص البايتات، وبعض الصفحات تريد الأرشفة قبل التنزيل.
@@ -274,36 +390,72 @@ export async function buildTablePdf(opts: PdfTableOptions): Promise<Blob> {
   if (opts.rows.length === 0) {
     throw new Error('PDF_EMPTY: لا صفوف للتصدير')
   }
-  const canvas = renderTableCanvas(opts)
+
   const { jsPDF } = await import('jspdf')
-
   const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true })
-  const pageW = 277 // A4 أفقي 297 − هامشان 10
-  const ratio = pageW / canvas.width
-  const slices = pageSlices(canvas.height, canvas.width)
 
-  const slice = document.createElement('canvas')
-  const ctx2d = slice.getContext('2d')
-  if (!ctx2d) throw new Error('PDF_CANVAS_FAILED')
+  if (opts.rowsPerPage !== undefined && Number.isFinite(opts.rowsPerPage)) {
+    const chunks = chunkRows(opts.rows, opts.rowsPerPage)
+    const pageW = 277 // A4 أفقي 297 − هامشان 10
+    const maxH = 190 // A4 أفقي 210 − هامشان 10
 
-  for (let i = 0; i < slices.length; i += 1) {
-    const { y0, h } = slices[i]!
-    slice.width = canvas.width
-    slice.height = Math.ceil(h)
-    ctx2d.fillStyle = C.white
-    ctx2d.fillRect(0, 0, slice.width, slice.height)
-    ctx2d.drawImage(canvas, 0, y0, canvas.width, h, 0, 0, canvas.width, h)
-    if (i > 0) pdf.addPage('a4', 'landscape')
-    pdf.addImage(
-      slice.toDataURL('image/jpeg', 0.92),
-      'JPEG',
-      10,
-      10,
-      pageW,
-      h * ratio,
-      undefined,
-      'FAST',
-    )
+    for (let i = 0; i < chunks.length; i += 1) {
+      const pageRows = chunks[i] ?? []
+      const canvas = renderPagedTableCanvas(
+        opts,
+        pageRows,
+        i * Math.max(1, Math.floor(opts.rowsPerPage)),
+        i,
+        chunks.length,
+      )
+      let imageW = pageW
+      let imageH = (canvas.height * pageW) / canvas.width
+      if (imageH > maxH) {
+        const fit = maxH / imageH
+        imageW *= fit
+        imageH = maxH
+      }
+      if (i > 0) pdf.addPage('a4', 'landscape')
+      pdf.addImage(
+        canvas.toDataURL('image/jpeg', 0.92),
+        'JPEG',
+        (297 - imageW) / 2,
+        10,
+        imageW,
+        imageH,
+        undefined,
+        'FAST',
+      )
+    }
+  } else {
+    const canvas = renderTableCanvas(opts)
+    const pageW = 277 // A4 أفقي 297 − هامشان 10
+    const ratio = pageW / canvas.width
+    const slices = pageSlices(canvas.height, canvas.width)
+
+    const slice = document.createElement('canvas')
+    const ctx2d = slice.getContext('2d')
+    if (!ctx2d) throw new Error('PDF_CANVAS_FAILED')
+
+    for (let i = 0; i < slices.length; i += 1) {
+      const { y0, h } = slices[i]!
+      slice.width = canvas.width
+      slice.height = Math.ceil(h)
+      ctx2d.fillStyle = C.white
+      ctx2d.fillRect(0, 0, slice.width, slice.height)
+      ctx2d.drawImage(canvas, 0, y0, canvas.width, h, 0, 0, canvas.width, h)
+      if (i > 0) pdf.addPage('a4', 'landscape')
+      pdf.addImage(
+        slice.toDataURL('image/jpeg', 0.92),
+        'JPEG',
+        10,
+        10,
+        pageW,
+        h * ratio,
+        undefined,
+        'FAST',
+      )
+    }
   }
 
   pdf.setProperties({
