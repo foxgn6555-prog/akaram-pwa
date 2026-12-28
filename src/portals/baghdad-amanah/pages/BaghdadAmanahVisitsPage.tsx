@@ -5,12 +5,7 @@ import { useBaghdadAmanahVisits, useBaghdadAmanahZones } from '@features/baghdad
 import type { BaghdadAmanahPlaceKind, BaghdadAmanahVisitStatus } from '@sdk/baghdad-amanah-map.sdk'
 import { VISIT_EXPORT_COLUMNS, VISIT_EXPORT_PRESETS } from '../lib/export-columns'
 import { todayBaghdad } from '../lib/date-range'
-import {
-  formatDuration,
-  formatTime,
-  PLACE_KIND_LABEL,
-  VISIT_STATUS_LABEL,
-} from '../lib/presentation'
+import { formatTime, PLACE_KIND_LABEL, VISIT_STATUS_LABEL } from '../lib/presentation'
 import { AmanahExportMenu } from '../components/AmanahExportMenu'
 
 type KindFilter = 'all' | BaghdadAmanahPlaceKind
@@ -44,11 +39,6 @@ export default function BaghdadAmanahVisitsPage() {
     [visits],
   )
 
-  const totalDwellSeconds = useMemo(
-    () => visits.reduce((sum, visit) => sum + (visit.dwell_seconds ?? 0), 0),
-    [visits],
-  )
-
   return (
     <div className="mx-auto max-w-7xl space-y-4" dir="rtl" data-testid="baghdad-amanah-visits">
       <ExecPageHeader
@@ -69,7 +59,6 @@ export default function BaghdadAmanahVisitsPage() {
             totalRow={{
               placeday: `الإجمالي · ${visits.length}`,
               status: `${counts.confirmed} مؤكدة · ${counts.uncertain} غير مؤكدة`,
-              dwell_seconds: totalDwellSeconds,
             }}
             presets={VISIT_EXPORT_PRESETS}
           />
@@ -170,7 +159,6 @@ export default function BaghdadAmanahVisitsPage() {
                   <th className="p-3">الآلية / السائق</th>
                   <th className="p-3">الدخول</th>
                   <th className="p-3">الخروج</th>
-                  <th className="p-3">المكوث</th>
                 </tr>
               </thead>
               <tbody>
@@ -201,7 +189,6 @@ export default function BaghdadAmanahVisitsPage() {
                     </td>
                     <td className="p-3 font-bold">{formatTime(visit.entered_at)}</td>
                     <td className="p-3 font-bold">{formatTime(visit.exited_at)}</td>
-                    <td className="p-3 font-bold">{formatDuration(visit.dwell_seconds)}</td>
                   </tr>
                 ))}
               </tbody>

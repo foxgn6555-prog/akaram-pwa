@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useState } from 'react'
+import { useDeferredValue, useState } from 'react'
 import { FileCheck2 } from 'lucide-react'
 import { ExecPageHeader } from '@components/executive/ExecPageHeader'
 import { useCanI } from '@features/permissions/my-permissions'
@@ -8,7 +8,6 @@ import {
 } from '@features/baghdad-amanah-map/hooks'
 import { APPROVED_ALLEY_EXPORT_COLUMNS, APPROVED_ALLEY_EXPORT_PRESETS } from '../lib/export-columns'
 import { inclusiveDayCount, todayBaghdad, yesterdayBaghdad } from '../lib/date-range'
-import { formatDuration } from '../lib/presentation'
 import { AmanahExportMenu } from '../components/AmanahExportMenu'
 
 export default function BaghdadAmanahApprovedAlleyReportPage() {
@@ -31,15 +30,10 @@ export default function BaghdadAmanahApprovedAlleyReportPage() {
   const rangeTooLong = rangeDays !== null && rangeDays > 32
   const visitCount = rows.reduce((sum, row) => sum + row.visits_count, 0)
   const alleyCount = rows.reduce((sum, row) => sum + row.alleys_count, 0)
-  const totalDwellSeconds = useMemo(
-    () => rows.reduce((sum, row) => sum + row.total_dwell_seconds, 0),
-    [rows],
-  )
   const totalRow = {
     placeday: `الإجمالي · ${rows.length}`,
     alleys_count: alleyCount,
     visits_count: visitCount,
-    total_dwell_seconds: totalDwellSeconds,
   }
 
   return (
@@ -181,7 +175,6 @@ export default function BaghdadAmanahApprovedAlleyReportPage() {
                   <th className="p-3">أرقام الأزقة</th>
                   <th className="p-3">عدد الأزقة</th>
                   <th className="p-3">الزيارات المعتمدة</th>
-                  <th className="p-3">المكوث</th>
                 </tr>
               </thead>
               <tbody>
@@ -211,7 +204,6 @@ export default function BaghdadAmanahApprovedAlleyReportPage() {
                     </td>
                     <td className="p-3 font-bold">{row.alleys_count}</td>
                     <td className="p-3 font-bold text-emerald-800">{row.visits_count}</td>
-                    <td className="p-3 font-bold">{formatDuration(row.total_dwell_seconds)}</td>
                   </tr>
                 ))}
               </tbody>

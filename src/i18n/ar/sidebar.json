@@ -208,7 +208,8 @@
     "map_grouped_report": "الأزقة المزارة (المعتمد)",
     "amanah_map_visits": "زيارات الشوارع والأزقة",
     "amanah_map_coverage": "تغطية الشوارع والأزقة",
-    "amanah_map_approved_report": "الأزقة المزارة المعتمدة"
+    "amanah_map_approved_report": "الأزقة المزارة المعتمدة",
+    "closed_alleys": "الأزقة المغلقة"
   },
   "sections": {
     "main": "القائمة الرئيسية",

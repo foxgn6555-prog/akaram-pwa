@@ -9,7 +9,7 @@ import {
 import type { BaghdadAmanahCoverageRow, BaghdadAmanahPlaceKind } from '@sdk/baghdad-amanah-map.sdk'
 import { COVERAGE_EXPORT_COLUMNS, COVERAGE_EXPORT_PRESETS } from '../lib/export-columns'
 import { inclusiveDayCount, todayBaghdad } from '../lib/date-range'
-import { formatDuration, PLACE_KIND_LABEL } from '../lib/presentation'
+import { PLACE_KIND_LABEL } from '../lib/presentation'
 import { AmanahExportMenu } from '../components/AmanahExportMenu'
 
 type KindFilter = 'all' | BaghdadAmanahPlaceKind
@@ -56,7 +56,6 @@ export default function BaghdadAmanahCoveragePage() {
       coverage_state: `${filtered.filter((row) => row.confirmed).length} مؤكدة · ${filtered.filter((row) => row.visited && !row.confirmed).length} غير مؤكدة`,
       uncertain_visits: filtered.reduce((sum, row) => sum + row.uncertain_visits, 0),
       visits_count: filtered.reduce((sum, row) => sum + row.visits_count, 0),
-      total_dwell_seconds: filtered.reduce((sum, row) => sum + row.total_dwell_seconds, 0),
       length_m: filtered.reduce((sum, row) => sum + row.length_m, 0),
     }),
     [filtered],
@@ -224,7 +223,6 @@ export default function BaghdadAmanahCoveragePage() {
                   <th className="p-3">الحالة</th>
                   <th className="p-3">الزيارات · الأيام</th>
                   <th className="p-3">الآليات</th>
-                  <th className="p-3">المكوث</th>
                   <th className="p-3">الطول · العرض</th>
                 </tr>
               </thead>
@@ -258,7 +256,6 @@ export default function BaghdadAmanahCoveragePage() {
                         {row.visits_count} · {row.days_visited}
                       </td>
                       <td className="p-3 font-bold">{row.vehicles_count}</td>
-                      <td className="p-3 font-bold">{formatDuration(row.total_dwell_seconds)}</td>
                       <td className="p-3 font-bold">
                         {row.length_m} م · {row.width_m ?? '—'} م
                       </td>

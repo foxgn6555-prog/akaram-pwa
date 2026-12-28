@@ -23,6 +23,7 @@ export const mapKeys = {
   zoneOutlines: () => ['map-planning', 'zone-outlines'] as const,
   streets: (zoneId: string) => ['map-planning', 'streets', zoneId] as const,
   alleys: (zoneId: string) => ['map-planning', 'alleys', zoneId] as const,
+  closedAlleys: (zoneId: string) => ['map-planning', 'closed-alleys', zoneId] as const,
   mahallas: (zoneId: string) => ['map-planning', 'mahallas', zoneId] as const,
   reviews: (zoneId: string) => ['map-planning', 'reviews', zoneId] as const,
   skips: (zoneId: string) => ['map-planning', 'skips', zoneId] as const,
@@ -107,8 +108,8 @@ export function useMapSkips(zoneId: string | null) {
 }
 
 /**
- * كل تعديل يُبطل كاش نفس الزون (شوارع + أزقة + مراجعات)، لأن الحرّاس في
- * القاعدة قد تُسجّل تقاطعاً جديداً عند أي إدراج — فالكاش القديم يصبح كاذباً.
+ * كل تعديل يُبطل كاش نفس الزون (الشوارع والأزقة والموقوفة والمراجعات)، لأن
+ * بعض التغييرات تؤثر في نتائج الفلاتر والقائمة المغلقة لا في الصف المحفوظ وحده.
  */
 function useInvalidateZone() {
   const qc = useQueryClient()
@@ -116,6 +117,8 @@ function useInvalidateZone() {
     void qc.invalidateQueries({ queryKey: mapKeys.streets(zoneId) })
     void qc.invalidateQueries({ queryKey: mapKeys.alleys(zoneId) })
     void qc.invalidateQueries({ queryKey: mapKeys.reviews(zoneId) })
+    void qc.invalidateQueries({ queryKey: mapKeys.closedAlleys(zoneId) })
+    void qc.invalidateQueries({ queryKey: ['map-planning', 'out-of-scope', zoneId] })
     void qc.invalidateQueries({ queryKey: mapKeys.zones() })
   }
 }
@@ -184,12 +187,17 @@ export function useSetPlaceScope() {
       zoneId: string
       stop: boolean
       reason?: string
+      reasonOnly?: boolean
     }) => mapPlanningSdk.setPlaceScope(v.kind, v.id, v.stop, v.reason),
     onSuccess: (_d, v) => {
       invalidate(v.zoneId)
       addToast({
         type: 'success',
-        message: v.stop ? 'تم إيقاف المكان — خرج من حساب التغطية' : 'تم تفعيل المكان من جديد',
+        message: v.reasonOnly
+          ? 'تم تحديث سبب إيقاف الزقاق'
+          : v.stop
+            ? 'تم إيقاف المكان — خرج من حساب التغطية'
+            : 'تم تفعيل المكان من جديد',
       })
     },
     onError: (error) => {
@@ -203,6 +211,16 @@ export function useOutOfScopePlaces(zoneId: string | null) {
   return useQuery({
     queryKey: ['map-planning', 'out-of-scope', zoneId ?? ''] as const,
     queryFn: () => mapPlanningSdk.outOfScopePlaces(zoneId as string),
+    enabled: Boolean(zoneId),
+    staleTime: 30_000,
+  })
+}
+
+/** الأزقة الموقوفة المرتبطة بمحلة — لا تشمل الشوارع أو الأزقة غير المرتبطة */
+export function useClosedMapAlleys(zoneId: string | null) {
+  return useQuery({
+    queryKey: mapKeys.closedAlleys(zoneId ?? ''),
+    queryFn: () => mapPlanningSdk.closedAlleys(zoneId as string),
     enabled: Boolean(zoneId),
     staleTime: 30_000,
   })

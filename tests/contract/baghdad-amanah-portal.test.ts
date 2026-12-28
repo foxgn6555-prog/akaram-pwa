@@ -11,6 +11,8 @@ import { customRoutes } from '@portals/baghdad-amanah/routes'
 const read = (path: string): string => readFileSync(join(process.cwd(), path), 'utf8')
 const migration = read('supabase/migrations/20261225000100_baghdad_amanah_map_portal.sql')
 const hooks = read('src/features/baghdad-amanah-map/hooks.ts')
+const opsMapHooks = read('src/features/map-planning/hooks/useMapPlanning.ts')
+const opsMapSdk = read('src/services/map-planning.sdk.ts')
 const editor = read('src/portals/baghdad-amanah/pages/BaghdadAmanahMapEditorPage.tsx')
 const visits = read('src/portals/baghdad-amanah/pages/BaghdadAmanahVisitsPage.tsx')
 const coverage = read('src/portals/baghdad-amanah/pages/BaghdadAmanahCoveragePage.tsx')
@@ -23,6 +25,8 @@ const approvedAlleyCategoryMigration = read(
 const approvedAlleyReport = read(
   'src/portals/baghdad-amanah/pages/BaghdadAmanahApprovedAlleyReportPage.tsx',
 )
+const closedAlleys = read('src/portals/baghdad-amanah/pages/BaghdadAmanahClosedAlleysPage.tsx')
+const closedAlleysMigration = read('supabase/migrations/20261227000200_map_closed_alleys.sql')
 const outOfScopeMigration = read('supabase/migrations/20261211000100_map_place_out_of_scope.sql')
 
 const publicFunction = (name: string): string => {
@@ -54,6 +58,7 @@ describe('بوابة أمانة بغداد — تسجيل مستقل', () => {
       'map-planning/visits',
       'map-planning/coverage',
       'map-planning/approved-alley-report',
+      'map-planning/closed-alleys',
       'approvals',
     ])
     for (const key of [
@@ -61,6 +66,7 @@ describe('بوابة أمانة بغداد — تسجيل مستقل', () => {
       'baghdad-amanah.map-planning.visits',
       'baghdad-amanah.map-planning.coverage',
       'baghdad-amanah.map-planning.approved-alley-report',
+      'baghdad-amanah.map-planning.closed-alleys',
     ]) {
       expect(PERMISSION_CATALOG.find((unit) => unit.key === key)?.actions, key).toEqual([
         'view',
@@ -80,9 +86,10 @@ describe('بوابة أمانة بغداد — تسجيل مستقل', () => {
     ]) {
       expect(editor, `المحرر: ${forbidden}`).not.toContain(forbidden)
       expect(coverage, `التغطية: ${forbidden}`).not.toContain(forbidden)
+      expect(closedAlleys, `الأزقة المغلقة: ${forbidden}`).not.toContain(forbidden)
     }
     expect(editor).toContain('MapTiles theme={theme}')
-    for (const page of [editor, visits, coverage, approvedAlleyReport]) {
+    for (const page of [editor, visits, coverage, approvedAlleyReport, closedAlleys]) {
       expect(page).toContain('AmanahExportMenu')
     }
   })
@@ -92,7 +99,8 @@ describe('بوابة أمانة بغداد — تسجيل مستقل', () => {
     expect(visits).toContain('rows={visits}')
     expect(coverage).toContain('rows={filtered}')
     expect(approvedAlleyReport).toContain('rows={rows}')
-    for (const page of [editor, visits, coverage, approvedAlleyReport]) {
+    expect(closedAlleys).toContain('rows={filtered}')
+    for (const page of [editor, visits, coverage, approvedAlleyReport, closedAlleys]) {
       expect(page).toContain('canExport={canExport}')
     }
     expect(exportMenu).toContain('const enabled = canExport && !disabled && rows.length > 0')
@@ -130,6 +138,19 @@ describe('بوابة أمانة بغداد — تسجيل مستقل', () => {
     expect(exportMenu).toContain('type="checkbox"')
     expect(exportMenu).toContain('resolveAmanahExportColumns')
     expect(exportMenu).toContain('rowsPerPage: 20')
+  })
+
+  it('لا تعرض جداول الأمانة أو ملفاتها أي عمود للمكوث', () => {
+    for (const page of [visits, coverage, approvedAlleyReport, closedAlleys]) {
+      expect(page).not.toMatch(/dwell_seconds|total_dwell_seconds|المكوث|مدة المكوث/)
+    }
+    expect(exportColumns).not.toMatch(/dwell_seconds|total_dwell_seconds|المكوث|مدة المكوث/)
+  })
+
+  it('يوضح تقرير الأزقة المغلقة بدائل خدمة الكابسات ويضم التوضيح إلى ملف التصدير', () => {
+    expect(closedAlleys).toContain('آليات الكابسات لا تستطيع دخول هذه الأزقة')
+    expect(closedAlleys).toContain('بآليات أصغر أو بإدخال العمال إليها')
+    expect(closedAlleys).toContain("meta={`${activeZone?.name ?? '—'} · ${REPORT_NOTE}`}")
   })
 })
 
@@ -195,5 +216,50 @@ describe('أمان قراءات الخريطة في قاعدة البيانات'
     )
     expect(outOfScopeMigration).toContain('and not s.out_of_scope')
     expect(outOfScopeMigration).toContain('and not a.out_of_scope')
+  })
+
+  it('قراءة الأمانة للأزقة المغلقة محمية ومحدودة بالأزقة المرتبطة بمحلة', () => {
+    const start = closedAlleysMigration.indexOf(
+      'create or replace function public.baghdad_amanah_closed_alleys',
+    )
+    const end = closedAlleysMigration.indexOf('$$;', start)
+    const body = closedAlleysMigration.slice(start, end)
+    expect(start).toBeGreaterThanOrEqual(0)
+    expect(body).toContain('security definer')
+    expect(body).toContain('perform app.baghdad_amanah_require_reader()')
+    expect(body).toContain('join public.map_mahallas m on m.id = a.mahalla_id')
+    expect(body).toContain('a.out_of_scope')
+    expect(body).toContain("a.status <> 'archived'")
+    expect(body).not.toContain('map_streets')
+    expect(body).not.toMatch(/dwell|مكوث/i)
+    expect(approvedAlleySdk).toContain("'baghdad_amanah_closed_alleys'")
+    expect(hooks).toContain('useBaghdadAmanahClosedAlleys')
+    expect(closedAlleysMigration).toContain(
+      'grant execute on function public.baghdad_amanah_closed_alleys(uuid) to authenticated',
+    )
+    expect(closedAlleysMigration).toContain(
+      'revoke all on function public.baghdad_amanah_closed_alleys(uuid) from public, anon',
+    )
+  })
+
+  it('قراءة غرفة العمليات تقتصر على الأزقة الموقوفة المرتبطة بمحلة', () => {
+    const start = closedAlleysMigration.indexOf('create or replace function app.map_closed_alleys')
+    const end = closedAlleysMigration.indexOf('$$;', start)
+    const body = closedAlleysMigration.slice(start, end)
+    expect(body).toContain('join public.map_mahallas m on m.id = a.mahalla_id')
+    expect(body).toContain('a.out_of_scope')
+    expect(body).toContain("a.status <> 'archived'")
+    expect(opsMapHooks).toContain('useClosedMapAlleys')
+    expect(opsMapSdk).toContain("'map_closed_alleys'")
+  })
+
+  it('تحديث السبب يبقي الزقاق موقوفاً ويحفظ وقت الإيقاف وصاحبه الأصليين', () => {
+    const start = closedAlleysMigration.indexOf('create or replace function public.map_set_place_scope')
+    const end = closedAlleysMigration.indexOf('$$;', start)
+    const setter = closedAlleysMigration.slice(start, end)
+    expect(setter).toContain("char_length(v_reason) > 500")
+    expect(setter).toContain('case when out_of_scope then out_of_scope_at else now() end')
+    expect(setter).toContain('case when out_of_scope then out_of_scope_by else auth.uid() end')
+    expect(setter).toContain('out_of_scope_reason = case when p_stop then v_reason else null end')
   })
 })

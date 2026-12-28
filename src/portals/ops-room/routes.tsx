@@ -31,6 +31,7 @@ const MapPlanningEditor = lazy(() => import('./pages/MapPlanning/OpsMapPlanningE
 const MapPlanningTable = lazy(() => import('./pages/MapPlanning/OpsMapPlanningTablePage'))
 const MapVisits = lazy(() => import('./pages/MapPlanning/OpsMapVisitsPage'))
 const MapCoverage = lazy(() => import('./pages/MapPlanning/OpsMapCoveragePage'))
+const MapClosedAlleys = lazy(() => import('./pages/MapPlanning/OpsMapClosedAlleysPage'))
 const MapPlans = lazy(() => import('./pages/MapPlanning/OpsMapPlansPage'))
 const MapVehicleVisits = lazy(() => import('./pages/MapPlanning/OpsMapVehicleVisitsPage'))
 const MapImport = lazy(() => import('./pages/MapPlanning/OpsMapImportPage')) // الجولة ①: استيراد OSM
@@ -83,6 +84,7 @@ export const customRoutes: RouteObject[] = [
   { path: 'map-planning/table', element: load(<MapPlanningTable />) },
   { path: 'map-planning/visits', element: load(<MapVisits />) },
   { path: 'map-planning/coverage', element: load(<MapCoverage />) },
+  { path: 'map-planning/closed-alleys', element: load(<MapClosedAlleys />) },
   { path: 'map-planning/plans', element: load(<MapPlans />) },
   { path: 'map-planning/plans/activation', element: load(<MapPlans />) },
   { path: 'map-planning/plans/results', element: load(<MapPlans />) },
