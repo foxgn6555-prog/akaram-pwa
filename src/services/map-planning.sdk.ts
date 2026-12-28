@@ -42,6 +42,19 @@ export interface MapOutOfScopePlace {
   who: string | null
 }
 
+/** زقاق موقوف خارج الخدمة ومرتبط بمحلة — لإدارة أسباب الإيقاف */
+export interface MapClosedAlley {
+  place_id: string
+  place_code: string
+  place_name: string | null
+  mahalla_id: string
+  mahalla_code: string | null
+  mahalla_number: string | null
+  mahalla_name: string | null
+  out_of_scope_reason: string | null
+  out_of_scope_at: string | null
+}
+
 export interface MapStreet {
   id: string
   zone_id: string
@@ -685,6 +698,14 @@ export const mapPlanningSdk = {
       supabase.rpc('map_out_of_scope_places', { p_zone: zoneId }),
     )
     return (q ?? []) as MapOutOfScopePlace[]
+  },
+
+  /** الأزقة الموقوفة المرتبطة بمحلة — إدارة سبب الإيقاف في غرفة العمليات */
+  async closedAlleys(zoneId: string): Promise<MapClosedAlley[]> {
+    const q = await sdkGuard(
+      supabase.rpc('map_closed_alleys', { p_zone: zoneId }),
+    )
+    return (q ?? []) as MapClosedAlley[]
   },
 
   async archiveStreet(id: string): Promise<void> {

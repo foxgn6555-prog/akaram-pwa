@@ -2,8 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   APPROVED_ALLEY_EXPORT_COLUMNS,
   APPROVED_ALLEY_EXPORT_PRESETS,
+  CLOSED_ALLEY_EXPORT_COLUMNS,
+  CLOSED_ALLEY_EXPORT_PRESETS,
 } from '@portals/baghdad-amanah/lib/export-columns'
-import type { BaghdadAmanahApprovedAlleyRow } from '@sdk/baghdad-amanah-map.sdk'
+import type {
+  BaghdadAmanahApprovedAlleyRow,
+  BaghdadAmanahClosedAlley,
+} from '@sdk/baghdad-amanah-map.sdk'
 import {
   buildAmanahExportRows,
   resolveAmanahExportColumns,
@@ -66,6 +71,28 @@ describe('تصدير بوابة أمانة بغداد', () => {
     expect(categoryColumn?.value(row)).toBe('كابسة كبيرة')
     expect(categoryColumn?.value({ ...row, vehicle_category_label: null })).toBe('غير محدد')
     expect(APPROVED_ALLEY_EXPORT_PRESETS[0]?.keys).toContain('vehicle_category_label')
+  })
+
+  it('يصدر تقرير الأزقة المغلقة بالكود والمحلة والسبب دون أعمدة مكوث', () => {
+    const reasonColumn = CLOSED_ALLEY_EXPORT_COLUMNS.find(
+      (column) => column.key === 'out_of_scope_reason',
+    )
+    const row = {
+      place_code: 'ALY-001',
+      place_name: 'زقاق النخيل',
+      mahalla_code: 'MHL-01',
+      mahalla_number: '101',
+      mahalla_name: 'النخيل',
+      out_of_scope_reason: 'الممر لا يسمح بدخول الكابسة',
+    } as BaghdadAmanahClosedAlley
+
+    expect(reasonColumn?.header).toBe('سبب الإيقاف')
+    expect(reasonColumn?.value(row)).toBe('الممر لا يسمح بدخول الكابسة')
+    expect(CLOSED_ALLEY_EXPORT_PRESETS[0]?.keys).toContain('out_of_scope_reason')
+    expect(CLOSED_ALLEY_EXPORT_COLUMNS.map((column) => column.key)).not.toContain(
+      'total_dwell_seconds',
+    )
+    expect(CLOSED_ALLEY_EXPORT_COLUMNS.map((column) => column.key)).not.toContain('dwell_seconds')
   })
 
   it('ينظّف اسم الملف من محارف المسارات مع الإبقاء على الاسم العربي', () => {

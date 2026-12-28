@@ -82,6 +82,18 @@ export interface BaghdadAmanahCoverageRollup {
   total_dwell_seconds: number
 }
 
+export interface BaghdadAmanahClosedAlley {
+  place_id: string
+  place_code: string
+  place_name: string | null
+  mahalla_id: string
+  mahalla_code: string | null
+  mahalla_number: string | null
+  mahalla_name: string | null
+  out_of_scope_reason: string | null
+  out_of_scope_at: string | null
+}
+
 export interface BaghdadAmanahApprovedAlleyRow {
   placeday: string
   zone_code: string
@@ -172,6 +184,14 @@ export const baghdadAmanahMapSdk = {
       }),
     )
     return result[0] ?? null
+  },
+
+  async closedAlleys(zoneId: string): Promise<BaghdadAmanahClosedAlley[]> {
+    return rows(
+      supabase.rpc('baghdad_amanah_closed_alleys', {
+        p_zone: zoneId,
+      }),
+    )
   },
 
   async approvedAlleyReport(input: {

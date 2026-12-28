@@ -28,13 +28,6 @@ export function formatDateTime(value: string | null | undefined): string {
   }).format(date)
 }
 
-export function formatDuration(seconds: number | null | undefined): string {
-  if (seconds === null || seconds === undefined) return '—'
-  const value = Math.max(0, Math.round(seconds))
-  const minutes = Math.floor(value / 60)
-  return minutes ? `${minutes} د ${value % 60} ث` : `${value} ث`
-}
-
 export function formatTime(value: string | null | undefined): string {
   if (!value) return '—'
   return new Intl.DateTimeFormat('ar-IQ-u-nu-latn', {

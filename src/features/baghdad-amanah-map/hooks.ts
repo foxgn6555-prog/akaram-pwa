@@ -21,6 +21,7 @@ export const baghdadAmanahMapKeys = {
     ['baghdad-amanah-map', 'coverage', zoneId, from, to, kind ?? 'all'] as const,
   coverageRollup: (zoneId: string, from: string, to: string, kind: BaghdadAmanahPlaceKind | null) =>
     ['baghdad-amanah-map', 'coverage-rollup', zoneId, from, to, kind ?? 'all'] as const,
+  closedAlleys: (zoneId: string) => ['baghdad-amanah-map', 'closed-alleys', zoneId] as const,
   approvedAlleyReport: (zoneId: string, from: string, to: string, mahalla: string) =>
     ['baghdad-amanah-map', 'approved-alley-report', zoneId, from, to, mahalla] as const,
 }
@@ -96,6 +97,15 @@ export function useBaghdadAmanahCoverageRollup(
         kind: kind ?? undefined,
       }),
     enabled: Boolean(zoneId && isInclusiveRangeWithin(from, to, 93)),
+    staleTime: 60_000,
+  })
+}
+
+export function useBaghdadAmanahClosedAlleys(zoneId: string | null) {
+  return useQuery({
+    queryKey: baghdadAmanahMapKeys.closedAlleys(zoneId ?? ''),
+    queryFn: () => baghdadAmanahMapSdk.closedAlleys(zoneId as string),
+    enabled: Boolean(zoneId),
     staleTime: 60_000,
   })
 }

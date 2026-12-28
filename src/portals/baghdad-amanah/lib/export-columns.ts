@@ -1,5 +1,6 @@
 import type {
   BaghdadAmanahApprovedAlleyRow,
+  BaghdadAmanahClosedAlley,
   BaghdadAmanahCoverageRow,
   BaghdadAmanahPlace,
   BaghdadAmanahVisit,
@@ -144,14 +145,6 @@ export const VISIT_EXPORT_COLUMNS: readonly AmanahExportColumn<BaghdadAmanahVisi
     align: 'center',
     value: (row) => formatDateTime(row.exited_at),
   },
-  {
-    header: 'مدة المكوث (ثانية)',
-    key: 'dwell_seconds',
-    width: 18,
-    align: 'center',
-    numFmt: '0',
-    value: (row) => row.dwell_seconds,
-  },
 ]
 
 export const VISIT_EXPORT_PRESETS: readonly AmanahExportPreset[] = [
@@ -169,7 +162,6 @@ export const VISIT_EXPORT_PRESETS: readonly AmanahExportPreset[] = [
       'driver_name',
       'entered_at',
       'exited_at',
-      'dwell_seconds',
     ],
   },
 ]
@@ -261,14 +253,6 @@ export const COVERAGE_EXPORT_COLUMNS: readonly AmanahExportColumn<BaghdadAmanahC
     value: (row) => formatDateTime(row.last_exited_at),
   },
   {
-    header: 'إجمالي المكوث (ثانية)',
-    key: 'total_dwell_seconds',
-    width: 20,
-    align: 'center',
-    numFmt: '0',
-    value: (row) => row.total_dwell_seconds,
-  },
-  {
     header: 'الطول (م)',
     key: 'length_m',
     width: 12,
@@ -308,6 +292,75 @@ export const COVERAGE_EXPORT_PRESETS: readonly AmanahExportPreset[] = [
       'visits_count',
       'days_visited',
       'vehicles_count',
+    ],
+  },
+]
+
+export const CLOSED_ALLEY_EXPORT_COLUMNS: readonly AmanahExportColumn<BaghdadAmanahClosedAlley>[] =
+  [
+    {
+      header: 'كود الزقاق',
+      key: 'place_code',
+      width: 16,
+      align: 'center',
+      value: (row) => row.place_code,
+    },
+    {
+      header: 'اسم الزقاق',
+      key: 'place_name',
+      width: 28,
+      wrap: true,
+      value: (row) => row.place_name,
+    },
+    {
+      header: 'رقم المحلة',
+      key: 'mahalla_number',
+      width: 14,
+      align: 'center',
+      value: (row) => row.mahalla_number,
+    },
+    {
+      header: 'كود المحلة',
+      key: 'mahalla_code',
+      width: 14,
+      align: 'center',
+      value: (row) => row.mahalla_code,
+    },
+    {
+      header: 'اسم المحلة',
+      key: 'mahalla_name',
+      width: 24,
+      wrap: true,
+      value: (row) => row.mahalla_name,
+    },
+    {
+      header: 'سبب الإيقاف',
+      key: 'out_of_scope_reason',
+      width: 46,
+      wrap: true,
+      value: (row) => row.out_of_scope_reason ?? 'لم يُسجّل سبب الإيقاف بعد',
+    },
+    {
+      header: 'تاريخ الإيقاف',
+      key: 'out_of_scope_at',
+      width: 23,
+      align: 'center',
+      value: (row) => formatDateTime(row.out_of_scope_at),
+    },
+  ]
+
+export const CLOSED_ALLEY_EXPORT_PRESETS: readonly AmanahExportPreset[] = [
+  {
+    id: 'municipal-report',
+    label: 'تقرير رسمي',
+    hint: 'الزقاق والمحلة وسبب الإيقاف وتاريخه',
+    keys: [
+      'place_code',
+      'place_name',
+      'mahalla_number',
+      'mahalla_name',
+      'out_of_scope_reason',
+      'out_of_scope_at',
     ],
   },
 ]
@@ -403,14 +456,6 @@ export const APPROVED_ALLEY_EXPORT_COLUMNS: readonly AmanahExportColumn<BaghdadA
       value: (row) => row.visits_count,
     },
     {
-      header: 'إجمالي المكوث (ثانية)',
-      key: 'total_dwell_seconds',
-      width: 20,
-      align: 'center',
-      numFmt: '0',
-      value: (row) => row.total_dwell_seconds,
-    },
-    {
       header: 'أول دخول (بغداد)',
       key: 'first_entered_at',
       width: 23,
@@ -441,7 +486,6 @@ export const APPROVED_ALLEY_EXPORT_PRESETS: readonly AmanahExportPreset[] = [
       'alley_numbers',
       'alleys_count',
       'visits_count',
-      'total_dwell_seconds',
     ],
   },
 ]

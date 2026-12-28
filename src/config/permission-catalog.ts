@@ -219,6 +219,7 @@ export const UNIT_ACTIONS: Readonly<Record<string, readonly PermissionAction[]>>
   'ops-room.advances': ['create'],
   'ops-room.contractor-headcounts': ['decide'],
   'ops-room.map-planning.plans': ['create', 'edit', 'execute', 'export', 'delete'], // تصدير القوالب والنتائج
+  'ops-room.map-planning.closed-alleys': ['edit'],
   'ops-room.leaves': ['decide'],
   'ops-room.waste-map': ['export'], // 00384/00385
   // الشكاوى
@@ -262,6 +263,7 @@ export const UNIT_ACTIONS: Readonly<Record<string, readonly PermissionAction[]>>
   'baghdad-amanah.map-planning.visits': ['export'],
   'baghdad-amanah.map-planning.coverage': ['export'],
   'baghdad-amanah.map-planning.approved-alley-report': ['export'],
+  'baghdad-amanah.map-planning.closed-alleys': ['export'],
 }
 
 export interface PermissionUnit {
