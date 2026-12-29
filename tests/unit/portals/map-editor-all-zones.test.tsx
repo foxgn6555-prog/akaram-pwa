@@ -21,6 +21,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const h = vi.hoisted(() => ({
   polygons: [] as Array<{ color: string; weight: number; dash?: string }>,
   picked: [] as string[],
+  begin: vi.fn(),
 }))
 
 // الصفحة تستورد { divIcon } تصديراً مسمّى (لا default.divIcon)
@@ -39,11 +40,15 @@ vi.mock('react-leaflet', () => {
   }
   return {
     useMap: () => map,
-    MapContainer: ({ children }: { children: ReactNode }) => <div data-testid="map">{children}</div>,
+    MapContainer: ({ children }: { children: ReactNode }) => (
+      <div data-testid="map">{children}</div>
+    ),
     TileLayer: () => null,
     Tooltip: ({ children }: { children: ReactNode }) => <span>{children}</span>,
     Marker: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-    Polyline: ({ children }: { children?: ReactNode }) => <div data-testid="polyline">{children}</div>,
+    Polyline: ({ children }: { children?: ReactNode }) => (
+      <div data-testid="polyline">{children}</div>
+    ),
     Polygon: ({
       pathOptions,
       eventHandlers,
@@ -104,11 +109,21 @@ vi.mock('@features/map-planning/hooks/useMapPlanning', () => ({
   }),
   useDecideReview: () => ({ mutate: vi.fn() }),
   useLinkAlleyMahalla: () => ({ mutate: vi.fn() }),
-  useSaveStreet: () => ({ mutate: vi.fn() }),
-  useSaveAlley: () => ({ mutate: vi.fn() }),
+  useSaveStreet: () => ({ mutate: vi.fn(), isPending: false }),
+  useSaveAlley: () => ({ mutate: vi.fn(), isPending: false }),
+  useArchiveStreet: () => ({ mutate: vi.fn(), isPending: false }),
+  useArchiveAlley: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 vi.mock('@features/map-import/hooks/useMapEdit', () => ({
-  useMapEdit: () => ({ draft: null, apply: vi.fn(), start: vi.fn(), cancel: vi.fn(), save: vi.fn() }),
+  useMapEdit: () => ({
+    draft: null,
+    apply: vi.fn(),
+    begin: h.begin,
+    cancel: vi.fn(),
+    undo: vi.fn(),
+    redo: vi.fn(),
+    prepareSave: vi.fn(),
+  }),
 }))
 vi.mock('@sdk/map-import.sdk', () => ({
   mapImportSdk: { zonePolygonText: vi.fn(async () => '') },
@@ -141,13 +156,15 @@ const ZONE_NAMES = ['الكراج', 'الجزيرة', 'الحاويات']
  * حدود الزونات تحمل اسم الزون في تلميحها فتصير مطابقة للاسم نفسه. المعرّف
  * `zone-chip` يفصل المدخل عن الرسم بلا لبس.
  */
-const chip = (name: string) => screen.getAllByTestId('zone-chip').find((b) => b.textContent === name)!
+const chip = (name: string) =>
+  screen.getAllByTestId('zone-chip').find((b) => b.textContent === name)!
 const zonePressed = () =>
   ZONE_NAMES.map(chip).filter((b) => b.getAttribute('aria-pressed') === 'true')
 
 describe('③ محرّر الخريطة — عرض جميع الزونات', () => {
   beforeEach(() => {
     h.polygons.length = 0
+    h.begin.mockClear()
   })
 
   it('الافتراضي مُطفأ — يفتح المستخدم على زونه لا على خريطة الأزونات', () => {
@@ -211,5 +228,33 @@ describe('③ محرّر الخريطة — عرض جميع الزونات', () 
       expect(chip(name)).toHaveAttribute('aria-pressed', 'true')
     }
     expect(zonePressed().length).toBe(1)
+  })
+
+  it('يفتح عرض الخريطة بملء الشاشة ويغلقه بمفتاح Escape', () => {
+    renderPage()
+    const fullscreen = screen.getByTestId('map-fullscreen-toggle')
+    fireEvent.click(fullscreen)
+    expect(screen.getByTestId('map-fullscreen-layout')).toBeInTheDocument()
+    expect(fullscreen).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByTestId('map-fullscreen-layout')).not.toBeInTheDocument()
+  })
+
+  it('يبدأ رسم شارع أو زقاق بكود تسلسلي مناسب للتصنيف', () => {
+    renderPage()
+    fireEvent.click(screen.getByTestId('draw-new-street'))
+    expect(h.begin).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'street', code: 'LOC-0001', kindValue: 'local', width_m: 6 }),
+    )
+    fireEvent.click(screen.getByTestId('draw-new-alley'))
+    expect(h.begin).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: 'alley',
+        code: 'ALY-0001',
+        kindValue: 'alley',
+        width_m: 3,
+        width_source: 'default',
+      }),
+    )
   })
 })

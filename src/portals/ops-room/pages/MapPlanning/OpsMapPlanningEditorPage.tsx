@@ -11,12 +11,21 @@
  * الحرّاس في القاعدة هي المرجع: أي خطأ يعود بنصّه العربي (MAP_OVERLAP …)
  * ويُعرض كما هو بدل رسالة عامة.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { MapContainer, Polyline, Marker, Tooltip, useMap } from 'react-leaflet'
-import { divIcon } from 'leaflet'
+import { divIcon, type LeafletMouseEvent } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { Filter, Link2, Pencil, Route, TriangleAlert } from 'lucide-react'
+import {
+  Archive,
+  Filter,
+  Link2,
+  Maximize2,
+  Minimize2,
+  Pencil,
+  Route,
+  TriangleAlert,
+} from 'lucide-react'
 import { ExecPageHeader } from '@components/executive/ExecPageHeader'
 import MapTiles, { MapThemeToggle, useInjectMapThemeStyle } from '@features/map-theme/MapTiles'
 import { MAP_MAX_ZOOM, zoneBorderColor } from '@features/map-theme/map-theme'
@@ -24,6 +33,9 @@ import { useMapTheme } from '@features/map-theme/useMapTheme'
 import {
   KIND_LABEL_AR,
   STATUS_LABEL_AR,
+  STREET_PREFIX,
+  nextCode,
+  streetCodeForKind,
   type MapAlley,
   type MapPoint,
   type MapStreet,
@@ -32,11 +44,16 @@ import {
 import { mapImportSdk } from '@sdk/map-import.sdk'
 import { useUiStore } from '@stores/ui.store'
 import { parseZonePolygonText } from '@features/map-import/lib/zone-polygon'
-import { ZoneOutlinesLayer, type ZoneOutline } from '@features/map-import/components/ZoneOutlinesLayer'
+import {
+  ZoneOutlinesLayer,
+  type ZoneOutline,
+} from '@features/map-import/components/ZoneOutlinesLayer'
 import type { LatLng } from '@features/map-import/lib/geometry'
 import { EditPanel } from '@features/map-import/components/EditPanel'
-import { useMapEdit } from '@features/map-import/hooks/useMapEdit'
+import { insertVertexAtNearestSegment, useMapEdit } from '@features/map-import/hooks/useMapEdit'
 import {
+  useArchiveAlley,
+  useArchiveStreet,
   useDecideReview,
   useLinkAlleyMahalla,
   useSaveAlley,
@@ -99,13 +116,7 @@ function FitBounds({ points }: { points: [number, number][] }) {
  * `focusRef` يضمن الطيران **مرة واحدة** لكل عنصر: تحديثات المزامنة اللاحقة
  * لا تسحب الخريطة من تحت يد المستخدم بعد أن بدأ يتفحّصها.
  */
-function FlyToFocus({
-  points,
-  focusKey,
-}: {
-  points: [number, number][]
-  focusKey: string | null
-}) {
+function FlyToFocus({ points, focusKey }: { points: [number, number][]; focusKey: string | null }) {
   const map = useMap()
   const doneFor = useRef<string | null>(null)
   useEffect(() => {
@@ -119,6 +130,37 @@ function FlyToFocus({
       /* إحداثيات غير صالحة — لا نكسر الخريطة */
     }
   }, [focusKey, points, map])
+  return null
+}
+
+/** إعادة قياس Leaflet بعد تكبير حاوية الخريطة أو إعادتها إلى حجم الصفحة. */
+function InvalidateMapSize({ fullscreen }: { fullscreen: boolean }) {
+  const map = useMap()
+  useEffect(() => {
+    map.invalidateSize({ pan: false })
+  }, [fullscreen, map])
+  return null
+}
+
+/** نقرات الخريطة في وضع الرسم تضيف نقطة إلى المسودة؛ لا يعمل في وضع التصفح. */
+function MapClickListener({
+  enabled,
+  onPoint,
+}: {
+  enabled: boolean
+  onPoint: (point: LatLng) => void
+}) {
+  const map = useMap()
+  useEffect(() => {
+    if (!enabled) return
+    const handleClick = (event: LeafletMouseEvent) => {
+      onPoint([event.latlng.lat, event.latlng.lng])
+    }
+    map.on('click', handleClick)
+    return () => {
+      map.off('click', handleClick)
+    }
+  }, [enabled, map, onPoint])
   return null
 }
 
@@ -161,28 +203,49 @@ export default function MapPlanningEditorPage() {
    */
   const [showAllZones, setShowAllZones] = useState(false)
   const [layer, setLayer] = useState<Layer>('both')
-  const [kinds, setKinds] = useState<Set<StreetKind>>(new Set(['primary', 'secondary', 'tertiary', 'local']))
+  const [kinds, setKinds] = useState<Set<StreetKind>>(
+    new Set(['primary', 'secondary', 'tertiary', 'local']),
+  )
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Selected>(null)
   const [linkTo, setLinkTo] = useState<string>('')
+  const archivedFocusRef = useRef<string | null>(null)
+  const [isFullscreen, setIsFullscreen] = useState(false)
+  const [drawingEnabled, setDrawingEnabled] = useState(false)
+  const [insertVertexMode, setInsertVertexMode] = useState(false)
 
   const decide = useDecideReview()
   const linkAlley = useLinkAlleyMahalla()
   const saveStreet = useSaveStreet()
   const saveAlley = useSaveAlley()
+  const archiveStreet = useArchiveStreet()
+  const archiveAlley = useArchiveAlley()
   const addToast = useUiStore((s) => s.addToast)
 
   // ── مضلّع الزون: مصدر التحقق قبل الحفظ ──
   const [zonePolygon, setZonePolygon] = useState<LatLng[]>([])
+  const zonePolygonRef = useRef<LatLng[]>([])
   useEffect(() => {
+    zonePolygonRef.current = []
+    setZonePolygon((current) => (current.length ? [] : current))
     if (!activeZoneId) return
     let alive = true
+    const setPolygonIfChanged = (next: LatLng[]) => {
+      if (!alive) return
+      const current = zonePolygonRef.current
+      const unchanged =
+        current.length === next.length &&
+        current.every((point, index) => point[0] === next[index]?.[0] && point[1] === next[index]?.[1])
+      if (unchanged) return
+      zonePolygonRef.current = next
+      setZonePolygon(next)
+    }
     void (async () => {
       try {
         const text = await mapImportSdk.zonePolygonText(activeZoneId)
-        if (alive) setZonePolygon(parseZonePolygonText(text))
+        setPolygonIfChanged(parseZonePolygonText(text))
       } catch {
-        if (alive) setZonePolygon([])
+        setPolygonIfChanged([])
       }
     })()
     return () => {
@@ -191,6 +254,31 @@ export default function MapPlanningEditorPage() {
   }, [activeZoneId])
 
   const editor = useMapEdit(zonePolygon)
+  const editDraft = editor.draft
+  const applyEdit = editor.apply
+  const isCreating = Boolean(editDraft && !editDraft.target.id)
+
+  useEffect(() => {
+    if (!isFullscreen) return
+    const oldOverflow = document.body.style.overflow
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsFullscreen(false)
+    }
+    document.body.style.overflow = 'hidden'
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = oldOverflow
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [isFullscreen])
+
+  const addDrawPoint = useCallback(
+    (point: LatLng) => {
+      if (!editDraft || editDraft.target.id) return
+      applyEdit({ pts: [...editDraft.pts, point] })
+    },
+    [editDraft, applyEdit],
+  )
 
   const activeZone = zones.find((z) => z.id === activeZoneId)
   const unassigned = mahallas.find((m) => m.code === 'MHL-0000')
@@ -212,7 +300,8 @@ export default function MapPlanningEditorPage() {
     if (layer === 'streets') return []
     const q = norm(query)
     return alleys.filter(
-      (a) => a.status !== 'archived' && (!q || norm(a.code).includes(q) || norm(a.name).includes(q)),
+      (a) =>
+        a.status !== 'archived' && (!q || norm(a.code).includes(q) || norm(a.name).includes(q)),
     )
   }, [alleys, layer, query])
 
@@ -234,7 +323,7 @@ export default function MapPlanningEditorPage() {
    * على الزون بدل بطاقة فارغة، ولا نكسر الصفحة.
    */
   useEffect(() => {
-    if (!focus) return
+    if (!focus || archivedFocusRef.current === `${focus.kind}:${focus.id}`) return
     /**
      * المؤرشف لا يُختار: `shownStreets/shownAlleys` تُخفيه، فتصبح بطاقة
      * التفاصيل بلا خطّ يقابلها على الخريطة — تناقض مربك. نبقيه على الزون
@@ -280,7 +369,10 @@ export default function MapPlanningEditorPage() {
   }, [focus, streets, alleys])
 
   const zoneIds = useMemo(() => zones.map((z) => z.id), [zones])
-  const { data: outlinesByZone = {}, isLoading: outlinesLoading } = useZoneOutlines(zoneIds, showAllZones)
+  const { data: outlinesByZone = {}, isLoading: outlinesLoading } = useZoneOutlines(
+    zoneIds,
+    showAllZones,
+  )
 
   /** حدود كل زون بالترتيب نفسه — الترتيب هو مصدر اللون (انظر zoneColorAt) */
   const outlines = useMemo<ZoneOutline[]>(
@@ -294,16 +386,80 @@ export default function MapPlanningEditorPage() {
   /** كم زوناً له مضلّع قابل للرسم — لتنبيه المستخدم بدل صمت مربك */
   const drawnZones = outlines.filter((o) => o.points.length >= 3).length
 
-  const totalStreets = streets.filter((s) => s.status !== 'archived').length
-  const totalAlleys = alleys.filter((a) => a.status !== 'archived').length
-  const totalStreetsKm = streets.reduce((acc, s) => acc + s.length_m, 0) / 1000
-  const totalAlleysKm = alleys.reduce((acc, a) => acc + a.length_m, 0) / 1000
+  const activeStreets = streets.filter((s) => s.status !== 'archived')
+  const activeAlleys = alleys.filter((a) => a.status !== 'archived')
+  const totalStreets = activeStreets.length
+  const totalAlleys = activeAlleys.length
+  const totalStreetsKm = activeStreets.reduce((acc, s) => acc + s.length_m, 0) / 1000
+  const totalAlleysKm = activeAlleys.reduce((acc, a) => acc + a.length_m, 0) / 1000
   const loading = zonesLoading || streetsLoading || alleysLoading
 
   const pickZone = (id: string) => {
+    if (editor.draft) editor.cancel()
+    setDrawingEnabled(false)
+    setInsertVertexMode(false)
     setZoneId(id)
     setSelected(null)
     setLinkTo('')
+  }
+
+  const cancelEditing = () => {
+    editor.cancel()
+    setDrawingEnabled(false)
+    setInsertVertexMode(false)
+    setSelected(null)
+  }
+
+  const startDrawing = (kind: 'street' | 'alley') => {
+    if (!activeZoneId || editor.draft) return
+    const streetKind: StreetKind = 'local'
+    const code =
+      kind === 'street'
+        ? nextCode(
+            streets.map((s) => s.code),
+            STREET_PREFIX[streetKind],
+          )
+        : nextCode(
+            alleys.map((a) => a.code),
+            'ALY',
+          )
+    editor.begin({
+      kind,
+      code,
+      pts: [],
+      name: null,
+      kindValue: kind === 'street' ? streetKind : 'alley',
+      width_m: kind === 'street' ? 6 : 3,
+      mahalla_id: null,
+      width_source: 'default',
+    })
+    setSelected(null)
+    setLinkTo('')
+    setInsertVertexMode(false)
+    setDrawingEnabled(true)
+  }
+
+  const handleArchiveSelected = () => {
+    if (!selected || !activeZoneId) return
+    const label = selected.kind === 'street' ? 'الشارع' : 'الزقاق'
+    const message =
+      `أرشفة ${label} ${selected.row.code}؟\n\n` +
+      'سيختفي من الخريطة والتغطية، مع الاحتفاظ بسجل الزيارات والتدقيق. هذا إجراء أرشفة وليس حذفاً.'
+    if (!window.confirm(message)) return
+
+    const archivedKind = selected.kind
+    const archivedId = selected.row.id
+    const onSuccess = () => {
+      if (focus?.kind === archivedKind && focus.id === archivedId) {
+        archivedFocusRef.current = `${archivedKind}:${archivedId}`
+      }
+      setSelected(null)
+    }
+    if (selected.kind === 'street') {
+      archiveStreet.mutate({ id: selected.row.id, zoneId: activeZoneId }, { onSuccess })
+    } else {
+      archiveAlley.mutate({ id: selected.row.id, zoneId: activeZoneId }, { onSuccess })
+    }
   }
 
   const toggleKind = (k: StreetKind) =>
@@ -317,7 +473,8 @@ export default function MapPlanningEditorPage() {
   return (
     <div className="space-y-4" dir="rtl">
       {/* ── الرأس الموحّد + شريط الزون ── */}
-      <ExecPageHeader icon="map-pin"
+      <ExecPageHeader
+        icon="map-pin"
 
         title="محرّر التخطيط الجغرافي"
         subtitle={
@@ -328,7 +485,11 @@ export default function MapPlanningEditorPage() {
         stats={[
           { label: 'شوارع', value: totalStreets, tone: 'plain' },
           { label: 'أزقة', value: totalAlleys, tone: 'plain' },
-          { label: 'تقاطعات للمراجعة', value: reviews.length, tone: reviews.length ? 'gold' : 'plain' },
+          {
+            label: 'تقاطعات للمراجعة',
+            value: reviews.length,
+            tone: reviews.length ? 'gold' : 'plain',
+          },
         ]}
         links={[
           {
@@ -376,7 +537,9 @@ export default function MapPlanningEditorPage() {
             aria-pressed={z.id === activeZoneId}
             data-testid="zone-chip"
             className={`rounded-xl px-3 py-2 text-xs font-black transition ${
-              z.id === activeZoneId ? 'bg-slate-950 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              z.id === activeZoneId
+                ? 'bg-slate-950 text-white'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
             {z.name}
@@ -396,9 +559,17 @@ export default function MapPlanningEditorPage() {
         <>
           {/* ── البطاقات ── */}
           <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat label="الشوارع" value={`${totalStreets}`} note={`${totalStreetsKm.toFixed(1)} كم`} />
+            <Stat
+              label="الشوارع"
+              value={`${totalStreets}`}
+              note={`${totalStreetsKm.toFixed(1)} كم`}
+            />
             <Stat label="الأزقة" value={`${totalAlleys}`} note={`${totalAlleysKm.toFixed(1)} كم`} />
-            <Stat label="المحلات" value={`${mahallas.length}`} note={`${unassigned ? 'منها ١ غير محدّدة' : 'كلها مربوطة'}`} />
+            <Stat
+              label="المحلات"
+              value={`${mahallas.length}`}
+              note={`${unassigned ? 'منها ١ غير محدّدة' : 'كلها مربوطة'}`}
+            />
             <Stat
               label="تقاطعات للمراجعة"
               value={`${reviews.length}`}
@@ -446,19 +617,76 @@ export default function MapPlanningEditorPage() {
                 {KIND_LABEL_AR[k]}
               </button>
             ))}
+            <span className="mx-1 h-6 w-px bg-slate-200" aria-hidden />
+            <button
+              type="button"
+              data-testid="draw-new-street"
+              disabled={Boolean(editor.draft)}
+              onClick={() => startDrawing('street')}
+              className="rounded-xl bg-[#0b3d6b] px-3 py-2 text-[11px] font-black text-white hover:bg-[#0b4f8a] disabled:opacity-40"
+            >
+              رسم شارع جديد
+            </button>
+            <button
+              type="button"
+              data-testid="draw-new-alley"
+              disabled={Boolean(editor.draft)}
+              onClick={() => startDrawing('alley')}
+              className="rounded-xl bg-violet-700 px-3 py-2 text-[11px] font-black text-white hover:bg-violet-800 disabled:opacity-40"
+            >
+              رسم زقاق جديد
+            </button>
+            {editor.draft && (
+              <span className="text-[10px] font-bold text-slate-500">
+                أكمل المسودة الحالية أو ألغِها قبل بدء رسم آخر.
+              </span>
+            )}
           </section>
 
           {/* ── الخريطة + اللوحة ── */}
-          <section className="grid gap-3 lg:grid-cols-[1fr_320px]">
-            <div className="overflow-hidden rounded-2xl border border-slate-200">
+          <section
+            className={
+              isFullscreen
+                ? 'fixed inset-0 z-[2999] grid h-[100dvh] grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,38dvh)] gap-2 overflow-hidden bg-white p-2 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-1'
+                : 'grid gap-3 lg:grid-cols-[1fr_320px]'
+            }
+            data-testid={isFullscreen ? 'map-fullscreen-layout' : undefined}
+          >
+            <div
+              className={`overflow-hidden rounded-2xl border border-slate-200 ${
+                isFullscreen ? 'flex min-h-0 flex-col rounded-xl' : ''
+              }`}
+            >
+              <div className="flex shrink-0 items-center justify-between gap-2 bg-white px-3 py-2">
+                <span className="text-[11px] font-black text-slate-600">
+                  {activeZone.name} · {isCreating ? 'رسم عنصر جديد' : 'تحرير الخريطة'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsFullscreen((value) => !value)}
+                  aria-pressed={isFullscreen}
+                  aria-label={isFullscreen ? 'إنهاء ملء الشاشة' : 'عرض الخريطة بملء الشاشة'}
+                  data-testid="map-fullscreen-toggle"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-black text-slate-700 shadow-sm hover:bg-slate-50"
+                >
+                  {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+                  {isFullscreen ? 'إنهاء ملء الشاشة' : 'ملء الشاشة'}
+                </button>
+              </div>
               <MapContainer
-                center={[33.30, 44.42]}
+                center={[33.3, 44.42]}
                 zoom={13}
-                style={{ height: '520px' }}
+                style={
+                  isFullscreen
+                    ? { height: '100%', minHeight: 0, flex: '1 1 0%' }
+                    : { height: '520px' }
+                }
                 /* نفس سقف الاستيراد — Leaflet الافتراضي ١٨ وليس ١٩ */
                 maxZoom={MAP_MAX_ZOOM}
                 scrollWheelZoom
               >
+                <InvalidateMapSize fullscreen={isFullscreen} />
+                <MapClickListener enabled={isCreating && drawingEnabled} onPoint={addDrawPoint} />
                 <MapTiles theme={theme} />
                 {/* الحدود أولاً: الشوارع والأزقة تُرسم فوقها فتبقى مقروءة */}
                 <ZoneOutlinesLayer
@@ -481,10 +709,18 @@ export default function MapPlanningEditorPage() {
                     /* العنصر المطلوب من الجدول يُبرَز بسماكة ووهج — يُرى داخل شبكة الزون لا معزولاً */
                     pathOptions={{
                       color: isFocused('street', s.id) ? '#0e7490' : KIND_COLOR[s.kind],
-                      weight: isFocused('street', s.id) ? 9 : selected?.kind === 'street' && selected.row.id === s.id ? 7 : 4,
+                      weight: isFocused('street', s.id)
+                        ? 9
+                        : selected?.kind === 'street' && selected.row.id === s.id
+                          ? 7
+                          : 4,
                       opacity: isFocused('street', s.id) ? 1 : 0.9,
                     }}
-                    eventHandlers={{ click: () => setSelected({ kind: 'street', row: s }) }}
+                    eventHandlers={{
+                      click: () => {
+                        if (!editor.draft) setSelected({ kind: 'street', row: s })
+                      },
+                    }}
                   >
                     <Tooltip>{`${s.code} · ${s.name ?? 'بلا اسم'} · ${Math.round(s.length_m)} م`}</Tooltip>
                   </Polyline>
@@ -495,11 +731,19 @@ export default function MapPlanningEditorPage() {
                     positions={a.path}
                     pathOptions={{
                       color: isFocused('alley', a.id) ? '#0e7490' : ALLEY_COLOR,
-                      weight: isFocused('alley', a.id) ? 8 : selected?.kind === 'alley' && selected.row.id === a.id ? 6 : 2,
+                      weight: isFocused('alley', a.id)
+                        ? 8
+                        : selected?.kind === 'alley' && selected.row.id === a.id
+                          ? 6
+                          : 2,
                       opacity: isFocused('alley', a.id) ? 1 : 0.75,
                       dashArray: isFocused('alley', a.id) ? undefined : '4 3',
                     }}
-                    eventHandlers={{ click: () => setSelected({ kind: 'alley', row: a }) }}
+                    eventHandlers={{
+                      click: () => {
+                        if (!editor.draft) setSelected({ kind: 'alley', row: a })
+                      },
+                    }}
                   >
                     <Tooltip>{`${a.code} · ${a.name ?? 'بلا اسم'} · ${Math.round(a.length_m)} م`}</Tooltip>
                   </Polyline>
@@ -508,16 +752,33 @@ export default function MapPlanningEditorPage() {
                 {/* ── وضع التعديل: المسودة + نقاط السحب ── */}
                 {editor.draft && (
                   <>
-                    <Polyline
-                      positions={editor.draft.pts as [number, number][]}
-                      pathOptions={{ color: zoneBorderColor(theme), weight: 6, opacity: 0.95 }}
-                    />
+                    {editor.draft.pts.length >= 2 && (
+                      <Polyline
+                        positions={editor.draft.pts as [number, number][]}
+                        pathOptions={{
+                          color: zoneBorderColor(theme),
+                          weight: insertVertexMode ? 9 : 6,
+                          opacity: 0.95,
+                        }}
+                        eventHandlers={{
+                          click: (event) => {
+                            if (isCreating || !insertVertexMode || !editor.draft) return
+                            const next = insertVertexAtNearestSegment(editor.draft.pts, [
+                              event.latlng.lat,
+                              event.latlng.lng,
+                            ])
+                            editor.apply({ pts: next })
+                          },
+                        }}
+                      />
+                    )}
                     {editor.draft.pts.map((pt, i) => (
                       <Marker
                         key={`v-${i}-${pt[0]}-${pt[1]}`}
                         position={pt as [number, number]}
                         icon={VERTEX_ICON}
                         draggable
+                        bubblingMouseEvents={false}
                         eventHandlers={{
                           dragend: (e) => {
                             const { lat, lng } = e.target.getLatLng()
@@ -535,7 +796,11 @@ export default function MapPlanningEditorPage() {
               <Legend theme={theme} shownLineCount={shownStreets.length + shownAlleys.length} />
             </div>
 
-            <aside className="space-y-3">
+            <aside
+              className={
+                isFullscreen ? 'min-h-0 space-y-3 overflow-y-auto lg:max-h-full' : 'space-y-3'
+              }
+            >
               {editor.draft ? (
                 <EditPanel
                   draft={editor.draft}
@@ -544,65 +809,75 @@ export default function MapPlanningEditorPage() {
                   canRedo={editor.canRedo}
                   valid={editor.valid}
                   saving={saveStreet.isPending || saveAlley.isPending}
+                  isNew={isCreating}
+                  mahallas={mahallas}
+                  drawingEnabled={drawingEnabled}
+                  insertVertexMode={insertVertexMode}
                   onName={(v) => editor.apply({ name: v })}
-                  onKind={(v) => editor.apply({ kind: v })}
+                  onKind={(value) => {
+                    const draft = editor.draft
+                    if (!draft || draft.target.kind !== 'street') return
+                    const kind = value as StreetKind
+                    if (draft.kind === kind) return
+                    editor.apply({
+                      kind,
+                      target: {
+                        ...draft.target,
+                        code: streetCodeForKind(kind, streets, draft.target),
+                      },
+                    })
+                  }}
+                  onWidth={(v) => editor.apply({ width_m: v, width_source: 'entered' })}
+                  onMahalla={(v) => editor.apply({ mahalla_id: v || null })}
+                  onRemovePoint={(index) => {
+                    if (!editor.draft || editor.draft.pts.length <= 2) return
+                    editor.apply({ pts: editor.draft.pts.filter((_, i) => i !== index) })
+                  }}
+                  onToggleDrawing={() => setDrawingEnabled((value) => !value)}
+                  onToggleInsertVertex={() => setInsertVertexMode((value) => !value)}
                   onUndo={editor.undo}
                   onRedo={editor.redo}
-                  onCancel={() => {
-                    editor.cancel()
-                    setSelected(null)
-                  }}
+                  onCancel={cancelEditing}
                   onSave={() => {
                     const d = editor.prepareSave()
                     if (!d || !activeZoneId) return
-                    const done = () => {
-                      editor.cancel()
-                      setSelected(null)
-                    }
+                    const done = cancelEditing
                     if (d.target.kind === 'street') {
-                      /**
-                       * ⚠ الحقول غير المعروضة في المحرّر تُمرَّر كما هي.
-                       *   عدم تمريرها كان يعني إمّا `null` للعرض (فترفضه القاعدة
-                       *   NOT NULL) أو كسر صفة الجسر؛ وتمريرها بالقيمة الحالية
-                       *   هو الوحيد الذي «يعدّل ما طلبه المشرف فقط».
-                       */
-                      const street = streets.find((x) => x.id === d.target.id)
+                      const street = d.target.id
+                        ? streets.find((x) => x.id === d.target.id)
+                        : undefined
                       saveStreet.mutate(
                         {
-                          id: d.target.id,
+                          ...(d.target.id ? { id: d.target.id } : {}),
                           zone_id: activeZoneId,
                           code: d.target.code,
                           name: d.name?.trim() || null,
                           kind: d.kind as StreetKind,
                           path: d.pts as MapPoint[],
-                          width_m: street?.width_m ?? undefined,
-                          is_bridge: street?.is_bridge,
+                          width_m: d.width_m,
+                          ...(street ? { is_bridge: street.is_bridge } : {}),
                         },
                         { onSuccess: done },
                       )
                     } else {
-                      const alley = alleys.find((a) => a.id === d.target.id)
-                      /**
-                       * الزقاق يحمل محلةً إلزامية في القاعدة. غيابها هنا ليس
-                       * «لا شيء يحدث» — كان `return` صامتاً بلا رسالة، فيظنّ
-                       * المشرف أن الحفظ جرى. الآن يُبلَّغ صراحةً.
-                       */
-                      if (!alley?.mahalla_id) {
+                      if (!d.mahalla_id) {
                         addToast({
                           type: 'error',
-                          message: 'هذا الزقاق بلا محلة في القاعدة — لا يمكن حفظه. اربطه بمحلة من الجدول أولاً.',
+                          message: 'اختر محلة للزقاق قبل الحفظ.',
                         })
                         return
                       }
                       saveAlley.mutate(
                         {
-                          id: d.target.id,
+                          ...(d.target.id ? { id: d.target.id } : {}),
                           zone_id: activeZoneId,
-                          mahalla_id: alley.mahalla_id,
+                          mahalla_id: d.mahalla_id,
                           code: d.target.code,
                           name: d.name?.trim() || null,
                           path: d.pts as MapPoint[],
-                          width_m: alley.width_m ?? undefined,
+                          width_m: d.width_m,
+                          width_source: d.width_source,
+                          ...(!d.target.id ? { link_source: 'manual' as const } : {}),
                         },
                         { onSuccess: done },
                       )
@@ -617,15 +892,32 @@ export default function MapPlanningEditorPage() {
                   setLinkTo={setLinkTo}
                   onEdit={() => {
                     const r = selected.row
+                    const alley = selected.kind === 'alley' ? (selected.row as MapAlley) : null
+                    const widthSource = alley?.width_source
                     editor.begin({
                       kind: selected.kind,
                       id: r.id,
                       code: r.code,
                       pts: r.path.map((p) => [p[0], p[1]] as LatLng),
                       name: r.name,
-                      kindValue: selected.kind === 'street' ? (selected.row as MapStreet).kind : 'alley',
+                      kindValue:
+                        selected.kind === 'street' ? (selected.row as MapStreet).kind : 'alley',
+                      width_m: r.width_m,
+                      mahalla_id: alley?.mahalla_id,
+                      width_source:
+                        widthSource === 'measured' ||
+                        widthSource === 'entered' ||
+                        widthSource === 'default'
+                          ? widthSource
+                          : 'default',
                     })
+                    setDrawingEnabled(false)
+                    setInsertVertexMode(false)
                   }}
+                  onArchive={handleArchiveSelected}
+                  archiving={
+                    selected.kind === 'street' ? archiveStreet.isPending : archiveAlley.isPending
+                  }
                   onLink={(mahallaId) => {
                     if (!activeZoneId || selected.kind !== 'alley') return
                     linkAlley.mutate(
@@ -707,7 +999,9 @@ function Stat({
     >
       <p className="text-[11px] font-black text-slate-500">{label}</p>
       <p className="mt-1 text-2xl font-black text-slate-900">{value}</p>
-      <p className={`text-[11px] font-bold ${warn ? 'text-amber-800' : 'text-slate-500'}`}>{note}</p>
+      <p className={`text-[11px] font-bold ${warn ? 'text-amber-800' : 'text-slate-500'}`}>
+        {note}
+      </p>
     </article>
   )
 }
@@ -718,21 +1012,35 @@ function Legend({ theme, shownLineCount }: { theme: 'light' | 'dark'; shownLineC
       ? 'bg-slate-900/85 text-white border-white/10'
       : 'bg-white/95 text-slate-800 border-slate-200'
   return (
-    <div className={`flex flex-wrap items-center gap-3 border-t px-3 py-2 text-[11px] font-bold ${base}`}>
+    <div
+      className={`flex flex-wrap items-center gap-3 border-t px-3 py-2 text-[11px] font-bold ${base}`}
+    >
       <span className="flex items-center gap-1">
-        <span className="inline-block h-1 w-5 rounded" style={{ backgroundColor: KIND_COLOR.primary }} />
+        <span
+          className="inline-block h-1 w-5 rounded"
+          style={{ backgroundColor: KIND_COLOR.primary }}
+        />
         رئيسي
       </span>
       <span className="flex items-center gap-1">
-        <span className="inline-block h-1 w-5 rounded" style={{ backgroundColor: KIND_COLOR.secondary }} />
+        <span
+          className="inline-block h-1 w-5 rounded"
+          style={{ backgroundColor: KIND_COLOR.secondary }}
+        />
         ثانوي
       </span>
       <span className="flex items-center gap-1">
-        <span className="inline-block h-1 w-5 rounded" style={{ backgroundColor: KIND_COLOR.tertiary }} />
+        <span
+          className="inline-block h-1 w-5 rounded"
+          style={{ backgroundColor: KIND_COLOR.tertiary }}
+        />
         ثالثة
       </span>
       <span className="flex items-center gap-1">
-        <span className="inline-block h-1 w-5 rounded" style={{ backgroundColor: KIND_COLOR.local }} />
+        <span
+          className="inline-block h-1 w-5 rounded"
+          style={{ backgroundColor: KIND_COLOR.local }}
+        />
         محلي
       </span>
       <span className="flex items-center gap-1">
@@ -753,6 +1061,8 @@ function DetailsCard({
   setLinkTo,
   onLink,
   onEdit,
+  onArchive,
+  archiving,
   onClose,
   linking,
 }: {
@@ -762,6 +1072,8 @@ function DetailsCard({
   setLinkTo: (v: string) => void
   onLink: (mahallaId: string) => void
   onEdit: () => void
+  onArchive: () => void
+  archiving: boolean
   onClose: () => void
   linking: boolean
 }) {
@@ -773,9 +1085,7 @@ function DetailsCard({
     <section className="rounded-2xl border border-slate-200 bg-white p-4">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="text-[11px] font-black text-slate-500">
-            {isStreet ? 'شارع' : 'زقاق'}
-          </p>
+          <p className="text-[11px] font-black text-slate-500">{isStreet ? 'شارع' : 'زقاق'}</p>
           <h2 className="text-lg font-black text-slate-900">{row.code}</h2>
           <p className="text-xs font-bold text-slate-600">{row.name ?? 'بلا اسم'}</p>
         </div>
@@ -788,6 +1098,17 @@ function DetailsCard({
           >
             <Pencil size={11} />
             تعديل
+          </button>
+          <button
+            type="button"
+            onClick={onArchive}
+            disabled={archiving}
+            data-testid="archive-place"
+            aria-label={`أرشفة ${row.code}`}
+            className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-black text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+          >
+            <Archive size={11} />
+            {archiving ? 'جارٍ…' : 'أرشفة'}
           </button>
           <button
             type="button"
