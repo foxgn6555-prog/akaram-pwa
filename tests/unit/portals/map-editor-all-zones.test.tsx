@@ -22,6 +22,13 @@ const h = vi.hoisted(() => ({
   polygons: [] as Array<{ color: string; weight: number; dash?: string }>,
   picked: [] as string[],
   begin: vi.fn(),
+  map: {
+    fitBounds: vi.fn(),
+    on: vi.fn(),
+    off: vi.fn(),
+    invalidateSize: vi.fn(),
+    getContainer: () => null,
+  },
 }))
 
 // الصفحة تستورد { divIcon } تصديراً مسمّى (لا default.divIcon)
@@ -31,15 +38,8 @@ vi.mock('leaflet', () => ({
   default: { divIcon: vi.fn(() => ({})), latLngBounds: vi.fn((p: unknown) => p) },
 }))
 vi.mock('react-leaflet', () => {
-  const map = {
-    fitBounds: vi.fn(),
-    on: vi.fn(),
-    off: vi.fn(),
-    invalidateSize: vi.fn(),
-    getContainer: () => null,
-  }
   return {
-    useMap: () => map,
+    useMap: () => h.map,
     MapContainer: ({ children }: { children: ReactNode }) => (
       <div data-testid="map">{children}</div>
     ),
@@ -165,6 +165,7 @@ describe('③ محرّر الخريطة — عرض جميع الزونات', () 
   beforeEach(() => {
     h.polygons.length = 0
     h.begin.mockClear()
+    h.map.invalidateSize.mockClear()
   })
 
   it('الافتراضي مُطفأ — يفتح المستخدم على زونه لا على خريطة الأزونات', () => {
@@ -230,14 +231,34 @@ describe('③ محرّر الخريطة — عرض جميع الزونات', () 
     expect(zonePressed().length).toBe(1)
   })
 
-  it('يفتح عرض الخريطة بملء الشاشة ويغلقه بمفتاح Escape', () => {
-    renderPage()
-    const fullscreen = screen.getByTestId('map-fullscreen-toggle')
-    fireEvent.click(fullscreen)
-    expect(screen.getByTestId('map-fullscreen-layout')).toBeInTheDocument()
-    expect(fullscreen).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(screen.queryByTestId('map-fullscreen-layout')).not.toBeInTheDocument()
+  it('على عرض هاتف: الخريطة تخرج من غلاف البوابة وتغطي نافذة العرض وتستجيب لـEscape', () => {
+    const width = Object.getOwnPropertyDescriptor(window, 'innerWidth')
+    const height = Object.getOwnPropertyDescriptor(window, 'innerHeight')
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 })
+
+    try {
+      renderPage()
+      fireEvent.click(screen.getByTestId('map-fullscreen-toggle'))
+
+      const layout = screen.getByTestId('map-fullscreen-layout')
+      expect(layout.parentElement).toBe(document.body)
+      expect(layout).toHaveStyle({ width: '100vw', height: '100dvh' })
+      expect(screen.getByTestId('map-fullscreen-canvas')).toHaveClass('absolute', 'inset-0')
+      expect(screen.getByRole('button', { name: 'إنهاء ملء الشاشة' })).toBeVisible()
+      expect(h.map.invalidateSize).toHaveBeenCalledWith({ pan: false })
+      const invalidationsBeforeResize = h.map.invalidateSize.mock.calls.length
+      window.dispatchEvent(new Event('resize'))
+      expect(h.map.invalidateSize.mock.calls.length).toBeGreaterThan(invalidationsBeforeResize)
+      expect(document.body.style.overflow).toBe('hidden')
+
+      fireEvent.keyDown(document, { key: 'Escape' })
+      expect(screen.queryByTestId('map-fullscreen-layout')).not.toBeInTheDocument()
+      expect(document.body.style.overflow).not.toBe('hidden')
+    } finally {
+      if (width) Object.defineProperty(window, 'innerWidth', width)
+      if (height) Object.defineProperty(window, 'innerHeight', height)
+    }
   })
 
   it('يبدأ رسم شارع أو زقاق بكود تسلسلي مناسب للتصنيف', () => {

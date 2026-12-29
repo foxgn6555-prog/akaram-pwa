@@ -274,6 +274,65 @@ export function useArchiveAlley() {
   })
 }
 
+function restoreErrorMessage(error: unknown): string {
+  const handled = handleAppError(error, { scope: 'map-planning-restore' })
+  const source = error as { code?: string; message?: string; cause?: unknown }
+  const cause = source?.cause as { message?: string; details?: string; hint?: string } | undefined
+  const detail = [source?.message, cause?.message, cause?.details, cause?.hint]
+    .filter(Boolean)
+    .join(' ')
+
+  if (source?.code === '42501' || source?.code === 'PGRST301') {
+    return 'ليست لديك صلاحية استعادة هذا العنصر.'
+  }
+  if (source?.code === 'PGRST116') {
+    return 'لم تعد حالة العنصر مؤرشفة — حدّث القائمة قبل المحاولة مجدداً.'
+  }
+  if (detail.includes('MAP_OVERLAP')) {
+    const conflict = detail.match(/MAP_OVERLAP:\s*([^\n]+)/)?.[1]
+    return conflict
+      ? `رُفضت الاستعادة: ${conflict}. بقي العنصر مؤرشَفاً.`
+      : 'رُفضت الاستعادة بسبب تداخل المسار مع عنصر فعّال. بقي العنصر مؤرشَفاً.'
+  }
+  if (source?.code === '23505') {
+    return 'رُفضت الاستعادة: يوجد عنصر فعّال يستخدم المفتاح أو قطعة OSM نفسها. لم تتغير الحالة.'
+  }
+  if (source?.code === '23514') {
+    return 'رُفضت الاستعادة لفشل فحص هندسي أو قيد بيانات. بقي العنصر مؤرشَفاً دون تغيير.'
+  }
+  return handled.message
+}
+
+export function useRestoreStreet() {
+  const invalidate = useInvalidateZone()
+  const addToast = useUiStore((s) => s.addToast)
+  return useMutation({
+    mutationFn: (v: { id: string; zoneId: string }) => mapPlanningSdk.restoreStreet(v.id),
+    onSuccess: (_d, v) => {
+      invalidate(v.zoneId)
+      addToast({ type: 'success', message: 'تمت استعادة الشارع كمسودة غير موثّقة' })
+    },
+    onError: (error) => {
+      addToast({ type: 'error', message: restoreErrorMessage(error) })
+    },
+  })
+}
+
+export function useRestoreAlley() {
+  const invalidate = useInvalidateZone()
+  const addToast = useUiStore((s) => s.addToast)
+  return useMutation({
+    mutationFn: (v: { id: string; zoneId: string }) => mapPlanningSdk.restoreAlley(v.id),
+    onSuccess: (_d, v) => {
+      invalidate(v.zoneId)
+      addToast({ type: 'success', message: 'تمت استعادة الزقاق كمسودة غير موثّقة' })
+    },
+    onError: (error) => {
+      addToast({ type: 'error', message: restoreErrorMessage(error) })
+    },
+  })
+}
+
 export function useDecideReview() {
   const invalidate = useInvalidateZone()
   const addToast = useUiStore((s) => s.addToast)
