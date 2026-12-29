@@ -1,0 +1,2 @@
+const e="جزيرة الأكارم";function r(t){const n=t.trim();return n?n.includes(e)?n:`${n} — ${e}`:e}function i(){if(typeof window>"u")return!1;try{return window.navigator.standalone===!0?!0:window.matchMedia?.("(display-mode: standalone)").matches===!0}catch{return!1}}function o(t){return i()?t.trim():r(t)}function u(t){if(typeof document>"u")return()=>{};const n=document.title;return document.title=o(t),()=>{document.title=n}}export{u as a};
+//# sourceMappingURL=document-title-ULisNYbe.js.map
