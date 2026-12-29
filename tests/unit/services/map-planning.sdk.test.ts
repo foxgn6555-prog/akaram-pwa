@@ -434,6 +434,21 @@ describe('mapPlanningSdk — الأرشيف وحارس الحذف', () => {
     expect(h.state.deleteCalled).toBe(0)
   })
 
+  it('استعادة الشارع والزقاق تقتصر على المؤرشف وتعيدهما كمسودتين دون حذف', async () => {
+    h.state.result = { data: { id: 'restored' }, error: null }
+
+    await mapPlanningSdk.restoreStreet('s1')
+    await mapPlanningSdk.restoreAlley('a1')
+
+    expect(h.state.calls.from).toEqual(['map_streets', 'map_alleys'])
+    expect(h.state.updatePayloads).toEqual([{ status: 'draft' }, { status: 'draft' }])
+    expect(h.state.eqCalls).toContainEqual(['id', 's1'])
+    expect(h.state.eqCalls).toContainEqual(['id', 'a1'])
+    expect(h.state.eqCalls).toContainEqual(['status', 'archived'])
+    expect(h.state.singleCalled).toBe(2)
+    expect(h.state.deleteCalled).toBe(0)
+  })
+
   it('visitReports يمرّر المدى والزون، ويُعيد الصفوف كما هي', async () => {
     h.state.result = {
       data: [{ placeday: '2026-11-01', visits_count: 380, zones_count: 8, days_count: 1 }],

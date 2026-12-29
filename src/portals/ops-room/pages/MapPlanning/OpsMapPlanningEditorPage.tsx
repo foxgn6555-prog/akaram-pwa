@@ -12,6 +12,7 @@
  * ويُعرض كما هو بدل رسالة عامة.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useSearchParams } from 'react-router'
 import { MapContainer, Polyline, Marker, Tooltip, useMap } from 'react-leaflet'
 import { divIcon, type LeafletMouseEvent } from 'leaflet'
@@ -137,7 +138,20 @@ function FlyToFocus({ points, focusKey }: { points: [number, number][]; focusKey
 function InvalidateMapSize({ fullscreen }: { fullscreen: boolean }) {
   const map = useMap()
   useEffect(() => {
-    map.invalidateSize({ pan: false })
+    const invalidate = () => map.invalidateSize({ pan: false })
+    const container = map.getContainer()
+    const observer =
+      container && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(invalidate) : null
+
+    // Portal/viewport transitions may settle a frame after React commits.
+    invalidate()
+    if (container) observer?.observe(container)
+    window.addEventListener('resize', invalidate)
+
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', invalidate)
+    }
   }, [fullscreen, map])
   return null
 }
@@ -470,6 +484,365 @@ export default function MapPlanningEditorPage() {
       return next
     })
 
+  const renderMapWorkspace = () => {
+    if (!activeZone) return null
+    const hasAsideContent = Boolean(editor.draft || selected || reviews.length > 0)
+    return (
+      <section
+        className={
+          isFullscreen
+            ? 'fixed inset-0 z-[2999] grid h-[100dvh] w-screen grid-cols-1 grid-rows-1 overflow-hidden bg-white lg:grid-cols-[minmax(0,1fr)_360px]'
+            : 'grid gap-3 lg:grid-cols-[1fr_320px]'
+        }
+        style={isFullscreen ? { height: '100dvh', width: '100vw' } : undefined}
+        data-testid={isFullscreen ? 'map-fullscreen-layout' : undefined}
+      >
+        <div
+          className={
+            isFullscreen
+              ? 'absolute inset-0 min-h-0 overflow-hidden bg-white lg:relative lg:col-start-1 lg:row-start-1 lg:rounded-xl lg:border lg:border-slate-200'
+              : 'relative overflow-hidden rounded-2xl border border-slate-200'
+          }
+          data-testid={isFullscreen ? 'map-fullscreen-canvas' : undefined}
+        >
+          <div
+            className={
+              isFullscreen
+                ? 'absolute z-[1100] flex max-w-[calc(100%-4.5rem)] items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 shadow-lg backdrop-blur'
+                : 'flex items-center justify-between gap-2 bg-white px-3 py-2'
+            }
+            style={
+              isFullscreen
+                ? {
+                    top: 'calc(env(safe-area-inset-top) + 0.5rem)',
+                    right: 'calc(env(safe-area-inset-right) + 0.5rem)',
+                  }
+                : undefined
+            }
+          >
+            <span className="text-[11px] font-black text-slate-600">
+              {activeZone.name} · {isCreating ? 'رسم عنصر جديد' : 'تحرير الخريطة'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsFullscreen((value) => !value)}
+              aria-pressed={isFullscreen}
+              aria-label={isFullscreen ? 'إنهاء ملء الشاشة' : 'عرض الخريطة بملء الشاشة'}
+              data-testid="map-fullscreen-toggle"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-950 px-3 py-2 text-[10px] font-black text-white shadow-sm hover:bg-slate-800"
+            >
+              {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+              {isFullscreen ? 'إنهاء ملء الشاشة' : 'ملء الشاشة'}
+            </button>
+          </div>
+          <MapContainer
+            center={[33.3, 44.42]}
+            zoom={13}
+            className={isFullscreen ? 'absolute inset-0 h-full w-full' : 'h-auto w-full'}
+            style={
+              isFullscreen ? { height: '100%', minHeight: 0, width: '100%' } : { height: '520px' }
+            }
+            /* نفس سقف الاستيراد — Leaflet الافتراضي ١٨ وليس ١٩ */
+            maxZoom={MAP_MAX_ZOOM}
+            scrollWheelZoom
+          >
+            <InvalidateMapSize fullscreen={isFullscreen} />
+            <MapClickListener enabled={isCreating && drawingEnabled} onPoint={addDrawPoint} />
+            <MapTiles theme={theme} />
+            {/* الحدود أولاً: الشوارع والأزقة تُرسم فوقها فتبقى مقروءة */}
+            <ZoneOutlinesLayer
+              outlines={outlines}
+              activeZoneId={activeZoneId}
+              onPick={pickZone}
+              theme={theme}
+            />
+            {/* وصول من الجدول: لا ملاءمة عامة — نطير إلى العنصر المطلوب فقط.
+                    إبقاء الاثنين معاً كان يترك الخريطة تتقافز: ملاءمة الكل ثم طيران. */}
+            {focus ? (
+              <FlyToFocus points={focusPoints} focusKey={focusParam} />
+            ) : (
+              <FitBounds points={boundsPoints} />
+            )}
+            {shownStreets.map((s) => (
+              <Polyline
+                key={s.id}
+                positions={s.path}
+                /* العنصر المطلوب من الجدول يُبرَز بسماكة ووهج — يُرى داخل شبكة الزون لا معزولاً */
+                pathOptions={{
+                  color: isFocused('street', s.id) ? '#0e7490' : KIND_COLOR[s.kind],
+                  weight: isFocused('street', s.id)
+                    ? 9
+                    : selected?.kind === 'street' && selected.row.id === s.id
+                      ? 7
+                      : 4,
+                  opacity: isFocused('street', s.id) ? 1 : 0.9,
+                }}
+                eventHandlers={{
+                  click: () => {
+                    if (!editor.draft) setSelected({ kind: 'street', row: s })
+                  },
+                }}
+              >
+                <Tooltip>{`${s.code} · ${s.name ?? 'بلا اسم'} · ${Math.round(s.length_m)} م`}</Tooltip>
+              </Polyline>
+            ))}
+            {shownAlleys.map((a) => (
+              <Polyline
+                key={a.id}
+                positions={a.path}
+                pathOptions={{
+                  color: isFocused('alley', a.id) ? '#0e7490' : ALLEY_COLOR,
+                  weight: isFocused('alley', a.id)
+                    ? 8
+                    : selected?.kind === 'alley' && selected.row.id === a.id
+                      ? 6
+                      : 2,
+                  opacity: isFocused('alley', a.id) ? 1 : 0.75,
+                  dashArray: isFocused('alley', a.id) ? undefined : '4 3',
+                }}
+                eventHandlers={{
+                  click: () => {
+                    if (!editor.draft) setSelected({ kind: 'alley', row: a })
+                  },
+                }}
+              >
+                <Tooltip>{`${a.code} · ${a.name ?? 'بلا اسم'} · ${Math.round(a.length_m)} م`}</Tooltip>
+              </Polyline>
+            ))}
+
+            {/* ── وضع التعديل: المسودة + نقاط السحب ── */}
+            {editor.draft && (
+              <>
+                {editor.draft.pts.length >= 2 && (
+                  <Polyline
+                    positions={editor.draft.pts as [number, number][]}
+                    pathOptions={{
+                      color: zoneBorderColor(theme),
+                      weight: insertVertexMode ? 9 : 6,
+                      opacity: 0.95,
+                    }}
+                    eventHandlers={{
+                      click: (event) => {
+                        if (isCreating || !insertVertexMode || !editor.draft) return
+                        const next = insertVertexAtNearestSegment(editor.draft.pts, [
+                          event.latlng.lat,
+                          event.latlng.lng,
+                        ])
+                        editor.apply({ pts: next })
+                      },
+                    }}
+                  />
+                )}
+                {editor.draft.pts.map((pt, i) => (
+                  <Marker
+                    key={`v-${i}-${pt[0]}-${pt[1]}`}
+                    position={pt as [number, number]}
+                    icon={VERTEX_ICON}
+                    draggable
+                    bubblingMouseEvents={false}
+                    eventHandlers={{
+                      dragend: (e) => {
+                        const { lat, lng } = e.target.getLatLng()
+                        const next = editor.draft!.pts.map((p, k) =>
+                          k === i ? ([lat, lng] as LatLng) : p,
+                        )
+                        editor.apply({ pts: next })
+                      },
+                    }}
+                  />
+                ))}
+              </>
+            )}
+          </MapContainer>
+          {isFullscreen ? (
+            <div className="absolute left-3 top-[5.5rem] z-[1000] max-w-[calc(100%-1.5rem)] overflow-hidden rounded-xl shadow-lg">
+              <Legend theme={theme} shownLineCount={shownStreets.length + shownAlleys.length} />
+            </div>
+          ) : (
+            <Legend theme={theme} shownLineCount={shownStreets.length + shownAlleys.length} />
+          )}
+        </div>
+
+        <aside
+          data-testid={isFullscreen ? 'map-fullscreen-panel' : undefined}
+          className={
+            isFullscreen
+              ? `absolute inset-x-0 bottom-0 z-[1000] max-h-[min(42dvh,24rem)] space-y-3 overflow-y-auto overscroll-contain border-t border-slate-200 bg-white/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-2xl backdrop-blur lg:relative lg:inset-auto lg:col-start-2 lg:row-start-1 lg:max-h-full lg:rounded-xl lg:border lg:p-3 lg:shadow-none ${
+                  hasAsideContent ? '' : 'hidden lg:block'
+                }`
+              : 'space-y-3'
+          }
+        >
+          {editor.draft ? (
+            <EditPanel
+              draft={editor.draft}
+              errors={editor.errors}
+              canUndo={editor.canUndo}
+              canRedo={editor.canRedo}
+              valid={editor.valid}
+              saving={saveStreet.isPending || saveAlley.isPending}
+              isNew={isCreating}
+              mahallas={mahallas}
+              drawingEnabled={drawingEnabled}
+              insertVertexMode={insertVertexMode}
+              onName={(v) => editor.apply({ name: v })}
+              onKind={(value) => {
+                const draft = editor.draft
+                if (!draft || draft.target.kind !== 'street') return
+                const kind = value as StreetKind
+                if (draft.kind === kind) return
+                editor.apply({
+                  kind,
+                  target: {
+                    ...draft.target,
+                    code: streetCodeForKind(kind, streets, draft.target),
+                  },
+                })
+              }}
+              onWidth={(v) => editor.apply({ width_m: v, width_source: 'entered' })}
+              onMahalla={(v) => editor.apply({ mahalla_id: v || null })}
+              onRemovePoint={(index) => {
+                if (!editor.draft || editor.draft.pts.length <= 2) return
+                editor.apply({ pts: editor.draft.pts.filter((_, i) => i !== index) })
+              }}
+              onToggleDrawing={() => setDrawingEnabled((value) => !value)}
+              onToggleInsertVertex={() => setInsertVertexMode((value) => !value)}
+              onUndo={editor.undo}
+              onRedo={editor.redo}
+              onCancel={cancelEditing}
+              onSave={() => {
+                const d = editor.prepareSave()
+                if (!d || !activeZoneId) return
+                const done = cancelEditing
+                if (d.target.kind === 'street') {
+                  const street = d.target.id ? streets.find((x) => x.id === d.target.id) : undefined
+                  saveStreet.mutate(
+                    {
+                      ...(d.target.id ? { id: d.target.id } : {}),
+                      zone_id: activeZoneId,
+                      code: d.target.code,
+                      name: d.name?.trim() || null,
+                      kind: d.kind as StreetKind,
+                      path: d.pts as MapPoint[],
+                      width_m: d.width_m,
+                      ...(street ? { is_bridge: street.is_bridge } : {}),
+                    },
+                    { onSuccess: done },
+                  )
+                } else {
+                  if (!d.mahalla_id) {
+                    addToast({
+                      type: 'error',
+                      message: 'اختر محلة للزقاق قبل الحفظ.',
+                    })
+                    return
+                  }
+                  saveAlley.mutate(
+                    {
+                      ...(d.target.id ? { id: d.target.id } : {}),
+                      zone_id: activeZoneId,
+                      mahalla_id: d.mahalla_id,
+                      code: d.target.code,
+                      name: d.name?.trim() || null,
+                      path: d.pts as MapPoint[],
+                      width_m: d.width_m,
+                      width_source: d.width_source,
+                      ...(!d.target.id ? { link_source: 'manual' as const } : {}),
+                    },
+                    { onSuccess: done },
+                  )
+                }
+              }}
+            />
+          ) : selected ? (
+            <DetailsCard
+              selected={selected}
+              mahallas={mahallas}
+              linkTo={linkTo}
+              setLinkTo={setLinkTo}
+              onEdit={() => {
+                const r = selected.row
+                const alley = selected.kind === 'alley' ? (selected.row as MapAlley) : null
+                const widthSource = alley?.width_source
+                editor.begin({
+                  kind: selected.kind,
+                  id: r.id,
+                  code: r.code,
+                  pts: r.path.map((p) => [p[0], p[1]] as LatLng),
+                  name: r.name,
+                  kindValue:
+                    selected.kind === 'street' ? (selected.row as MapStreet).kind : 'alley',
+                  width_m: r.width_m,
+                  mahalla_id: alley?.mahalla_id,
+                  width_source:
+                    widthSource === 'measured' ||
+                    widthSource === 'entered' ||
+                    widthSource === 'default'
+                      ? widthSource
+                      : 'default',
+                })
+                setDrawingEnabled(false)
+                setInsertVertexMode(false)
+              }}
+              onArchive={handleArchiveSelected}
+              archiving={
+                selected.kind === 'street' ? archiveStreet.isPending : archiveAlley.isPending
+              }
+              onLink={(mahallaId) => {
+                if (!activeZoneId || selected.kind !== 'alley') return
+                linkAlley.mutate(
+                  { alleyId: selected.row.id, mahallaId, zoneId: activeZoneId },
+                  { onSuccess: () => setSelected(null) },
+                )
+              }}
+              onClose={() => setSelected(null)}
+              linking={linkAlley.isPending}
+            />
+          ) : (
+            <p className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-5 text-center text-xs font-bold text-slate-500">
+              اختر شارعاً أو زقاقاً من الخريطة لعرض تفاصيله
+            </p>
+          )}
+
+          {reviews.length > 0 && (
+            <section className="rounded-2xl border border-amber-200 bg-amber-50 p-3">
+              <h2 className="flex items-center gap-1 text-xs font-black text-amber-900">
+                <TriangleAlert size={14} /> تقاطعات تنتظر المراجعة ({reviews.length})
+              </h2>
+              <ul className="mt-2 space-y-1">
+                {reviews.slice(0, 6).map((r) => (
+                  <li key={r.id} className="rounded-xl bg-white/70 p-2 text-[11px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-black text-slate-800">
+                        {r.record_code} ↔ {r.other_code}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={decide.isPending}
+                        onClick={() =>
+                          activeZoneId &&
+                          decide.mutate({ id: r.id, zoneId: activeZoneId, decision: 'ok' })
+                        }
+                        className="rounded-lg bg-emerald-600 px-2 py-1 text-[10px] font-black text-white disabled:opacity-40"
+                      >
+                        {decide.isPending ? '…' : 'مقبول'}
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              {reviews.length > 6 && (
+                <p className="mt-1 text-[10px] font-bold text-amber-800">
+                  و{reviews.length - 6} أخرى…
+                </p>
+              )}
+            </section>
+          )}
+        </aside>
+      </section>
+    )
+  }
+
   return (
     <div className="space-y-4" dir="rtl">
       {/* ── الرأس الموحّد + شريط الزون ── */}
@@ -643,333 +1016,7 @@ export default function MapPlanningEditorPage() {
             )}
           </section>
 
-          {/* ── الخريطة + اللوحة ── */}
-          <section
-            className={
-              isFullscreen
-                ? 'fixed inset-0 z-[2999] grid h-[100dvh] grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,38dvh)] gap-2 overflow-hidden bg-white p-2 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-1'
-                : 'grid gap-3 lg:grid-cols-[1fr_320px]'
-            }
-            data-testid={isFullscreen ? 'map-fullscreen-layout' : undefined}
-          >
-            <div
-              className={`overflow-hidden rounded-2xl border border-slate-200 ${
-                isFullscreen ? 'flex min-h-0 flex-col rounded-xl' : ''
-              }`}
-            >
-              <div className="flex shrink-0 items-center justify-between gap-2 bg-white px-3 py-2">
-                <span className="text-[11px] font-black text-slate-600">
-                  {activeZone.name} · {isCreating ? 'رسم عنصر جديد' : 'تحرير الخريطة'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setIsFullscreen((value) => !value)}
-                  aria-pressed={isFullscreen}
-                  aria-label={isFullscreen ? 'إنهاء ملء الشاشة' : 'عرض الخريطة بملء الشاشة'}
-                  data-testid="map-fullscreen-toggle"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-black text-slate-700 shadow-sm hover:bg-slate-50"
-                >
-                  {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-                  {isFullscreen ? 'إنهاء ملء الشاشة' : 'ملء الشاشة'}
-                </button>
-              </div>
-              <MapContainer
-                center={[33.3, 44.42]}
-                zoom={13}
-                style={
-                  isFullscreen
-                    ? { height: '100%', minHeight: 0, flex: '1 1 0%' }
-                    : { height: '520px' }
-                }
-                /* نفس سقف الاستيراد — Leaflet الافتراضي ١٨ وليس ١٩ */
-                maxZoom={MAP_MAX_ZOOM}
-                scrollWheelZoom
-              >
-                <InvalidateMapSize fullscreen={isFullscreen} />
-                <MapClickListener enabled={isCreating && drawingEnabled} onPoint={addDrawPoint} />
-                <MapTiles theme={theme} />
-                {/* الحدود أولاً: الشوارع والأزقة تُرسم فوقها فتبقى مقروءة */}
-                <ZoneOutlinesLayer
-                  outlines={outlines}
-                  activeZoneId={activeZoneId}
-                  onPick={pickZone}
-                  theme={theme}
-                />
-                {/* وصول من الجدول: لا ملاءمة عامة — نطير إلى العنصر المطلوب فقط.
-                    إبقاء الاثنين معاً كان يترك الخريطة تتقافز: ملاءمة الكل ثم طيران. */}
-                {focus ? (
-                  <FlyToFocus points={focusPoints} focusKey={focusParam} />
-                ) : (
-                  <FitBounds points={boundsPoints} />
-                )}
-                {shownStreets.map((s) => (
-                  <Polyline
-                    key={s.id}
-                    positions={s.path}
-                    /* العنصر المطلوب من الجدول يُبرَز بسماكة ووهج — يُرى داخل شبكة الزون لا معزولاً */
-                    pathOptions={{
-                      color: isFocused('street', s.id) ? '#0e7490' : KIND_COLOR[s.kind],
-                      weight: isFocused('street', s.id)
-                        ? 9
-                        : selected?.kind === 'street' && selected.row.id === s.id
-                          ? 7
-                          : 4,
-                      opacity: isFocused('street', s.id) ? 1 : 0.9,
-                    }}
-                    eventHandlers={{
-                      click: () => {
-                        if (!editor.draft) setSelected({ kind: 'street', row: s })
-                      },
-                    }}
-                  >
-                    <Tooltip>{`${s.code} · ${s.name ?? 'بلا اسم'} · ${Math.round(s.length_m)} م`}</Tooltip>
-                  </Polyline>
-                ))}
-                {shownAlleys.map((a) => (
-                  <Polyline
-                    key={a.id}
-                    positions={a.path}
-                    pathOptions={{
-                      color: isFocused('alley', a.id) ? '#0e7490' : ALLEY_COLOR,
-                      weight: isFocused('alley', a.id)
-                        ? 8
-                        : selected?.kind === 'alley' && selected.row.id === a.id
-                          ? 6
-                          : 2,
-                      opacity: isFocused('alley', a.id) ? 1 : 0.75,
-                      dashArray: isFocused('alley', a.id) ? undefined : '4 3',
-                    }}
-                    eventHandlers={{
-                      click: () => {
-                        if (!editor.draft) setSelected({ kind: 'alley', row: a })
-                      },
-                    }}
-                  >
-                    <Tooltip>{`${a.code} · ${a.name ?? 'بلا اسم'} · ${Math.round(a.length_m)} م`}</Tooltip>
-                  </Polyline>
-                ))}
-
-                {/* ── وضع التعديل: المسودة + نقاط السحب ── */}
-                {editor.draft && (
-                  <>
-                    {editor.draft.pts.length >= 2 && (
-                      <Polyline
-                        positions={editor.draft.pts as [number, number][]}
-                        pathOptions={{
-                          color: zoneBorderColor(theme),
-                          weight: insertVertexMode ? 9 : 6,
-                          opacity: 0.95,
-                        }}
-                        eventHandlers={{
-                          click: (event) => {
-                            if (isCreating || !insertVertexMode || !editor.draft) return
-                            const next = insertVertexAtNearestSegment(editor.draft.pts, [
-                              event.latlng.lat,
-                              event.latlng.lng,
-                            ])
-                            editor.apply({ pts: next })
-                          },
-                        }}
-                      />
-                    )}
-                    {editor.draft.pts.map((pt, i) => (
-                      <Marker
-                        key={`v-${i}-${pt[0]}-${pt[1]}`}
-                        position={pt as [number, number]}
-                        icon={VERTEX_ICON}
-                        draggable
-                        bubblingMouseEvents={false}
-                        eventHandlers={{
-                          dragend: (e) => {
-                            const { lat, lng } = e.target.getLatLng()
-                            const next = editor.draft!.pts.map((p, k) =>
-                              k === i ? ([lat, lng] as LatLng) : p,
-                            )
-                            editor.apply({ pts: next })
-                          },
-                        }}
-                      />
-                    ))}
-                  </>
-                )}
-              </MapContainer>
-              <Legend theme={theme} shownLineCount={shownStreets.length + shownAlleys.length} />
-            </div>
-
-            <aside
-              className={
-                isFullscreen ? 'min-h-0 space-y-3 overflow-y-auto lg:max-h-full' : 'space-y-3'
-              }
-            >
-              {editor.draft ? (
-                <EditPanel
-                  draft={editor.draft}
-                  errors={editor.errors}
-                  canUndo={editor.canUndo}
-                  canRedo={editor.canRedo}
-                  valid={editor.valid}
-                  saving={saveStreet.isPending || saveAlley.isPending}
-                  isNew={isCreating}
-                  mahallas={mahallas}
-                  drawingEnabled={drawingEnabled}
-                  insertVertexMode={insertVertexMode}
-                  onName={(v) => editor.apply({ name: v })}
-                  onKind={(value) => {
-                    const draft = editor.draft
-                    if (!draft || draft.target.kind !== 'street') return
-                    const kind = value as StreetKind
-                    if (draft.kind === kind) return
-                    editor.apply({
-                      kind,
-                      target: {
-                        ...draft.target,
-                        code: streetCodeForKind(kind, streets, draft.target),
-                      },
-                    })
-                  }}
-                  onWidth={(v) => editor.apply({ width_m: v, width_source: 'entered' })}
-                  onMahalla={(v) => editor.apply({ mahalla_id: v || null })}
-                  onRemovePoint={(index) => {
-                    if (!editor.draft || editor.draft.pts.length <= 2) return
-                    editor.apply({ pts: editor.draft.pts.filter((_, i) => i !== index) })
-                  }}
-                  onToggleDrawing={() => setDrawingEnabled((value) => !value)}
-                  onToggleInsertVertex={() => setInsertVertexMode((value) => !value)}
-                  onUndo={editor.undo}
-                  onRedo={editor.redo}
-                  onCancel={cancelEditing}
-                  onSave={() => {
-                    const d = editor.prepareSave()
-                    if (!d || !activeZoneId) return
-                    const done = cancelEditing
-                    if (d.target.kind === 'street') {
-                      const street = d.target.id
-                        ? streets.find((x) => x.id === d.target.id)
-                        : undefined
-                      saveStreet.mutate(
-                        {
-                          ...(d.target.id ? { id: d.target.id } : {}),
-                          zone_id: activeZoneId,
-                          code: d.target.code,
-                          name: d.name?.trim() || null,
-                          kind: d.kind as StreetKind,
-                          path: d.pts as MapPoint[],
-                          width_m: d.width_m,
-                          ...(street ? { is_bridge: street.is_bridge } : {}),
-                        },
-                        { onSuccess: done },
-                      )
-                    } else {
-                      if (!d.mahalla_id) {
-                        addToast({
-                          type: 'error',
-                          message: 'اختر محلة للزقاق قبل الحفظ.',
-                        })
-                        return
-                      }
-                      saveAlley.mutate(
-                        {
-                          ...(d.target.id ? { id: d.target.id } : {}),
-                          zone_id: activeZoneId,
-                          mahalla_id: d.mahalla_id,
-                          code: d.target.code,
-                          name: d.name?.trim() || null,
-                          path: d.pts as MapPoint[],
-                          width_m: d.width_m,
-                          width_source: d.width_source,
-                          ...(!d.target.id ? { link_source: 'manual' as const } : {}),
-                        },
-                        { onSuccess: done },
-                      )
-                    }
-                  }}
-                />
-              ) : selected ? (
-                <DetailsCard
-                  selected={selected}
-                  mahallas={mahallas}
-                  linkTo={linkTo}
-                  setLinkTo={setLinkTo}
-                  onEdit={() => {
-                    const r = selected.row
-                    const alley = selected.kind === 'alley' ? (selected.row as MapAlley) : null
-                    const widthSource = alley?.width_source
-                    editor.begin({
-                      kind: selected.kind,
-                      id: r.id,
-                      code: r.code,
-                      pts: r.path.map((p) => [p[0], p[1]] as LatLng),
-                      name: r.name,
-                      kindValue:
-                        selected.kind === 'street' ? (selected.row as MapStreet).kind : 'alley',
-                      width_m: r.width_m,
-                      mahalla_id: alley?.mahalla_id,
-                      width_source:
-                        widthSource === 'measured' ||
-                        widthSource === 'entered' ||
-                        widthSource === 'default'
-                          ? widthSource
-                          : 'default',
-                    })
-                    setDrawingEnabled(false)
-                    setInsertVertexMode(false)
-                  }}
-                  onArchive={handleArchiveSelected}
-                  archiving={
-                    selected.kind === 'street' ? archiveStreet.isPending : archiveAlley.isPending
-                  }
-                  onLink={(mahallaId) => {
-                    if (!activeZoneId || selected.kind !== 'alley') return
-                    linkAlley.mutate(
-                      { alleyId: selected.row.id, mahallaId, zoneId: activeZoneId },
-                      { onSuccess: () => setSelected(null) },
-                    )
-                  }}
-                  onClose={() => setSelected(null)}
-                  linking={linkAlley.isPending}
-                />
-              ) : (
-                <p className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-5 text-center text-xs font-bold text-slate-500">
-                  اختر شارعاً أو زقاقاً من الخريطة لعرض تفاصيله
-                </p>
-              )}
-
-              {reviews.length > 0 && (
-                <section className="rounded-2xl border border-amber-200 bg-amber-50 p-3">
-                  <h2 className="flex items-center gap-1 text-xs font-black text-amber-900">
-                    <TriangleAlert size={14} /> تقاطعات تنتظر المراجعة ({reviews.length})
-                  </h2>
-                  <ul className="mt-2 space-y-1">
-                    {reviews.slice(0, 6).map((r) => (
-                      <li key={r.id} className="rounded-xl bg-white/70 p-2 text-[11px]">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-black text-slate-800">
-                            {r.record_code} ↔ {r.other_code}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={decide.isPending}
-                            onClick={() =>
-                              activeZoneId &&
-                              decide.mutate({ id: r.id, zoneId: activeZoneId, decision: 'ok' })
-                            }
-                            className="rounded-lg bg-emerald-600 px-2 py-1 text-[10px] font-black text-white disabled:opacity-40"
-                          >
-                            {decide.isPending ? '…' : 'مقبول'}
-                          </button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                  {reviews.length > 6 && (
-                    <p className="mt-1 text-[10px] font-bold text-amber-800">
-                      و{reviews.length - 6} أخرى…
-                    </p>
-                  )}
-                </section>
-              )}
-            </aside>
-          </section>
+          {isFullscreen ? createPortal(renderMapWorkspace(), document.body) : renderMapWorkspace()}
         </>
       )}
 

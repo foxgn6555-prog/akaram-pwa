@@ -750,6 +750,37 @@ export const mapPlanningSdk = {
     )
   },
 
+  /**
+   * استعادة عنصر مؤرشف كمسودة غير موثّقة.
+   *
+   * لا نعيده إلى verified تلقائياً: الأرشفة تُسقط ختم التوثيق، كما قد يكون
+   * مسارٌ جديد قد أُنشئ مكانه. حراس التداخل والفهرس الفريد في القاعدة يقرران
+   * إن كان تفعيله آمناً؛ عند التعارض تُعرض رسالة الخطأ ولا يُدمج أي سجل.
+   */
+  async restoreStreet(id: string): Promise<void> {
+    await sdkGuard(
+      supabase
+        .from('map_streets')
+        .update({ status: 'draft' })
+        .eq('id', id)
+        .eq('status', 'archived')
+        .select('id')
+        .single(),
+    )
+  },
+
+  async restoreAlley(id: string): Promise<void> {
+    await sdkGuard(
+      supabase
+        .from('map_alleys')
+        .update({ status: 'draft' })
+        .eq('id', id)
+        .eq('status', 'archived')
+        .select('id')
+        .single(),
+    )
+  },
+
   /** قرار المشرف على تقاطع مسجَّل */
   async decideReview(id: string, decision: MapGeometryReview['decision']): Promise<void> {
     return sdkGuard(

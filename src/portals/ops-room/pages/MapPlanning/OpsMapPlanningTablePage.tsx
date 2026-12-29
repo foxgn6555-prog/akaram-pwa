@@ -6,8 +6,9 @@
  */
 import { useMemo, useState } from 'react'
 import { baghdadDayKey } from '@lib/utils/baghdad-day'
-import { Download, FileSpreadsheet } from 'lucide-react'
+import { Download, FileSpreadsheet, RotateCcw } from 'lucide-react'
 import { ExecPageHeader } from '@components/executive/ExecPageHeader'
+import { usePermissions } from '@features/auth/hooks/usePermissions'
 import { useNavigate } from 'react-router'
 import {
   KIND_LABEL_AR,
@@ -24,6 +25,8 @@ import {
   useMapMahallas,
   useMapStreets,
   useMapZones,
+  useRestoreAlley,
+  useRestoreStreet,
   useSectorManagers,
 } from '@features/map-planning/hooks/useMapPlanning'
 import { buildExcelReport, saveWorkbook } from '@lib/export/excel-report'
@@ -67,7 +70,7 @@ type Row = {
 }
 
 type SortKey = 'code' | 'length_m' | 'width_m' | 'name'
-type Tab = 'all' | 'streets' | 'alleys' | 'unassigned'
+type Tab = 'all' | 'streets' | 'alleys' | 'unassigned' | 'archived'
 
 /** يوم بغداد (UTC+3) — لا يوم UTC */
 const todayBaghdad = () => baghdadDayKey()
@@ -85,6 +88,10 @@ export default function MapPlanningTablePage() {
   const { data: alleys = [], isLoading: la } = useMapAlleys(activeZoneId)
   const { data: mahallas = [] } = useMapMahallas(activeZoneId)
   const activeZone = zones.find((z) => z.id === activeZoneId)
+  const { can } = usePermissions()
+  const canRestoreArchived = can('ops_room', 'it_admin', 'super_admin')
+  const restoreStreet = useRestoreStreet()
+  const restoreAlley = useRestoreAlley()
   /** الشفت من `hr_shifts` حيّاً — لا قائمة ثابتة بثلاثة رموز */
   const shiftLabel = useShiftLabel()
   /** مسؤولو القاطع — يُستنتجون من القاطع، ويُطبَّقون على كل صفوف التقرير */
@@ -94,7 +101,11 @@ export default function MapPlanningTablePage() {
   const managersForZone =
     sectorMgrs.find((m) => m.sector_id === activeZone?.sector_id)?.manager_names ?? null
 
-  const [tab, setTab] = useUrlChoice<Tab>('tab', ['all', 'streets', 'alleys', 'unassigned'], 'all')
+  const [tab, setTab] = useUrlChoice<Tab>(
+    'tab',
+    ['all', 'streets', 'alleys', 'unassigned', 'archived'],
+    'all',
+  )
   const [query, setQuery] = useUrlText('q')
   const [kinds, setKinds] = useState<Set<StreetKind>>(
     new Set(['primary', 'secondary', 'tertiary', 'local']),
@@ -117,9 +128,10 @@ export default function MapPlanningTablePage() {
 
   const rows: Row[] = useMemo(() => {
     const out: Row[] = []
-    if (tab !== 'alleys') {
+    if (tab === 'archived') {
+      // الأرشيف مستقل عن فلاتر الأنواع النشطة كي لا تختفي العناصر القديمة بلا تفسير.
       for (const s of streets as MapStreet[]) {
-        if (s.status === 'archived' || !kinds.has(s.kind)) continue
+        if (s.status !== 'archived') continue
         out.push({
           id: s.id,
           kind: 'street',
@@ -133,11 +145,8 @@ export default function MapPlanningTablePage() {
           path: s.path ?? [],
         })
       }
-    }
-    if (tab !== 'streets') {
       for (const a of alleys as MapAlley[]) {
-        if (a.status === 'archived') continue
-        if (tab === 'unassigned' && a.mahalla_code !== 'MHL-0000') continue
+        if (a.status !== 'archived') continue
         out.push({
           id: a.id,
           kind: 'alley',
@@ -150,6 +159,42 @@ export default function MapPlanningTablePage() {
           status: STATUS_LABEL_AR[a.status],
           path: a.path ?? [],
         })
+      }
+    } else {
+      if (tab !== 'alleys') {
+        for (const s of streets as MapStreet[]) {
+          if (s.status === 'archived' || !kinds.has(s.kind)) continue
+          out.push({
+            id: s.id,
+            kind: 'street',
+            code: s.code,
+            name: s.name,
+            cls: KIND_LABEL_AR[s.kind],
+            length_m: s.length_m,
+            width_m: s.width_m,
+            mahalla: '—',
+            status: STATUS_LABEL_AR[s.status],
+            path: s.path ?? [],
+          })
+        }
+      }
+      if (tab !== 'streets') {
+        for (const a of alleys as MapAlley[]) {
+          if (a.status === 'archived') continue
+          if (tab === 'unassigned' && a.mahalla_code !== 'MHL-0000') continue
+          out.push({
+            id: a.id,
+            kind: 'alley',
+            code: a.code,
+            name: a.name,
+            cls: 'زقاق',
+            length_m: a.length_m,
+            width_m: a.width_m,
+            mahalla: a.mahalla_name ?? 'بلا محلة',
+            status: STATUS_LABEL_AR[a.status],
+            path: a.path ?? [],
+          })
+        }
       }
     }
     const q = query.trim().toLowerCase()
@@ -275,6 +320,9 @@ export default function MapPlanningTablePage() {
   }
 
   const loading = ls || la
+  const archivedCount =
+    streets.filter((row) => row.status === 'archived').length +
+    alleys.filter((row) => row.status === 'archived').length
   const missingWidth = rows.filter((r) => r.width_m === null).length
 
   /**
@@ -293,13 +341,25 @@ export default function MapPlanningTablePage() {
     )
   }
 
+  const restoreArchivedPlace = (row: Row) => {
+    if (!canRestoreArchived || !activeZoneId) return
+    const kindLabel = row.kind === 'street' ? 'الشارع' : 'الزقاق'
+    const confirmed = window.confirm(
+      `استعادة ${kindLabel} ${row.code} كمسودة غير موثّقة؟\n\nسيُعاد فحص تداخل المسار والقيود الفريدة، ويُسجَّل التغيير في التدقيق. إذا وُجد تعارض فلن تتغير الحالة.`,
+    )
+    if (!confirmed) return
+    const input = { id: row.id, zoneId: activeZoneId }
+    if (row.kind === 'street') restoreStreet.mutate(input)
+    else restoreAlley.mutate(input)
+  }
+
   return (
     <div className="space-y-4" dir="rtl">
       <ExecPageHeader
         icon="file-spreadsheet"
 
         title="جدول الشوارع والأزقة"
-        subtitle={`${rows.length} صفاً · ${missingWidth} بلا عرض مقيس · اضغط أي صف لعرض موضعه على الخريطة`}
+        subtitle={`${rows.length} صفاً · ${missingWidth} بلا عرض مقيس${tab === 'archived' ? ' · الأرشيف محفوظ دون حذف' : ' · اضغط أي صف لعرض موضعه على الخريطة'}`}
         actions={
           <div className="flex items-center gap-2">
             <button
@@ -337,7 +397,7 @@ export default function MapPlanningTablePage() {
         onQueryChange={setQuery}
         queryPlaceholder="كود أو اسم"
         shown={rows.length}
-        total={streets.length + alleys.length}
+        total={tab === 'archived' ? archivedCount : streets.length + alleys.length}
         unitLabel="صفّ"
         dirty={
           zoneParam !== null || tab !== 'all' || query !== '' || noWidth || minLen !== '' ||
@@ -353,21 +413,24 @@ export default function MapPlanningTablePage() {
         }}
         extra={
           <>
-            {(['all', 'streets', 'alleys', 'unassigned'] as Tab[]).map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => setTab(t)}
-            aria-pressed={tab === t}
-            className={`rounded-xl px-3 py-2 text-[11px] font-black ${tab === t ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'}`}
-          >
-            {t === 'all'
-              ? 'الكل'
-              : t === 'streets'
-                ? 'شوارع'
-                : t === 'alleys'
-                  ? 'أزقة'
-                  : 'بلا محلة'}
+            {(['all', 'streets', 'alleys', 'unassigned', 'archived'] as Tab[]).map((t) => (
+              <button
+                key={t}
+                type="button"
+                data-testid={`map-table-tab-${t}`}
+                onClick={() => setTab(t)}
+                aria-pressed={tab === t}
+                className={`rounded-xl px-3 py-2 text-[11px] font-black ${tab === t ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'}`}
+              >
+                {t === 'all'
+                  ? 'الكل'
+                  : t === 'streets'
+                    ? 'شوارع'
+                    : t === 'alleys'
+                      ? 'أزقة'
+                      : t === 'unassigned'
+                        ? 'بلا محلة'
+                        : `الأرشيف (${streets.filter((r) => r.status === 'archived').length + alleys.filter((r) => r.status === 'archived').length})`}
               </button>
             ))}
             <span className="mx-1 h-5 w-px bg-slate-200" />
@@ -402,6 +465,28 @@ export default function MapPlanningTablePage() {
         }
       />
 
+      {tab === 'archived' && (
+        <section
+          className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold leading-6 text-amber-950"
+          data-testid="map-archive-notice"
+        >
+          <p>
+            هذه قائمة مراجعة للشوارع والأزقة المؤرشفة داخل الزون المحدد. الاستعادة لا تحذف ولا
+            تستبدل سجلاً؛ تعيد العنصر كمسودة غير موثّقة، ويسجلها الخادم في سجل التدقيق.
+          </p>
+          <p className="mt-1">
+            يعيد الخادم فحص تداخل المسار والقيود الفريدة قبل الحفظ. عند وجود تعارض تبقى الحالة
+            مؤرشفة وتظهر رسالة توضح سبب الرفض.
+          </p>
+          {!canRestoreArchived && (
+            <p className="mt-1 text-amber-900">
+              لديك صلاحية المراجعة فقط؛ الاستعادة متاحة لغرفة العمليات وإدارة التقنية والإدارة
+              العليا.
+            </p>
+          )}
+        </section>
+      )}
+
       {showColumns && (
         <ExportColumnsPanel
           kind="places"
@@ -435,47 +520,83 @@ export default function MapPlanningTablePage() {
                 </th>
                 <th className="px-3 py-2">المحلة</th>
                 <th className="px-3 py-2">الحالة</th>
+                {tab === 'archived' && <th className="px-3 py-2">الإجراء</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {rows.slice(0, 400).map((r) => (
-                <tr
-                  key={`${r.kind}-${r.id}`}
-                  data-testid={`map-row-${r.kind}-${r.code}`}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`عرض ${r.code} على الخريطة`}
-                  title="اضغط لعرض موضعه على الخريطة"
-                  onClick={() => openOnMap(r)}
-                  onKeyDown={(e) => {
-                    if (e.key !== 'Enter' && e.key !== ' ') return
-                    e.preventDefault()
-                    openOnMap(r)
-                  }}
-                  className="cursor-pointer transition hover:bg-cyan-50/70 focus:bg-cyan-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-500"
-                >
-                  <td className="px-3 py-1.5 font-bold text-slate-500">
-                    {r.kind === 'street' ? 'شارع' : 'زقاق'}
-                  </td>
-                  <td className="px-3 py-1.5 font-black text-slate-900">{r.code}</td>
-                  <td className="px-3 py-1.5 text-slate-700">{r.name ?? '—'}</td>
-                  <td className="px-3 py-1.5 text-slate-600">{r.cls}</td>
-                  <td className="px-3 py-1.5 tabular-nums text-slate-700">
-                    {Math.round(r.length_m)} م
-                  </td>
-                  <td className="px-3 py-1.5 tabular-nums">
-                    {r.width_m === null ? (
-                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-800">
-                        غير مقيس
-                      </span>
-                    ) : (
-                      `${r.width_m} م`
+              {rows.slice(0, 400).map((r) => {
+                const isArchived = tab === 'archived'
+                const restoring =
+                  (r.kind === 'street' ? restoreStreet.isPending : restoreAlley.isPending) ?? false
+                return (
+                  <tr
+                    key={`${r.kind}-${r.id}`}
+                    data-testid={`map-row-${r.kind}-${r.code}`}
+                    role={isArchived ? undefined : 'button'}
+                    tabIndex={isArchived ? undefined : 0}
+                    aria-label={isArchived ? undefined : `عرض ${r.code} على الخريطة`}
+                    title={isArchived ? undefined : 'اضغط لعرض موضعه على الخريطة'}
+                    onClick={isArchived ? undefined : () => openOnMap(r)}
+                    onKeyDown={
+                      isArchived
+                        ? undefined
+                        : (e) => {
+                            if (e.key !== 'Enter' && e.key !== ' ') return
+                            e.preventDefault()
+                            openOnMap(r)
+                          }
+                    }
+                    className={
+                      isArchived
+                        ? 'bg-white'
+                        : 'cursor-pointer transition hover:bg-cyan-50/70 focus:bg-cyan-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-500'
+                    }
+                  >
+                    <td className="px-3 py-1.5 font-bold text-slate-500">
+                      {r.kind === 'street' ? 'شارع' : 'زقاق'}
+                    </td>
+                    <td className="px-3 py-1.5 font-black text-slate-900">{r.code}</td>
+                    <td className="px-3 py-1.5 text-slate-700">{r.name ?? '—'}</td>
+                    <td className="px-3 py-1.5 text-slate-600">{r.cls}</td>
+                    <td className="px-3 py-1.5 tabular-nums text-slate-700">
+                      {Math.round(r.length_m)} م
+                    </td>
+                    <td className="px-3 py-1.5 tabular-nums">
+                      {r.width_m === null ? (
+                        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-800">
+                          غير مقيس
+                        </span>
+                      ) : (
+                        `${r.width_m} م`
+                      )}
+                    </td>
+                    <td className="px-3 py-1.5 text-slate-600">{r.mahalla}</td>
+                    <td className="px-3 py-1.5 text-slate-500">{r.status}</td>
+                    {isArchived && (
+                      <td className="px-3 py-1.5">
+                        {canRestoreArchived ? (
+                          <button
+                            type="button"
+                            data-testid={`restore-place-${r.kind}-${r.id}`}
+                            aria-label={`استعادة ${r.code}`}
+                            disabled={restoring || !activeZoneId}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              restoreArchivedPlace(r)
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-[10px] font-black text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                          >
+                            <RotateCcw size={12} />
+                            {restoring ? 'جارٍ…' : 'استعادة كمسودة'}
+                          </button>
+                        ) : (
+                          <span className="text-[10px] font-bold text-slate-400">قراءة فقط</span>
+                        )}
+                      </td>
                     )}
-                  </td>
-                  <td className="px-3 py-1.5 text-slate-600">{r.mahalla}</td>
-                  <td className="px-3 py-1.5 text-slate-500">{r.status}</td>
-                </tr>
-              ))}
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
           {rows.length > 400 && (
