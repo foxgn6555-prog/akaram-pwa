@@ -168,6 +168,22 @@ export function nextCode(existing: readonly string[], prefix: string): string {
   return `${prefix}-${String(max + 1).padStart(4, '0')}`
 }
 
+/** يحافظ على رقم تسلسل الشارع عند تغيير تصنيفه ما دام الكود الجديد متاحاً. */
+export function streetCodeForKind(
+  kind: StreetKind,
+  existing: readonly { id: string; code: string }[],
+  current?: { id?: string; code: string },
+): string {
+  const prefix = STREET_PREFIX[kind]
+  const otherCodes = existing
+    .filter((street) => street.id !== current?.id)
+    .map((street) => street.code)
+  const sequence = current?.code.match(/-(\d+)$/)?.[1]
+  const candidate = sequence ? `${prefix}-${sequence}` : null
+  if (candidate && !otherCodes.includes(candidate)) return candidate
+  return nextCode(otherCodes, prefix)
+}
+
 // ── الزيارات والتغطية (المرحلة ⑤/⑥) ───────────────────────────────────────
 /**
  * حالة الزيارة — ثلاث حالات صريحة في العرض، مصدرها حقلان في القاعدة:
@@ -649,6 +665,8 @@ export const mapPlanningSdk = {
     name: string | null
     path: MapPoint[]
     width_m?: number | null
+    width_source?: 'measured' | 'entered' | 'default'
+    link_source?: 'osm_name' | 'geometry' | 'manual'
   }): Promise<MapAlley> {
     const row: Record<string, unknown> = {
       zone_id: input.zone_id,
@@ -658,6 +676,8 @@ export const mapPlanningSdk = {
       path: input.path,
     }
     if (input.width_m !== undefined && input.width_m !== null) row.width_m = input.width_m
+    if (input.width_source !== undefined) row.width_source = input.width_source
+    if (input.link_source !== undefined) row.link_source = input.link_source
 
     const q = input.id
       ? supabase.from('map_alleys').update(row).eq('id', input.id).select().single()

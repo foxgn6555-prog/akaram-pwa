@@ -69,10 +69,11 @@ describe('① العرض لا يُرسل null — العمود NOT NULL', () => 
     expect(saveStreetTs).toMatch(/input\.is_bridge !== undefined/)
   })
 
-  it('المحرّر يمرّر العرض وصفة الجسر من العنصر المخزَّن', () => {
-    expect(editor).toMatch(/width_m:\s*street\?\.width_m/)
-    expect(editor).toMatch(/is_bridge:\s*street\?\.is_bridge/)
-    expect(editor).toMatch(/width_m:\s*alley\.width_m/)
+  it('المحرّر يحفظ العرض من المسودة ويحافظ على صفة الجسر والحقول المطلوبة للزقاق', () => {
+    expect(editor).toMatch(/width_m:\s*d\.width_m/)
+    expect(editor).toMatch(/is_bridge:\s*street\.is_bridge/)
+    expect(editor).toMatch(/mahalla_id:\s*d\.mahalla_id/)
+    expect(editor).toMatch(/width_source:\s*d\.width_source/)
   })
 })
 

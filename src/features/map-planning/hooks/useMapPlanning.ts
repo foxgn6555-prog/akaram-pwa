@@ -119,6 +119,22 @@ function useInvalidateZone() {
     void qc.invalidateQueries({ queryKey: mapKeys.reviews(zoneId) })
     void qc.invalidateQueries({ queryKey: mapKeys.closedAlleys(zoneId) })
     void qc.invalidateQueries({ queryKey: ['map-planning', 'out-of-scope', zoneId] })
+    // الأرشفة تغيّر مجموعة الأماكن الداخلة في التغطية؛ أبطل نتائج اليوم والمدى
+    // وقوائم غير المزور كي تختفي مباشرةً بلا انتظار انتهاء staleTime.
+    for (const resource of [
+      'coverage',
+      'cov-place',
+      'cov-vehicle',
+      'cov-rollup',
+      'cov-rollup-range',
+      'unvisited',
+      'unvisited-enr',
+      'trend',
+    ]) {
+      void qc.invalidateQueries({ queryKey: ['map-planning', resource, zoneId] })
+    }
+    // جدول التصدير على الفترة له namespace مستقل عن map-planning.
+    void qc.invalidateQueries({ queryKey: ['map-coverage-range', zoneId] })
     void qc.invalidateQueries({ queryKey: mapKeys.zones() })
   }
 }
@@ -159,6 +175,8 @@ export function useSaveAlley() {
       name: string | null
       path: MapStreet['path']
       width_m?: number | null
+      width_source?: 'measured' | 'entered' | 'default'
+      link_source?: 'osm_name' | 'geometry' | 'manual'
     }) => mapPlanningSdk.saveAlley(input),
     onSuccess: (row) => {
       invalidate(row.zone_id)

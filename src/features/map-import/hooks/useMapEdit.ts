@@ -9,24 +9,35 @@
  * كل تعديل يُسجَّل في تاريخ (تراجع/إعادة) حتى لا يضيع عمل المشرف بضغطة.
  */
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { pointInPolygon, pathLengthM, insideOrOnZone, type LatLng } from '@features/map-import/lib/geometry'
+import {
+  pointInPolygon,
+  pathLengthM,
+  insideOrOnZone,
+  segDistanceM,
+  type LatLng,
+} from '@features/map-import/lib/geometry'
 
 /** أقل طول مقبول للعنصر بعد التعديل — أقصر من هذا ليس طريقاً */
 export const MIN_EDIT_LENGTH_M = 3
 
-export type EditTarget = { kind: 'street' | 'alley'; id: string; code: string }
+export type EditTarget = { kind: 'street' | 'alley'; id?: string; code: string }
 
 export interface EditDraft {
   target: EditTarget
   pts: LatLng[]
   name: string | null
   kind: string
+  width_m: number
+  /** المحلة إلزامية للزقاق؛ الشارع لا يحمل محلة */
+  mahalla_id: string | null
+  /** مصدر العرض للزقاق؛ تعديل العرض يوسمه «مدخل» */
+  width_source: 'measured' | 'entered' | 'default'
   /** هل تغيّر شيء عن الأصل؟ */
   dirty: boolean
 }
 
 export interface EditError {
-  field: 'path' | 'name' | 'kind' | 'general'
+  field: 'path' | 'name' | 'kind' | 'width' | 'mahalla' | 'general'
   message: string
 }
 
@@ -48,10 +59,7 @@ export interface MapEditState {
  * التحقق من تعديل — يُستدعى في الواجهة **وفي الاختبارات** بنفس الدالة،
  * فما يرفضه الاختبار هو ما يرفضه المشرف حرفياً.
  */
-export function validateEdit(
-  draft: EditDraft,
-  zonePolygon: LatLng[],
-): EditError[] {
+export function validateEdit(draft: EditDraft, zonePolygon: LatLng[]): EditError[] {
   const errors: EditError[] = []
 
   if (draft.pts.length < 2) {
@@ -75,8 +83,8 @@ export function validateEdit(
     errors.push({
       field: 'path',
       message:
-        `${outside.length} من ${draft.pts.length} نقطة خارج حدّ الزون (مثال: ${sample[0].toFixed(5)}, ${sample[1].toFixed(5)})`
-        + ' — أكثر من نصف المسار خارج الزون، أعِد النقاط للداخل',
+        `${outside.length} من ${draft.pts.length} نقطة خارج حدّ الزون (مثال: ${sample[0].toFixed(5)}, ${sample[1].toFixed(5)})` +
+        ' — أكثر من نصف المسار خارج الزون، أعِد النقاط للداخل',
     })
   }
 
@@ -92,11 +100,48 @@ export function validateEdit(
     errors.push({ field: 'name', message: 'الاسم حرف واحد — اتركه فارغاً أو اكتب اسماً كاملاً' })
   }
 
-  if (draft.kind !== 'alley' && !['primary', 'secondary', 'tertiary', 'local'].includes(draft.kind)) {
+  const isAlley = draft.target.kind === 'alley'
+  if (
+    (isAlley && draft.kind !== 'alley') ||
+    (!isAlley && !['primary', 'secondary', 'tertiary', 'local'].includes(draft.kind))
+  ) {
     errors.push({ field: 'kind', message: 'تصنيف غير معروف' })
   }
 
+  const minWidth = isAlley ? 0.5 : 1
+  const maxWidth = isAlley ? 30 : 60
+  if (!Number.isFinite(draft.width_m) || draft.width_m < minWidth || draft.width_m > maxWidth) {
+    errors.push({
+      field: 'width',
+      message: `العرض يجب أن يكون بين ${minWidth} و${maxWidth} متر`,
+    })
+  }
+
+  if (isAlley && !draft.mahalla_id) {
+    errors.push({ field: 'mahalla', message: 'اختر محلة للزقاق قبل الحفظ' })
+  }
+
   return errors
+}
+
+/** يضيف نقطة إلى أقرب ضلع من المسار مع الإبقاء على ترتيب النقاط */
+export function insertVertexAtNearestSegment(path: LatLng[], point: LatLng): LatLng[] {
+  if (path.length < 2) return [...path, point]
+
+  let nearestSegment = 0
+  let nearestDistance = Number.POSITIVE_INFINITY
+  for (let i = 0; i < path.length - 1; i += 1) {
+    const start = path[i]
+    const end = path[i + 1]
+    if (!start || !end) continue
+    const distance = segDistanceM(point, start, end)
+    if (distance < nearestDistance) {
+      nearestDistance = distance
+      nearestSegment = i
+    }
+  }
+
+  return [...path.slice(0, nearestSegment + 1), point, ...path.slice(nearestSegment + 1)]
 }
 
 export function useMapEdit(zonePolygon: LatLng[]) {
@@ -127,46 +172,65 @@ export function useMapEdit(zonePolygon: LatLng[]) {
     [zonePolygon],
   )
 
-  const sync = useCallback((draft: EditDraft | null) => {
-    setState(build(draft))
-  }, [build])
+  const sync = useCallback(
+    (draft: EditDraft | null) => {
+      setState(build(draft))
+    },
+    [build],
+  )
 
   /** يبدأ تعديلاً على عنصر قائم */
-  const begin = useCallback((input: {
-    kind: 'street' | 'alley'
-    id: string
-    code: string
-    pts: LatLng[]
-    name: string | null
-    kindValue: string
-  }) => {
-    const d: EditDraft = {
-      target: { kind: input.kind, id: input.id, code: input.code },
-      pts: input.pts.map((p) => [p[0], p[1]] as LatLng),
-      name: input.name,
-      kind: input.kindValue,
-      dirty: false,
-    }
-    original.current = structuredClone(d)
-    undoStack.current = []
-    redoStack.current = []
-    sync(d)
-  }, [sync])
+  const begin = useCallback(
+    (input: {
+      kind: 'street' | 'alley'
+      id?: string
+      code: string
+      pts: LatLng[]
+      name: string | null
+      kindValue: string
+      width_m?: number | null
+      mahalla_id?: string | null
+      width_source?: EditDraft['width_source']
+    }) => {
+      const d: EditDraft = {
+        target: { kind: input.kind, ...(input.id ? { id: input.id } : {}), code: input.code },
+        pts: input.pts.map((p) => [p[0], p[1]] as LatLng),
+        name: input.name,
+        kind: input.kindValue,
+        width_m: input.width_m ?? (input.kind === 'alley' ? 3 : 6),
+        mahalla_id: input.mahalla_id ?? null,
+        width_source: input.width_source ?? 'default',
+        dirty: false,
+      }
+      original.current = structuredClone(d)
+      undoStack.current = []
+      redoStack.current = []
+      sync(d)
+    },
+    [sync],
+  )
 
   /** يطبّق تغييراً ويُسجّله في التاريخ */
-  const apply = useCallback((patch: Partial<Pick<EditDraft, 'pts' | 'name' | 'kind'>>) => {
-    setState((prev) => {
-      if (!prev.draft) return prev
-      const next: EditDraft = {
-        ...prev.draft,
-        ...patch,
-        dirty: true,
-      }
-      undoStack.current.push({ target: prev.draft.target, before: prev.draft, after: next })
-      redoStack.current = []
-      return build(next)
-    })
-  }, [build])
+  const apply = useCallback(
+    (
+      patch: Partial<
+        Pick<EditDraft, 'target' | 'pts' | 'name' | 'kind' | 'width_m' | 'mahalla_id' | 'width_source'>
+      >,
+    ) => {
+      setState((prev) => {
+        if (!prev.draft) return prev
+        const next: EditDraft = {
+          ...prev.draft,
+          ...patch,
+          dirty: true,
+        }
+        undoStack.current.push({ target: prev.draft.target, before: prev.draft, after: next })
+        redoStack.current = []
+        return build(next)
+      })
+    },
+    [build],
+  )
 
   const undo = useCallback(() => {
     const entry = undoStack.current.pop()

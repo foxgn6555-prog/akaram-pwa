@@ -22,7 +22,9 @@ const h = vi.hoisted(() => {
     orderCalls: [] as unknown[][],
     singleCalled: 0,
     updateCalled: 0,
+    updatePayloads: [] as unknown[],
     insertCalled: 0,
+    deleteCalled: 0,
   }
   function makeChain() {
     const chain: Record<string, unknown> = {}
@@ -30,6 +32,7 @@ const h = vi.hoisted(() => {
       chain[m] = vi.fn((...args: unknown[]) => {
         if (m === 'eq') state.eqCalls.push(args as [string, unknown])
         if (m === 'order') state.orderCalls.push(args)
+        if (m === 'delete') state.deleteCalled++
         return chain
       })
     }
@@ -37,8 +40,9 @@ const h = vi.hoisted(() => {
       state.singleCalled++
       return chain
     })
-    chain.update = vi.fn(() => {
+    chain.update = vi.fn((payload: unknown) => {
       state.updateCalled++
+      state.updatePayloads.push(payload)
       return chain
     })
     chain.insert = vi.fn(() => {
@@ -66,7 +70,7 @@ vi.mock('@sdk/client', async (importOriginal) => {
   return { ...actual, supabase: { from: h.from, rpc: h.rpc } }
 })
 
-const { mapPlanningSdk, STREET_PREFIX, KIND_LABEL_AR, STATUS_LABEL_AR } = await import(
+const { mapPlanningSdk, STREET_PREFIX, KIND_LABEL_AR, STATUS_LABEL_AR, streetCodeForKind } = await import(
   '@sdk/map-planning.sdk'
 )
 
@@ -78,7 +82,9 @@ beforeEach(() => {
   h.state.orderCalls = []
   h.state.singleCalled = 0
   h.state.updateCalled = 0
+  h.state.updatePayloads = []
   h.state.insertCalled = 0
+  h.state.deleteCalled = 0
   vi.clearAllMocks()
 })
 
@@ -90,6 +96,26 @@ describe('ثوابت العرض', () => {
   it('تسميات عربية كاملة لا مفاتيح', () => {
     expect(Object.values(KIND_LABEL_AR).every((v) => /[\u0600-\u06FF]/.test(v))).toBe(true)
     expect(Object.values(STATUS_LABEL_AR).every((v) => /[\u0600-\u06FF]/.test(v))).toBe(true)
+  })
+
+  it('تغيير تصنيف شارع يحافظ على رقمه ما دام البادئة الجديدة متاحة', () => {
+    expect(
+      streetCodeForKind(
+        'primary',
+        [{ id: 's1', code: 'LOC-0007' }, { id: 's2', code: 'SEC-0002' }],
+        { id: 's1', code: 'LOC-0007' },
+      ),
+    ).toBe('STR-0007')
+  })
+
+  it('عند تعارض رقم الشارع يستخدم أول رقم تسلسلي تالٍ غير مستخدم', () => {
+    expect(
+      streetCodeForKind(
+        'primary',
+        [{ id: 's1', code: 'LOC-0007' }, { id: 's2', code: 'STR-0007' }],
+        { id: 's1', code: 'LOC-0007' },
+      ),
+    ).toBe('STR-0008')
   })
 })
 
@@ -199,6 +225,47 @@ describe('saveStreet — إدراج جديد أو تحديث قائم', () => {
       zone_id: 'rth', code: 'STR-1', name: 'شارع', kind: 'local', path: [[1, 2]], width_m: 7, is_bridge: true,
     })
     expect(insert).toHaveBeenCalledWith(expect.objectContaining({ width_m: 7, is_bridge: true }))
+  })
+})
+
+describe('saveAlley — إدراج زقاق مرسوم يوسم مصدره اليدوي', () => {
+  it('يرسل العرض ومصدره اليدوي مع المحلة والكود والمسار', async () => {
+    h.state.result = { data: { id: 'a1' }, error: null }
+    const insert = vi.fn((payload: Record<string, unknown>) => ({
+      select: () => ({ single: () => ({ then: (resolve: (value: unknown) => void) => resolve(h.state.result) }) }),
+      payload,
+    }))
+    h.from.mockImplementationOnce(() => ({ insert }) as never)
+    await mapPlanningSdk.saveAlley({
+      zone_id: 'rth',
+      mahalla_id: 'm1',
+      code: 'ALY-0001',
+      name: null,
+      path: [[33.3, 44.4], [33.301, 44.401]],
+      width_m: 4,
+      width_source: 'entered',
+      link_source: 'manual',
+    })
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({
+      mahalla_id: 'm1', code: 'ALY-0001', width_m: 4,
+      width_source: 'entered', link_source: 'manual',
+    }))
+  })
+
+  it('لا يغيّر مصادر عرض/ربط الزقاق الموجود إذا لم تمرر صراحةً', async () => {
+    h.state.result = { data: { id: 'a1' }, error: null }
+    const update = vi.fn((payload: Record<string, unknown>) => ({
+      eq: () => ({ select: () => ({ single: () => ({ then: (resolve: (value: unknown) => void) => resolve(h.state.result) }) }) }),
+      payload,
+    }))
+    h.from.mockImplementationOnce(() => ({ update }) as never)
+    await mapPlanningSdk.saveAlley({
+      id: 'a1', zone_id: 'rth', mahalla_id: 'm1', code: 'ALY-0001',
+      name: null, path: [[33.3, 44.4], [33.301, 44.401]],
+    })
+    const payload = update.mock.calls[0]?.[0]
+    expect(payload).not.toHaveProperty('width_source')
+    expect(payload).not.toHaveProperty('link_source')
   })
 })
 
@@ -354,6 +421,19 @@ describe('groupedDrivers — قائمة فلتر السائق', () => {
 
 /* ═══ 20261128000400: مصدر الأرشيف وحارس التصدير ═══ */
 describe('mapPlanningSdk — الأرشيف وحارس الحذف', () => {
+  it('أرشفة الشارع والزقاق تغيّر status بتحديث الصف ولا تنفّذ حذفاً', async () => {
+    h.state.result = { data: { id: 'archived' }, error: null }
+    await mapPlanningSdk.archiveStreet('s1')
+    await mapPlanningSdk.archiveAlley('a1')
+
+    expect(h.state.calls.from).toEqual(['map_streets', 'map_alleys'])
+    expect(h.state.updateCalled).toBe(2)
+    expect(h.state.updatePayloads).toEqual([{ status: 'archived' }, { status: 'archived' }])
+    expect(h.state.eqCalls).toContainEqual(['id', 's1'])
+    expect(h.state.eqCalls).toContainEqual(['id', 'a1'])
+    expect(h.state.deleteCalled).toBe(0)
+  })
+
   it('visitReports يمرّر المدى والزون، ويُعيد الصفوف كما هي', async () => {
     h.state.result = {
       data: [{ placeday: '2026-11-01', visits_count: 380, zones_count: 8, days_count: 1 }],

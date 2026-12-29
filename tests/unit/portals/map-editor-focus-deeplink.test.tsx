@@ -13,7 +13,7 @@
  * ③ التقريب يحدث مرة واحدة لكل عنصر (لا يتكرّر مع تحديثات المزامنة).
  * ④ `focus` مشوّه/غير موجود لا يُسقط الصفحة.
  */
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
 import type * as ReactRouter from 'react-router'
@@ -22,6 +22,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const h = vi.hoisted(() => ({
   flyTo: vi.fn(),
   fitBounds: vi.fn(),
+  archiveStreet: vi.fn(),
   url: new URLSearchParams(),
 }))
 
@@ -46,7 +47,13 @@ vi.mock('react-leaflet', () => {
     TileLayer: () => null,
     Tooltip: ({ children }: { children: ReactNode }) => <span>{children}</span>,
     Marker: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-    Polyline: ({ children, pathOptions }: { children?: ReactNode; pathOptions?: { weight?: number } }) => (
+    Polyline: ({
+      children,
+      pathOptions,
+    }: {
+      children?: ReactNode
+      pathOptions?: { weight?: number }
+    }) => (
       <div data-testid="polyline" data-weight={pathOptions?.weight}>
         {children}
       </div>
@@ -95,11 +102,21 @@ vi.mock('@features/map-planning/hooks/useMapPlanning', () => ({
   useZoneOutlines: () => ({ data: {}, isLoading: false }),
   useDecideReview: () => ({ mutate: vi.fn() }),
   useLinkAlleyMahalla: () => ({ mutate: vi.fn() }),
-  useSaveStreet: () => ({ mutate: vi.fn() }),
-  useSaveAlley: () => ({ mutate: vi.fn() }),
+  useSaveStreet: () => ({ mutate: vi.fn(), isPending: false }),
+  useSaveAlley: () => ({ mutate: vi.fn(), isPending: false }),
+  useArchiveStreet: () => ({ mutate: h.archiveStreet, isPending: false }),
+  useArchiveAlley: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 vi.mock('@features/map-import/hooks/useMapEdit', () => ({
-  useMapEdit: () => ({ draft: null, apply: vi.fn(), start: vi.fn(), cancel: vi.fn(), save: vi.fn() }),
+  useMapEdit: () => ({
+    draft: null,
+    apply: vi.fn(),
+    begin: vi.fn(),
+    cancel: vi.fn(),
+    undo: vi.fn(),
+    redo: vi.fn(),
+    prepareSave: vi.fn(),
+  }),
 }))
 vi.mock('@sdk/map-import.sdk', () => ({
   mapImportSdk: { zonePolygonText: vi.fn(async () => '') },
@@ -124,6 +141,7 @@ describe('الوصول إلى الخريطة من جدول الشوارع وال
   beforeEach(() => {
     h.flyTo.mockClear()
     h.fitBounds.mockClear()
+    h.archiveStreet.mockClear()
     h.url = new URLSearchParams()
   })
 
@@ -172,9 +190,32 @@ describe('الوصول إلى الخريطة من جدول الشوارع وال
   it('focus مشوّه أو لمعرّف غير موجود لا يُسقط الصفحة', () => {
     h.url = new URLSearchParams({ zone: 'z2', focus: 'garbage' })
     renderPage()
-    expect(screen.getByText('شوارع وأزقة الزونات — التصنيف والطول والعرض من الاستيراد الحقيقي'))
-      .toBeInTheDocument()
+    expect(
+      screen.getByText('شوارع وأزقة الزونات — التصنيف والطول والعرض من الاستيراد الحقيقي'),
+    ).toBeInTheDocument()
     expect(h.flyTo).not.toHaveBeenCalled()
+  })
+
+  it('يطلب تأكيد الأرشفة ثم يرسل عملية أرشفة تحفظ السجل ولا تحذفه', () => {
+    h.url = new URLSearchParams({ zone: 'z2', focus: 'street:st-target' })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    renderPage()
+    const archiveButton = screen.getByTestId('archive-place')
+
+    fireEvent.click(archiveButton)
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('ليس حذفاً'))
+    expect(h.archiveStreet).not.toHaveBeenCalled()
+
+    confirm.mockReturnValue(true)
+    fireEvent.click(archiveButton)
+    expect(h.archiveStreet).toHaveBeenCalledWith(
+      { id: 'st-target', zoneId: 'z2' },
+      { onSuccess: expect.any(Function) },
+    )
+    const onSuccess = h.archiveStreet.mock.calls[0]?.[1]?.onSuccess as (() => void) | undefined
+    act(() => onSuccess?.())
+    expect(screen.queryByTestId('archive-place')).not.toBeInTheDocument()
+    confirm.mockRestore()
   })
 
   it('معرّف غير موجود في القاعدة لا يُنتج بطاقة فارغة', () => {
