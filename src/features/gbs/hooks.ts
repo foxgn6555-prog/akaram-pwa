@@ -34,10 +34,15 @@ function useGbsError(scope: string) {
     addToast({ type: 'error' as const, message: handleAppError(error, { scope }).message })
 }
 
-/** حساب IT يعاين البوابة فقط؛ لا يستدعي استعلامات بيانات GBS ولا يعرض أي نتائج مخزنة. */
+/** الأدوار التي يسمح لها خادم GBS بقراءة البيانات؛ وجود أحدها يتقدم على معاينة IT. */
+const GBS_READ_ROLES = new Set(['ops_room', 'department_manager', 'follow_up', 'super_admin'])
+
+/** حساب IT الخالص يعاين فقط؛ الحساب الذي يجمع IT ودور GBS تشغيلي يقرأ وفق تحقق الخادم. */
 function useGbsQueryAccess() {
   const { data: session, isLoading } = useAuth()
-  const previewOnly = !!session?.roles?.includes('it_admin')
+  const roles = session?.roles ?? []
+  const hasGbsReadRole = roles.some((role) => GBS_READ_ROLES.has(role))
+  const previewOnly = roles.includes('it_admin') && !hasGbsReadRole
   return { previewOnly, enabled: !isLoading && !!session && !previewOnly }
 }
 

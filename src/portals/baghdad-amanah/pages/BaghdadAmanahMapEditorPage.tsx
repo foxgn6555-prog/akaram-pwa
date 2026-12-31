@@ -38,6 +38,27 @@ function FitBounds({ points }: { points: [number, number][] }) {
   return null
 }
 
+/** Leaflet لا يلتقط دائماً تغيّر عرض عموده عند طي الشريط الجانبي؛ أعد قياس البلاطات. */
+function InvalidateMapSize() {
+  const map = useMap()
+  useEffect(() => {
+    const invalidate = () => map.invalidateSize({ pan: false })
+    const container = map.getContainer()
+    const observer =
+      container && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(invalidate) : null
+
+    invalidate()
+    if (container) observer?.observe(container)
+    window.addEventListener('resize', invalidate)
+
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', invalidate)
+    }
+  }, [map])
+  return null
+}
+
 export default function BaghdadAmanahMapEditorPage() {
   useInjectMapThemeStyle()
   const [theme, , toggleTheme] = useMapTheme()
@@ -173,9 +194,9 @@ export default function BaghdadAmanahMapEditorPage() {
         </p>
       ) : null}
 
-      <div className="grid min-h-[560px] gap-3 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid min-h-[560px] min-w-0 gap-3 xl:grid-cols-[minmax(0,1fr)_360px]">
         <section
-          className="min-h-[500px] overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-sm"
+          className="min-h-[500px] min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-sm"
           aria-label="خريطة الأماكن الفعّالة"
         >
           <MapContainer
@@ -186,6 +207,7 @@ export default function BaghdadAmanahMapEditorPage() {
             scrollWheelZoom
             className="h-[68vh] min-h-[500px] w-full"
           >
+            <InvalidateMapSize />
             <MapTiles theme={theme} />
             <FitBounds points={boundsPoints} />
             {shownPlaces.map((place) => {
