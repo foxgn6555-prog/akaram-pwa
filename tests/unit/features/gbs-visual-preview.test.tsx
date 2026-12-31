@@ -1,7 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { gbsKeys, useGbsContainers, useGbsUpdates, useGbsZones } from '@features/gbs/hooks'
+import {
+  gbsKeys,
+  useGbsContainers,
+  useGbsUpdates,
+  useGbsVisualPreviewOnly,
+  useGbsZones,
+} from '@features/gbs/hooks'
 
 const mocks = vi.hoisted(() => ({
   session: null as null | { id: string; email: string | null; fullName: string | null; primaryRole: string; roles: string[] },
@@ -35,8 +41,17 @@ describe('GBS visual preview data isolation', () => {
     client.setQueryData(gbsKeys.zones(), [{ id: 'private-zone' }])
     client.setQueryData(gbsKeys.updates('pending'), [{ id: 'private-update' }])
 
-    const { result } = renderHook(() => ({ containers: useGbsContainers(), zones: useGbsZones(), updates: useGbsUpdates() }), { wrapper })
+    const { result } = renderHook(
+      () => ({
+        containers: useGbsContainers(),
+        zones: useGbsZones(),
+        updates: useGbsUpdates(),
+        previewOnly: useGbsVisualPreviewOnly(),
+      }),
+      { wrapper },
+    )
 
+    expect(result.current.previewOnly).toBe(true)
     expect(result.current.containers.data).toEqual([])
     expect(result.current.zones.data).toEqual([])
     expect(result.current.updates.data).toEqual([])
@@ -52,5 +67,23 @@ describe('GBS visual preview data isolation', () => {
 
     await waitFor(() => expect(mocks.containers).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(result.current.data).toEqual([]))
+  })
+
+  it('allows GBS reads when an IT account also has an operational GBS role', async () => {
+    mocks.session = {
+      id: 'it-ops-user',
+      email: null,
+      fullName: null,
+      primaryRole: 'it_admin',
+      roles: ['it_admin', 'ops_room'],
+    }
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(
+      () => ({ containers: useGbsContainers(), previewOnly: useGbsVisualPreviewOnly() }),
+      { wrapper },
+    )
+
+    expect(result.current.previewOnly).toBe(false)
+    await waitFor(() => expect(mocks.containers).toHaveBeenCalledTimes(1))
   })
 })

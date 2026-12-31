@@ -94,6 +94,13 @@ describe('بوابة أمانة بغداد — تسجيل مستقل', () => {
     }
   })
 
+  it('يعيد قياس Leaflet عند تغيّر عرض عمود الخريطة', () => {
+    expect(editor).toContain('new ResizeObserver(invalidate)')
+    expect(editor).toContain('map.invalidateSize({ pan: false })')
+    expect(editor).toContain("window.addEventListener('resize', invalidate)")
+    expect(editor).toContain('<InvalidateMapSize />')
+  })
+
   it('تربط كل صفحة بيانات تصديرها بالصفوف المعروضة بعد تطبيق مرشحاتها', () => {
     expect(editor).toContain('rows={shownPlaces}')
     expect(visits).toContain('rows={visits}')
